@@ -1,0 +1,11 @@
+services:
+  analyst:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"   # local only: this is a personal tool with no login
+    volumes:
+      - ./data:/data
+    environment:
+      - ABA_HTTP_MIN_INTERVAL=2.0
+      # - BALLDONTLIE_API_KEY=...   (optional, never commit keys)
+    restart: unless-stopped

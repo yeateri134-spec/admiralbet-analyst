@@ -1,0 +1,75 @@
+import { Link } from "react-router-dom";
+import { INSUFFICIENT, num, pct, signedPct, when } from "../../api";
+import { Badge, ErrorBox, JobButton, Loading, NoBet, Page, Tile, useApi } from "../../components/ui";
+
+export default function Overview() {
+  const { data: o, error, reload } = useApi("/overview");
+  if (error) return <ErrorBox error={error} />;
+  if (!o) return <Loading />;
+  const lr = o.last_run;
+  const risk = o.risk;
+  const insufficient = (v: any) => v === INSUFFICIENT || v === null || v === undefined;
+  return (
+    <Page title="Overview" sub={lr ? `Last analysis: ${when(lr.finished_at)}` : "No analysis has been run yet."}
+      actions={<div style={{ minWidth: 260 }}><JobButton label="Run Daily Analysis" path="/analysis/run" onDone={reload} /></div>}>
+      {risk.system_stopped && <div className="banner bad">■ System is STOPPED (kill switch). No analysis or recommendations until re-enabled in Settings.</div>}
+      {risk.warnings.filter((w: string) => !w.startsWith("System stopped")).map((w: string) => <div key={w} className="banner warn">⚠ {w}</div>)}
+      {!o.active_models.length && (
+        <div className="banner info">ℹ No validated model yet. Recommendations stay disabled until a walk-forward backtest has been run
+          (Settings → Data &amp; Models → Train). This is intentional: test before recommending.</div>
+      )}
+      <div className="grid g4">
+        <Tile label="Matches analysed (last run)" value={lr ? lr.events_analysed : "—"} hint={lr ? `${lr.events_found} found · ${lr.events_skipped} skipped` : undefined} />
+        <Tile label="Qualified bets" value={lr ? lr.qualified_bets : "—"} hint={lr ? `${lr.selections_evaluated} selections evaluated` : undefined} />
+        <Tile label="Avg model confidence" value={lr?.avg_model_confidence ?? "—"} hint="0–100, last run" />
+        <Tile label="Historical win rate" small={insufficient(o.historical_win_rate)} value={pct(o.historical_win_rate)} hint={`${o.settled_qualified} settled qualified predictions`} />
+        <Tile label="Historical ROI (flat stakes)" small={insufficient(o.historical_roi)} value={signedPct(o.historical_roi)} hint="Real tracked predictions only" />
+        <Tile label="Total predictions" value={o.total_predictions} hint="All evaluated selections stored" />
+      </div>
+
+      {lr && lr.no_bet && <div style={{ marginTop: 14 }}><NoBet why={lr.top_rejection_reasons?.length ? (
+        <>Most common reasons: {lr.top_rejection_reasons.slice(0, 3).map((r: any) => `${r[0]} (${r[1]})`).join("; ")}</>) : undefined} /></div>}
+      {lr && !lr.no_bet && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <div><b>{lr.qualified_bets}</b> qualified selections on <b>{lr.qualified_events}</b> events · <b>{lr.tickets}</b> tickets proposed</div>
+            <div className="row"><Link to="/value-bets">Value bets →</Link><Link to="/tickets">Tickets →</Link></div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid g2" style={{ marginTop: 14 }}>
+        <div className="card">
+          <h2>Recent results</h2>
+          {o.recent_results.length === 0 ? <div className="muted">{INSUFFICIENT} — no settled qualified predictions yet.</div> : (
+            <table><thead><tr><th>Event</th><th>Pick</th><th className="num">Odds</th><th>Result</th></tr></thead>
+              <tbody>{o.recent_results.map((r: any, i: number) => (
+                <tr key={i}><td>{r.event_label}</td><td>{r.market} {r.selection}{r.line != null ? ` ${r.line}` : ""}</td>
+                  <td className="num">{num(r.odds)}</td>
+                  <td><Badge kind={r.result === "won" ? "good" : r.result === "lost" ? "bad" : ""}>{r.result}</Badge></td></tr>))}
+              </tbody></table>)}
+        </div>
+        <div className="card">
+          <h2>Models &amp; data</h2>
+          <table><tbody>
+            {["football", "tennis", "basketball"].map((s) => {
+              const m = o.active_models.find((x: any) => x.sport === s);
+              const d = o.data[s];
+              return (
+                <tr key={s}><td style={{ textTransform: "capitalize" }}>{s}</td>
+                  <td>{m ? <Badge kind="good">active: {m.version}</Badge> : s === "basketball" ? <Badge kind="warn">experimental · not backtested</Badge> : <Badge kind="warn">no validated model</Badge>}</td>
+                  <td className="tiny muted">{d?.rows ? `${d.rows.toLocaleString()} matches · ${d.from} → ${d.to}` : "no data downloaded"}</td></tr>);
+            })}
+          </tbody></table>
+          <h3 style={{ marginTop: 16 }}>Odds sources</h3>
+          <table><tbody>
+            <tr><td>AdmiralBet manual import</td><td><Badge kind="good">ready</Badge></td></tr>
+            <tr><td>AdmiralBet web</td><td><Badge kind={o.sources.admiralbet_web.ready ? "good" : "warn"}>{o.sources.admiralbet_web.ready ? "ready" : "not verified / disabled"}</Badge></td></tr>
+          </tbody></table>
+          <div className="tiny muted" style={{ marginTop: 8 }}>{o.sources.admiralbet_web.note}</div>
+        </div>
+      </div>
+      {o.unread_alerts > 0 && <div className="banner info" style={{ marginTop: 14 }}>🔔 {o.unread_alerts} unread alerts — <Link to="/odds">Odds Monitor</Link></div>}
+    </Page>
+  );
+}

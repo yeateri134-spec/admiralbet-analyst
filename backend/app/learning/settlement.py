@@ -1,0 +1,119 @@
+"""Settling predictions and tickets from real results.
+
+Results come from the same statistical sources the models use (football-data,
+tennis-data) via the stored event -> dataset mapping. Nothing is settled
+without a matching real result; unmatched predictions stay open and are shown
+as 'awaiting result'.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+
+from ..db import Database, utcnow
+
+
+def outcome_won(market: str, selection: str, line: float | None, hg: float, ag: float) -> bool | None:
+    if market == "1X2":
+        return {"1": hg > ag, "X": hg == ag, "2": hg < ag}[selection]
+    if market == "DC":
+        return {"1X": hg >= ag, "X2": hg <= ag, "12": hg != ag}[selection]
+    if market in ("OU", "TOTAL"):
+        t = hg + ag
+        if t == line:
+            return None   # push (only possible for whole lines)
+        return t > line if selection == "O" else t < line
+    if market == "BTTS":
+        both = hg > 0 and ag > 0
+        return both if selection == "Y" else not both
+    if market == "ML":
+        return hg > ag if selection == "1" else ag > hg
+    if market == "SPREAD":
+        diff = hg + line - ag
+        if diff == 0:
+            return None
+        return diff > 0 if selection == "1" else diff < 0
+    return None
+
+
+def find_football_result(results: pd.DataFrame, league: str, home: str, away: str, start: datetime):
+    if results is None or results.empty:
+        return None
+    d = pd.Timestamp(start.date())
+    m = results[(results["league"] == league) & (results["home"] == home) & (results["away"] == away)
+                & (results["date"] >= d - pd.Timedelta(days=1)) & (results["date"] <= d + pd.Timedelta(days=1))]
+    m = m.dropna(subset=["hg", "ag"])
+    if len(m) != 1:
+        return None
+    r = m.iloc[0]
+    return float(r["hg"]), float(r["ag"])
+
+
+def find_tennis_result(results: pd.DataFrame, p1: str, p2: str, start: datetime):
+    """Returns (1,0) if p1 won, (0,1) if p2 won."""
+    if results is None or results.empty:
+        return None
+    d = pd.Timestamp(start.date())
+    w = results[(results["date"] >= d - pd.Timedelta(days=3)) & (results["date"] <= d + pd.Timedelta(days=3))]
+    a = w[(w["winner"] == p1) & (w["loser"] == p2)]
+    b = w[(w["winner"] == p2) & (w["loser"] == p1)]
+    if len(a) + len(b) != 1:
+        return None
+    return (1.0, 0.0) if len(a) else (0.0, 1.0)
+
+
+def closing_odds(db: Database, event_id: int, market: str, selection: str, line, start_time: str) -> float | None:
+    r = db.one("SELECT odds FROM odds_snapshots WHERE event_id=? AND market=? AND selection=? AND "
+               "IFNULL(line,-999)=IFNULL(?,-999) AND captured_at <= ? ORDER BY captured_at DESC, id DESC LIMIT 1",
+               (event_id, market, selection, line, start_time))
+    return r["odds"] if r else None
+
+
+def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | None, log=print) -> dict:
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    events = db.query("SELECT e.*, m.league AS d_league, m.home AS d_home, m.away AS d_away FROM events e "
+                      "JOIN event_mapping m ON m.event_id=e.id WHERE e.status='scheduled' AND e.start_time < ?",
+                      (cutoff,))
+    settled_events = settled_preds = 0
+    for e in events:
+        start = datetime.fromisoformat(e["start_time"])
+        if e["sport"] == "football":
+            res = find_football_result(football, e["d_league"], e["d_home"], e["d_away"], start)
+        elif e["sport"] == "tennis":
+            res = find_tennis_result(tennis, e["d_home"], e["d_away"], start)
+        else:
+            res = None
+        if res is None:
+            continue
+        hg, ag = res
+        db.execute("UPDATE events SET status='finished', home_score=?, away_score=? WHERE id=?", (hg, ag, e["id"]))
+        settled_events += 1
+        for p in db.query("SELECT * FROM predictions WHERE event_id=? AND result IS NULL", (e["id"],)):
+            won = outcome_won(p["market"], p["selection"], p["line"], hg, ag)
+            co = closing_odds(db, e["id"], p["market"], p["selection"], p["line"], e["start_time"])
+            db.execute("UPDATE predictions SET result=?, won=?, closing_odds=?, settled_at=? WHERE id=?",
+                       ("push" if won is None else ("won" if won else "lost"), None if won is None else int(won),
+                        co, utcnow(), p["id"]))
+            settled_preds += 1
+    # tickets
+    settled_tickets = 0
+    for t in db.query("SELECT * FROM tickets WHERE status IN ('proposed','accepted_by_user') AND result IS NULL"):
+        legs = json.loads(t["legs_json"])
+        outcomes = []
+        for leg in legs:
+            r = db.one("SELECT result FROM predictions WHERE event_id=? AND market=? AND selection=? AND "
+                       "IFNULL(line,-999)=IFNULL(?,-999) AND result IS NOT NULL ORDER BY id DESC LIMIT 1",
+                       (leg["event_id"], leg["market"], leg["selection"], leg["line"]))
+            outcomes.append(r["result"] if r else None)
+        if "lost" in outcomes:
+            result = "lost"
+        elif all(o in ("won", "push") for o in outcomes):
+            result = "won" if "won" in outcomes else "void"
+        else:
+            continue
+        db.execute("UPDATE tickets SET result=?, settled_at=? WHERE id=?", (result, utcnow(), t["id"]))
+        settled_tickets += 1
+    log(f"settled {settled_events} events, {settled_preds} predictions, {settled_tickets} tickets")
+    return {"events": settled_events, "predictions": settled_preds, "tickets": settled_tickets}

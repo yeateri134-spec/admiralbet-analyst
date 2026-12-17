@@ -1,0 +1,463 @@
+"""FastAPI application: REST API + static dashboard.
+
+READ-ONLY with respect to bookmakers: no endpoint places bets, deposits or
+withdraws. 'Accept ticket' only records the user's own manual decision.
+"""
+from __future__ import annotations
+
+import json
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from ..config import CONFIG, DEFAULT_SETTINGS
+from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, ManualImportProvider
+from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
+from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
+from ..data_collection.store import latest_odds, store_offers, upcoming_events
+from ..db import get_db
+from ..domain import MARKETS, selection_label
+from ..learning.registry import promote
+from ..learning.reports import INSUFFICIENT, performance
+from ..learning.settlement import settle
+from ..odds_monitor.monitor import detect_moves, odds_history
+from ..pipeline import context
+from ..pipeline.daily import run_daily_analysis
+from ..pipeline.jobs import Automation, get_job, list_jobs, start_job
+from ..pipeline.training import train_football, train_tennis
+from ..risk_management.risk import RiskManager
+
+automation: Automation | None = None
+
+
+def _refresh(log):
+    return run_daily_analysis(get_db(), log=log)
+
+
+def _settle(log):
+    db = get_db()
+    s = db.get_settings()
+    try:
+        FootballDataUK().download(list(s["sources.football_leagues"]), seasons_for(0), log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"football results refresh failed: {e}")
+    context.invalidate()
+    d = context.load_datasets()
+    return settle(db, d["football"], d["tennis"], log=log)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global automation
+    automation = Automation(get_db(), _refresh, _settle)
+    yield
+    automation.shutdown()
+
+
+app = FastAPI(title="AdmiralBet Analyst", version="0.1.0", lifespan=lifespan)
+
+
+def _j(s: str | None, default: Any = None):
+    return json.loads(s) if s else default
+
+
+def _pred_row(p: dict) -> dict:
+    p = dict(p)
+    p["reasons"] = _j(p.pop("reasons_json", None), {})
+    p["details"] = _j(p.pop("details_json", None), {})
+    p["selection_label"] = selection_label(p["market"], p["selection"], p["line"])
+    return p
+
+
+# ---------------------------------------------------------------- overview
+@app.get("/api/health")
+def health():
+    return {"ok": True, "read_only": True}
+
+
+@app.get("/api/overview")
+def overview():
+    db = get_db()
+    last = db.one("SELECT * FROM analysis_runs WHERE status='ok' ORDER BY id DESC LIMIT 1")
+    last_summary = _j(last["summary_json"], {}) if last else None
+    perf = performance(db)
+    models = db.query("SELECT sport, version, status, created_at, metrics_json FROM model_versions "
+                      "WHERE status='active'")
+    return {
+        "last_run": {"id": last["id"], "finished_at": last["finished_at"], **(last_summary or {})} if last else None,
+        "matches_analysed": last_summary.get("events_analysed") if last_summary else None,
+        "qualified_bets": last_summary.get("qualified_bets") if last_summary else None,
+        "avg_model_confidence": last_summary.get("avg_model_confidence") if last_summary else None,
+        "historical_win_rate": perf.get("win_rate", INSUFFICIENT),
+        "historical_roi": perf.get("roi", INSUFFICIENT),
+        "historical_yield": perf.get("yield", INSUFFICIENT),
+        "total_predictions": perf["total_predictions"], "settled_qualified": perf["settled_qualified"],
+        "recent_results": perf["recent_results"][:10],
+        "active_models": [{**m, "metrics": _j(m.pop("metrics_json"), {})} for m in models],
+        "data": context.dataset_status(),
+        "risk": RiskManager(db).status(),
+        "unread_alerts": db.one("SELECT COUNT(*) n FROM alerts WHERE is_read=0")["n"],
+        "sources": sources_status(),
+    }
+
+
+# ---------------------------------------------------------------- matches / analysis
+@app.get("/api/matches")
+def matches(hours: int = 72):
+    db = get_db()
+    out = []
+    for e in upcoming_events(db, hours):
+        preds = db.query("SELECT market, selection, line, qualified, ev, confidence, data_quality, model_prob, odds "
+                         "FROM predictions WHERE event_id=?", (e["id"],))
+        mapping = db.one("SELECT * FROM event_mapping WHERE event_id=?", (e["id"],))
+        best = max(preds, key=lambda p: (p["qualified"], p["ev"]), default=None)
+        out.append({**e, "n_odds": len(latest_odds(db, e["id"])), "analysed": bool(preds),
+                    "mapped": bool(mapping), "n_qualified": sum(p["qualified"] for p in preds),
+                    "best": None if not best else {**best, "label": selection_label(best["market"], best["selection"],
+                                                                                    best["line"])},
+                    "confidence": preds[0]["confidence"] if preds else None,
+                    "data_quality": preds[0]["data_quality"] if preds else None})
+    return out
+
+
+@app.get("/api/matches/{event_id}")
+def match_detail(event_id: int):
+    db = get_db()
+    e = db.one("SELECT * FROM events WHERE id=?", (event_id,))
+    if not e:
+        raise HTTPException(404, "event not found")
+    m = db.one("SELECT * FROM event_mapping WHERE event_id=?", (event_id,))
+    preds = [_pred_row(p) for p in db.query("SELECT * FROM predictions WHERE event_id=? ORDER BY qualified DESC, ev DESC",
+                                            (event_id,))]
+    return {"event": {**e, "label": f"{e['home']} - {e['away']}"},
+            "mapping": _j(m["match_info_json"], {}) if m else None, "predictions": preds,
+            "odds_history": odds_history(db, event_id),
+            "model_details": preds[0]["details"] if preds else None}
+
+
+@app.get("/api/value-bets")
+def value_bets(qualified_only: bool = True, limit: int = 200):
+    db = get_db()
+    sql = ("SELECT p.* FROM predictions p JOIN events e ON e.id=p.event_id WHERE e.status='scheduled' "
+           "AND p.start_time >= strftime('%Y-%m-%dT%H:%M:%S','now')")
+    if qualified_only:
+        sql += " AND p.qualified=1"
+    rows = [_pred_row(p) for p in db.query(sql + " ORDER BY p.qualified DESC, p.ev DESC LIMIT ?", (limit,))]
+    return {"items": rows, "message": None if rows or not qualified_only else "NO QUALIFIED BETS TODAY."}
+
+
+# ---------------------------------------------------------------- tickets / bets
+@app.get("/api/tickets")
+def tickets(run_id: int | None = None):
+    db = get_db()
+    if run_id is None:
+        r = db.one("SELECT id, summary_json FROM analysis_runs WHERE status='ok' ORDER BY id DESC LIMIT 1")
+        run_id = r["id"] if r else -1
+        msg = (_j(r["summary_json"], {}) or {}).get("message") if r else "No analysis has been run yet."
+    else:
+        msg = None
+    rows = db.query("SELECT * FROM tickets WHERE run_id=? ORDER BY category, est_ev DESC", (run_id,))
+    out = {"conservative": [], "balanced": [], "higher_risk": []}
+    for t in rows:
+        out[t["category"]].append({**t, "legs": _j(t.pop("legs_json"), []), "risks": _j(t.pop("risks_json"), {})})
+    return {"run_id": run_id, "message": msg, "tickets": out, "risk": RiskManager(db).status()}
+
+
+class Decision(BaseModel):
+    decision: str   # accepted_by_user | rejected_by_user
+
+
+@app.post("/api/tickets/{ticket_id}/decision")
+def ticket_decision(ticket_id: int, d: Decision):
+    if d.decision not in ("accepted_by_user", "rejected_by_user"):
+        raise HTTPException(400, "invalid decision")
+    get_db().execute("UPDATE tickets SET status=? WHERE id=?", (d.decision, ticket_id))
+    return {"ok": True, "note": "Recorded only. Place the ticket yourself on AdmiralBet if you decide to play it."}
+
+
+class UserBet(BaseModel):
+    ticket_id: int | None = None
+    stake: float
+    total_odds: float
+
+
+@app.post("/api/bets")
+def record_bet(b: UserBet):
+    rm = RiskManager(get_db())
+    st = rm.status()
+    try:
+        bid = rm.record_user_bet(b.ticket_id, b.stake, b.total_odds)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    warn = []
+    if st["budget"] > 0 and b.stake > st["budget"] * float(get_db().get_settings()["risk.max_stake_pct"]) / 100:
+        warn.append("Stake exceeds your max % per ticket.")
+    if st["daily_limit_reached"]:
+        warn.append("Daily loss limit already reached.")
+    return {"id": bid, "warnings": warn}
+
+
+@app.get("/api/bets")
+def list_bets():
+    return get_db().query("SELECT * FROM user_bets ORDER BY id DESC")
+
+
+@app.post("/api/bets/{bet_id}/settle")
+def settle_bet(bet_id: int, status: str = Body(..., embed=True)):
+    if status not in ("won", "lost", "void"):
+        raise HTTPException(400, "status must be won|lost|void")
+    RiskManager(get_db()).settle_user_bet(bet_id, status)
+    return RiskManager(get_db()).status()
+
+
+# ---------------------------------------------------------------- odds monitor / alerts
+@app.get("/api/odds-monitor")
+def odds_monitor():
+    db = get_db()
+    return {"moves": detect_moves(db),
+            "alerts": db.query("SELECT * FROM alerts ORDER BY id DESC LIMIT 100"),
+            "note": "A price move is a market signal, not proof that an outcome became more or less likely."}
+
+
+@app.post("/api/alerts/read")
+def alerts_read():
+    get_db().execute("UPDATE alerts SET is_read=1")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- history / performance / backtests
+@app.get("/api/predictions")
+def predictions(status: str = Query("all"), qualified_only: bool = False, limit: int = 500, offset: int = 0):
+    sql, params = "SELECT * FROM predictions WHERE 1=1", []
+    if status == "settled":
+        sql += " AND result IS NOT NULL"
+    elif status == "open":
+        sql += " AND result IS NULL"
+    if qualified_only:
+        sql += " AND qualified=1"
+    rows = get_db().query(sql + " ORDER BY start_time DESC LIMIT ? OFFSET ?", (*params, limit, offset))
+    return [_pred_row(r) for r in rows]
+
+
+@app.get("/api/performance")
+def perf():
+    return performance(get_db())
+
+
+@app.get("/api/backtests")
+def backtests():
+    rows = get_db().query("SELECT id, created_at, sport, model_version, metrics_json FROM backtest_runs ORDER BY id DESC")
+    return [{**r, "metrics": _j(r.pop("metrics_json"), {})} for r in rows]
+
+
+@app.get("/api/backtests/{bid}")
+def backtest(bid: int):
+    r = get_db().one("SELECT * FROM backtest_runs WHERE id=?", (bid,))
+    if not r:
+        raise HTTPException(404)
+    return {**r, "report": _j(r.pop("report_json"), {}), "config": _j(r.pop("config_json"), {}),
+            "metrics": _j(r.pop("metrics_json"), {})}
+
+
+@app.get("/api/models")
+def models():
+    return get_db().query("SELECT sport, version, status, created_at, metrics_json FROM model_versions ORDER BY id DESC")
+
+
+@app.post("/api/models/{sport}/{version}/promote")
+def promote_model(sport: str, version: str):
+    try:
+        promote(get_db(), sport, version)
+    except KeyError:
+        raise HTTPException(404, "unknown version")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- settings / risk
+@app.get("/api/settings")
+def get_settings():
+    return {"values": get_db().get_settings(), "defaults": DEFAULT_SETTINGS, "markets": MARKETS}
+
+
+@app.put("/api/settings")
+def put_settings(values: dict = Body(...)):
+    clean = {}
+    for k, v in values.items():
+        if k not in DEFAULT_SETTINGS:
+            raise HTTPException(400, f"unknown setting {k}")
+        d = DEFAULT_SETTINGS[k]
+        try:
+            clean[k] = (bool(v) if isinstance(d, bool) else float(v) if isinstance(d, float)
+                        else int(v) if isinstance(d, int) else v)
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"invalid value for {k}")
+        if isinstance(clean[k], (int, float)) and not isinstance(clean[k], bool) and clean[k] < 0:
+            raise HTTPException(400, f"{k} must be >= 0")
+    out = get_db().set_settings(clean)
+    if automation:
+        automation.reconfigure()
+    return out
+
+
+@app.get("/api/risk")
+def risk_status():
+    return RiskManager(get_db()).status()
+
+
+@app.post("/api/system/stop")
+def stop():
+    st = RiskManager(get_db()).set_stopped(True)
+    if automation:
+        automation.reconfigure()
+    return st
+
+
+@app.post("/api/system/start")
+def start():
+    st = RiskManager(get_db()).set_stopped(False)
+    if automation:
+        automation.reconfigure()
+    return st
+
+
+# ---------------------------------------------------------------- jobs: analysis / training / data
+@app.post("/api/analysis/run")
+def analysis_run(hours: int = 72):
+    if get_db().get_settings()["risk.system_stopped"]:
+        raise HTTPException(409, "System is stopped (kill switch).")
+    return start_job("analysis", lambda log: run_daily_analysis(get_db(), hours, log=log))
+
+
+@app.get("/api/analysis/runs")
+def analysis_runs():
+    rows = get_db().query("SELECT id, started_at, finished_at, status, summary_json FROM analysis_runs "
+                          "ORDER BY id DESC LIMIT 30")
+    return [{**r, "summary": _j(r.pop("summary_json"), {})} for r in rows]
+
+
+@app.get("/api/analysis/runs/{rid}")
+def analysis_run_detail(rid: int):
+    r = get_db().one("SELECT * FROM analysis_runs WHERE id=?", (rid,))
+    if not r:
+        raise HTTPException(404)
+    return {**r, "summary": _j(r.pop("summary_json"), {})}
+
+
+@app.post("/api/training/{sport}")
+def training(sport: str, download: bool = True):
+    fns = {"football": train_football, "tennis": train_tennis}
+    if sport not in fns:
+        raise HTTPException(400, "training available for football and tennis")
+    return start_job(f"training-{sport}", lambda log: fns[sport](get_db(), download=download, log=log))
+
+
+@app.post("/api/settle")
+def settle_now():
+    return start_job("settlement", _settle)
+
+
+@app.get("/api/jobs")
+def jobs():
+    return list_jobs()
+
+
+@app.get("/api/jobs/{jid}")
+def job(jid: str):
+    j = get_job(jid)
+    if not j:
+        raise HTTPException(404)
+    return j
+
+
+@app.post("/api/data/download/{sport}")
+def data_download(sport: str):
+    db = get_db()
+    s = db.get_settings()
+    if sport == "football":
+        fn = lambda log: {"files": FootballDataUK().download(list(s["sources.football_leagues"]),
+                                                             seasons_for(int(s["sources.football_seasons_back"]) + 1),
+                                                             log=log)}
+    elif sport == "tennis":
+        from datetime import date
+        y = date.today().year
+        fn = lambda log: {"files": TennisDataUK().download(list(range(y - int(s["sources.tennis_years_back"]) - 1, y + 1)),
+                                                           log=log)}
+    else:
+        raise HTTPException(400, "football or tennis")
+
+    def run(log):
+        r = fn(log)
+        context.invalidate()
+        return r
+    return start_job(f"download-{sport}", run)
+
+
+@app.get("/api/data/status")
+def data_status():
+    return context.dataset_status()
+
+
+# ---------------------------------------------------------------- sources / import
+def sources_status() -> dict:
+    s = get_db().get_settings()
+    return {"admiralbet_manual": ManualImportProvider().status(),
+            "admiralbet_web": AdmiralBetWebProvider(s).status(),
+            "football_data_uk": {"ready": True, "kind": "historical results + odds", **FootballDataUK().available()},
+            "tennis_data_uk": {"ready": True, "kind": "historical results + odds"},
+            "basketball": {"ready": context.basketball_games_path().exists(),
+                           "note": f"Place a games CSV at {context.basketball_games_path()} (date,league,home,away,"
+                                   "home_pts,away_pts). Model is experimental and never qualifies bets."}}
+
+
+@app.get("/api/sources")
+def sources():
+    return sources_status()
+
+
+@app.post("/api/sources/admiralbet/probe")
+def probe():
+    return AdmiralBetWebProvider(get_db().get_settings()).probe()
+
+
+class ImportBody(BaseModel):
+    text: str
+    format: str = "csv"
+
+
+@app.post("/api/import/odds")
+def import_odds(body: ImportBody):
+    p = ManualImportProvider()
+    try:
+        rep = p.import_text(body.text, body.format)
+    except (ValueError, json.JSONDecodeError) as e:
+        raise HTTPException(400, f"Could not parse input: {e}")
+    stored = store_offers(get_db(), p.fetch_offers()) if rep.events else {"events": 0, "new_odds_snapshots": 0}
+    return {"parsed_events": rep.events, "parsed_odds": rep.odds, "errors": rep.errors, "stored": stored}
+
+
+@app.get("/api/import/template")
+def import_template():
+    return {"csv": "sport,league,start_time,home,away,market,selection,line,odds,surface,best_of\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,1,,2.10,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,X,,3.40,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,2,,3.60,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,3+,,1.85,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,0-2,,1.95,,\n"
+                   "tennis,ATP Doha,2026-12-20 12:00,Alcaraz C.,Sinner J.,ML,1,,2.05,Hard,3\n",
+            "note": "Example rows only (format illustration) - replace with the odds you see on admiralbet.rs. "
+                    "start_time is Belgrade local time. Use '.' as decimal separator."}
+
+
+# ---------------------------------------------------------------- static dashboard
+if CONFIG.frontend_dist.exists():
+    app.mount("/assets", StaticFiles(directory=CONFIG.frontend_dist / "assets"), name="assets")
+
+    @app.get("/{path:path}")
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        return FileResponse(CONFIG.frontend_dist / "index.html")

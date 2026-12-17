@@ -1,0 +1,276 @@
+"""SQLite persistence layer (stdlib sqlite3, WAL mode).
+
+SQLite is enough for a single-user research tool and keeps deployment trivial;
+the SQL is plain enough to move to PostgreSQL later if needed.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+from .config import CONFIG, DEFAULT_SETTINGS
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sport TEXT NOT NULL,
+    league TEXT,
+    start_time TEXT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_event_id TEXT,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    home_score REAL,
+    away_score REAL,
+    created_at TEXT NOT NULL,
+    UNIQUE(source, source_event_id)
+);
+CREATE INDEX IF NOT EXISTS ix_events_start ON events(start_time);
+
+CREATE TABLE IF NOT EXISTS event_extra (
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    key TEXT NOT NULL,
+    value TEXT,
+    PRIMARY KEY(event_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS event_mapping (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id),
+    dataset TEXT,
+    league TEXT,
+    home TEXT,
+    away TEXT,
+    match_info_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS odds_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    source TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    line REAL,
+    odds REAL NOT NULL,
+    captured_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_odds_event ON odds_snapshots(event_id, market, selection, line, captured_at);
+
+CREATE TABLE IF NOT EXISTS analysis_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    summary_json TEXT,
+    log TEXT
+);
+
+CREATE TABLE IF NOT EXISTS predictions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER REFERENCES analysis_runs(id),
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    created_at TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    league TEXT,
+    event_label TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    line REAL,
+    odds REAL NOT NULL,
+    implied_prob REAL NOT NULL,
+    fair_market_prob REAL,
+    model_prob REAL NOT NULL,
+    adjusted_prob REAL NOT NULL,
+    ev REAL NOT NULL,
+    confidence REAL NOT NULL,
+    data_quality REAL NOT NULL,
+    risk_score REAL NOT NULL,
+    value_score REAL NOT NULL,
+    qualified INTEGER NOT NULL,
+    reasons_json TEXT,
+    details_json TEXT,
+    model_version TEXT NOT NULL,
+    first_qualified_at TEXT,
+    first_qualified_odds REAL,
+    updated_at TEXT,
+    closing_odds REAL,
+    result TEXT,
+    won INTEGER,
+    settled_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_pred_sel ON predictions(event_id, market, selection, IFNULL(line, -999));
+
+CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER REFERENCES analysis_runs(id),
+    created_at TEXT NOT NULL,
+    category TEXT NOT NULL,
+    legs_json TEXT NOT NULL,
+    total_odds REAL NOT NULL,
+    est_prob REAL NOT NULL,
+    est_ev REAL NOT NULL,
+    suggested_stake REAL,
+    risks_json TEXT,
+    status TEXT NOT NULL DEFAULT 'proposed',   -- proposed | accepted_by_user | rejected_by_user | settled
+    result TEXT,
+    settled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    level TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    message TEXT NOT NULL,
+    event_id INTEGER,
+    is_read INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS model_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sport TEXT NOT NULL,
+    version TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL,             -- candidate | active | retired | rejected
+    metrics_json TEXT,
+    params_json TEXT,
+    UNIQUE(sport, version)
+);
+
+CREATE TABLE IF NOT EXISTS backtest_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    model_version TEXT,
+    config_json TEXT,
+    metrics_json TEXT,
+    report_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS user_bets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER REFERENCES tickets(id),
+    created_at TEXT NOT NULL,
+    stake REAL NOT NULL,
+    total_odds REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',   -- open | won | lost | void
+    pnl REAL
+);
+"""
+
+
+def utcnow() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+class Database:
+    def __init__(self, path: Path | str | None = None):
+        self.path = Path(path) if path else CONFIG.db_path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.path), check_same_thread=False, isolation_level=None)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA foreign_keys=ON")
+        self._conn.executescript(SCHEMA)
+
+    # -- low level -----------------------------------------------------------
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                yield self._conn
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+
+    def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
+        with self._lock:
+            return self._conn.execute(sql, params)
+
+    def query(self, sql: str, params: tuple | dict = ()) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+
+    def one(self, sql: str, params: tuple | dict = ()) -> dict | None:
+        rows = self.query(sql, params)
+        return rows[0] if rows else None
+
+    def insert(self, table: str, row: dict) -> int:
+        cols = ",".join(row.keys())
+        ph = ",".join("?" for _ in row)
+        cur = self.execute(f"INSERT INTO {table} ({cols}) VALUES ({ph})", tuple(row.values()))
+        return int(cur.lastrowid)
+
+    # -- settings ------------------------------------------------------------
+    def get_settings(self) -> dict[str, Any]:
+        out = dict(DEFAULT_SETTINGS)
+        for r in self.query("SELECT key, value_json FROM settings"):
+            out[r["key"]] = json.loads(r["value_json"])
+        return out
+
+    def set_settings(self, values: dict[str, Any]) -> dict[str, Any]:
+        unknown = [k for k in values if k not in DEFAULT_SETTINGS]
+        if unknown:
+            raise KeyError(f"Unknown settings: {unknown}")
+        with self.tx() as c:
+            for k, v in values.items():
+                c.execute(
+                    "INSERT INTO settings(key, value_json) VALUES(?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
+                    (k, json.dumps(v)),
+                )
+        return self.get_settings()
+
+    # -- events / odds -------------------------------------------------------
+    def upsert_event(self, sport: str, league: str | None, start_time: str, home: str, away: str,
+                     source: str, source_event_id: str) -> int:
+        row = self.one("SELECT id FROM events WHERE source=? AND source_event_id=?", (source, source_event_id))
+        if row:
+            self.execute("UPDATE events SET start_time=?, league=?, home=?, away=? WHERE id=?",
+                         (start_time, league, home, away, row["id"]))
+            return int(row["id"])
+        return self.insert("events", dict(sport=sport, league=league, start_time=start_time, home=home,
+                                          away=away, source=source, source_event_id=source_event_id,
+                                          created_at=utcnow()))
+
+    def add_odds_snapshot(self, event_id: int, source: str, market: str, selection: str,
+                          line: float | None, odds: float, captured_at: str | None = None) -> None:
+        self.insert("odds_snapshots", dict(event_id=event_id, source=source, market=market,
+                                           selection=selection, line=line, odds=float(odds),
+                                           captured_at=captured_at or utcnow()))
+
+    def add_alert(self, level: str, kind: str, message: str, event_id: int | None = None) -> None:
+        self.insert("alerts", dict(created_at=utcnow(), level=level, kind=kind, message=message,
+                                   event_id=event_id))
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+_db: Database | None = None
+
+
+def get_db() -> Database:
+    global _db
+    if _db is None:
+        _db = Database()
+    return _db
+
+
+def set_db(db: Database) -> None:
+    global _db
+    _db = db

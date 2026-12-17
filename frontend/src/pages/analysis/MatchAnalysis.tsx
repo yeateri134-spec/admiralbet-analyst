@@ -1,0 +1,106 @@
+import { useParams } from "react-router-dom";
+import { num, pct, signedPct, when } from "../../api";
+import { LineChart } from "../../components/Charts";
+import { Badge, ErrorBox, Loading, Meter, Page, QualBadge, useApi } from "../../components/ui";
+
+function KV({ obj }: { obj: Record<string, any> | null | undefined }) {
+  if (!obj) return <span className="muted">—</span>;
+  return (
+    <table><tbody>{Object.entries(obj).map(([k, v]) => (
+      <tr key={k}><td className="muted tiny">{k.replace(/_/g, " ")}</td>
+        <td className="tiny">{v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>))}
+    </tbody></table>
+  );
+}
+
+export default function MatchAnalysis() {
+  const { id } = useParams();
+  const { data, error } = useApi(`/matches/${id}`, [id]);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  const e = data.event;
+  const d = data.model_details || {};
+  const preds = data.predictions as any[];
+  const p0 = preds[0];
+  // line movement chart: one chart per market group, max 3 series each
+  const groups: Record<string, any[]> = {};
+  for (const s of data.odds_history) {
+    const k = `${s.market}${s.line != null ? " " + s.line : ""}`;
+    (groups[k] = groups[k] || []).push(s);
+  }
+  return (
+    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · source: {e.source}</>}>
+      {!preds.length && <div className="banner warn">This event has not been analysed (skipped or no analysis run). See the last run's skip reasons in Overview.</div>}
+      {p0 && (
+        <div className="grid g4">
+          <div className="card tile"><div className="label">Model confidence</div><div className="value"><Meter value={p0.confidence} /></div></div>
+          <div className="card tile"><div className="label">Data quality</div><div className="value"><Meter value={p0.data_quality} /></div></div>
+          <div className="card tile"><div className="label">Model version</div><div className="value small mono">{p0.model_version}</div></div>
+          <div className="card tile"><div className="label">Dataset mapping</div><div className="value small">{data.mapping ? `${data.mapping.home} – ${data.mapping.away}` : "—"}</div>
+            <div className="hint">{data.mapping?.dataset} {data.mapping?.league ? `· ${data.mapping.league}` : ""}</div></div>
+        </div>
+      )}
+
+      {preds.length > 0 && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <h2>All evaluated selections</h2>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Selection</th><th className="num">AdmiralBet odds</th><th className="num">Implied</th><th className="num">Fair (no margin)</th>
+              <th className="num">Model</th><th className="num">Adjusted</th><th className="num">EV</th><th>Status / reasons</th></tr></thead>
+            <tbody>{preds.map((p) => (
+              <tr key={p.id}><td><b>{p.selection_label}</b><div className="tiny muted">{p.market}</div></td>
+                <td className="num">{num(p.odds)}</td><td className="num">{pct(p.implied_prob)}</td>
+                <td className="num">{pct(p.fair_market_prob)}</td><td className="num">{pct(p.model_prob)}</td>
+                <td className="num">{pct(p.adjusted_prob)}</td>
+                <td className={`num ${p.ev > 0 ? "pos" : "neg"}`}>{signedPct(p.ev)}</td>
+                <td><QualBadge qualified={p.qualified} />
+                  {p.reasons?.reasons?.length > 0 && <ul className="plain tiny muted">{p.reasons.reasons.map((r: string) => <li key={r}>{r}</li>)}</ul>}</td></tr>))}
+            </tbody></table></div>
+          {preds.find((p) => p.qualified) && (
+            <div className="banner info" style={{ marginTop: 12 }}>Why: {preds.find((p) => p.qualified).reasons.rationale}</div>)}
+        </div>
+      )}
+
+      <div className="grid g2" style={{ marginTop: 14 }}>
+        <div className="card">
+          <h2>Model inputs</h2>
+          {d.expected_goals && <div style={{ marginBottom: 10 }}>Expected goals (Dixon-Coles): <b>{d.expected_goals.home}</b> – <b>{d.expected_goals.away}</b></div>}
+          {d.expected_margin !== undefined && <div style={{ marginBottom: 10 }}>Expected margin: <b>{d.expected_margin}</b> pts (sd {d.margin_sd})</div>}
+          <h3>Form / ratings</h3>
+          <KV obj={{ ...(d.elo ? { elo_home: d.elo.home, elo_away: d.elo.away } : {}), ...(d.form_last6 || {}),
+            ...(d.rest_days ? { rest_days_home: d.rest_days.home, rest_days_away: d.rest_days.away } : {}),
+            ...(d.elo_surface_only !== undefined ? { surface: d.surface, best_of: d.best_of, elo_overall_only: d.elo_overall_only, elo_surface_only: d.elo_surface_only } : {}) }} />
+          {d.player1 && <><h3 style={{ marginTop: 12 }}>Player 1</h3><KV obj={d.player1} /><h3 style={{ marginTop: 12 }}>Player 2</h3><KV obj={d.player2} /></>}
+        </div>
+        <div className="card">
+          <h2>Quality &amp; confidence breakdown</h2>
+          <h3>Data quality components</h3><KV obj={d.data_quality_components} />
+          <h3 style={{ marginTop: 12 }}>Confidence components</h3><KV obj={d.confidence_components} />
+          {p0?.reasons?.notes?.length > 0 && (<><h3 style={{ marginTop: 12 }}>Limitations</h3>
+            <ul className="plain tiny">{p0.reasons.notes.map((n: string) => <li key={n}>{n}</li>)}</ul></>)}
+          <div className="tiny muted" style={{ marginTop: 8 }}>Components used: {(d.components || []).join(", ") || "—"}</div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <h2>AdmiralBet line movement</h2>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>A price move is a market signal, not proof that an outcome became more or less likely.</div>
+        {Object.keys(groups).length === 0 && <div className="muted">No odds snapshots.</div>}
+        {Object.entries(groups).map(([k, ss]) => {
+          const multi = ss.some((s: any) => s.points.length > 1);
+          return (
+            <div key={k} style={{ marginBottom: 16 }}>
+              <h3>{k}</h3>
+              {multi ? <LineChart height={180} yFmt={(v) => v.toFixed(2)} xFmt={(v) => new Date(v).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                series={ss.slice(0, 3).map((s: any) => ({ name: s.selection, points: s.points.map((p: any) => ({ x: new Date(p.t).getTime(), y: p.odds })) }))} /> : null}
+              <table><thead><tr><th>Selection</th><th className="num">Opening</th><th className="num">Current</th><th className="num">Change</th><th className="num">Snapshots</th></tr></thead>
+                <tbody>{ss.map((s: any) => (
+                  <tr key={s.selection}><td>{s.selection}</td><td className="num">{num(s.opening)}</td><td className="num">{num(s.current)}</td>
+                    <td className="num">{s.change_pct === 0 ? "0%" : <Badge kind={Math.abs(s.change_pct) >= 5 ? "warn" : ""}>{s.change_pct > 0 ? "+" : ""}{s.change_pct}%</Badge>}</td>
+                    <td className="num">{s.points.length}</td></tr>))}</tbody></table>
+            </div>);
+        })}
+      </div>
+    </Page>
+  );
+}

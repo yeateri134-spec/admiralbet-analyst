@@ -1,0 +1,349 @@
+"""Walk-forward backtest + model selection + training for football.
+
+Leakage controls
+* Dixon-Coles is refitted every `step_days` using only matches BEFORE the window.
+* Elo/form features are computed day by day from earlier days only.
+* The 1X2 stackers, calibrators and model-vs-market blend weights used to
+  evaluate season S are trained only on out-of-sample predictions from seasons
+  before S (nested walk-forward). The first test season is warm-up only.
+* Bets are priced at Bet365 pre-match odds (the closest historical proxy for
+  "AdmiralBet odds at prediction time" - AdmiralBet history is not public).
+  Closing Line Value uses de-vigged Pinnacle closing odds.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from ..config import DEFAULT_SETTINGS
+from ..probability_engine.calibration import MarketCalibrator
+from ..probability_engine.football.dixon_coles import fit_dixon_coles, markets_from_matrix
+from ..probability_engine.football.features import build_features
+from ..probability_engine.football.model import (BASE_VERSION, FootballArtifact, Stacker, confidence_from,
+                                                 data_quality_from)
+from ..value_detection.devig import fair_probabilities
+from ..value_detection.engine import SUSPICIOUS_EDGE
+from .metrics import (betting_summary, brier_binary, brier_multi, calibration_report, log_loss_binary,
+                      log_loss_multi, optimal_blend_weight)
+
+SEL_1X2 = ["1", "X", "2"]
+
+
+def _devig_cols(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
+    out = np.full((len(df), len(cols)), np.nan)
+    if not all(c in df.columns for c in cols):
+        return out
+    vals = df[cols].to_numpy(dtype=float)
+    for i, row in enumerate(vals):
+        if np.all(np.isfinite(row)) and np.all(row > 1.0):
+            out[i] = fair_probabilities(list(row))
+    return out
+
+
+def generate_oos(matches: pd.DataFrame, test_seasons: list[str], step_days: int = 7, log=print) -> pd.DataFrame:
+    """Out-of-sample Dixon-Coles predictions for every match of the test seasons."""
+    feats, _ = build_features(matches)
+    out = []
+    step = pd.Timedelta(days=step_days)
+    for league, g in feats.groupby("league"):
+        lg = matches[matches["league"] == league]
+        test = g[g["season"].isin(test_seasons)].sort_values("date")
+        if test.empty:
+            continue
+        t, end, prev = test["date"].min(), test["date"].max(), None
+        n_fits = 0
+        while t <= end:
+            wnd = test[(test["date"] >= t) & (test["date"] < t + step)]
+            if len(wnd):
+                fit = fit_dixon_coles(lg, t, init=prev)
+                n_fits += 1
+                if fit is not None:
+                    prev = fit
+                    for idx, r in wnd.iterrows():
+                        m = fit.score_matrix(r["home"], r["away"])
+                        if m is None:
+                            continue
+                        p = markets_from_matrix(m)
+                        out.append({"idx": idx, "dc_h": p[("1X2", "1", None)], "dc_d": p[("1X2", "X", None)],
+                                    "dc_a": p[("1X2", "2", None)], "dc_o25": p[("OU", "O", 2.5)],
+                                    "dc_btts": p[("BTTS", "Y", None)],
+                                    "tw_min": min(fit.team_weight.get(r["home"], 0), fit.team_weight.get(r["away"], 0))})
+            t += step
+        log(f"  {league}: {n_fits} walk-forward refits")
+    o = pd.DataFrame(out).set_index("idx")
+    res = feats.loc[o.index].join(o)
+    res = res.dropna(subset=["hg", "ag"])
+    res["y1x2"] = np.select([res["hg"] > res["ag"], res["hg"] == res["ag"]], [0, 1], 2)
+    res["yo25"] = ((res["hg"] + res["ag"]) > 2.5).astype(int)
+    res["ybtts"] = ((res["hg"] > 0) & (res["ag"] > 0)).astype(int)
+    # market probabilities
+    for prefix, cols in (("bk", ["bk_1", "bk_x", "bk_2"]), ("pinc", ["pinc_1", "pinc_x", "pinc_2"]),
+                         ("bkc", ["bkc_1", "bkc_x", "bkc_2"])):
+        P = _devig_cols(res, cols)
+        res[f"m{prefix}_h"], res[f"m{prefix}_d"], res[f"m{prefix}_a"] = P[:, 0], P[:, 1], P[:, 2]
+    for prefix, cols in (("bk", ["bk_o25", "bk_u25"]), ("pinc", ["pinc_o25", "pinc_u25"]),
+                         ("bkc", ["bkc_o25", "bkc_u25"])):
+        P = _devig_cols(res, cols)
+        res[f"m{prefix}_o25"] = P[:, 0]
+    # Closing line: Pinnacle closing where the source has it, else Bet365 closing (football-data.co.uk
+    # stopped publishing Pinnacle odds during 2025/26). Which one was used is recorded per row.
+    has_pin = ~np.isnan(res["mpinc_h"].to_numpy(dtype=float))
+    res["close_src"] = np.where(has_pin, "pinnacle", np.where(np.isnan(res["mbkc_h"].to_numpy(dtype=float)), "", "bet365"))
+    for c in ("h", "d", "a", "o25"):
+        res[f"mclose_{c}"] = res[f"mpinc_{c}"].where(res[f"mpinc_{c}"].notna(), res[f"mbkc_{c}"])
+    # confidence / data quality exactly as in production
+    has_shots = "hst" in res and res["hst"].notna().mean() > 0.8
+    conf, dq = [], []
+    for r in res.itertuples():
+        c, _ = confidence_from(r.tw_min, r.elo_h, r.elo_a, (r.dc_h, r.dc_d, r.dc_a),
+                               int(min(r.form_matches_h, r.form_matches_a)))
+        q, _ = data_quality_from(r.tw_min, r.rest_h, r.rest_a, bool(has_shots and not math.isnan(r.sot_h)))
+        conf.append(c)
+        dq.append(q)
+    res["confidence"], res["data_quality"] = conf, dq
+    return res.sort_values("date")
+
+
+def _cal_records_1x2(P: np.ndarray, y: np.ndarray) -> list[dict]:
+    recs = []
+    for k, s in enumerate(SEL_1X2):
+        recs += [{"market": "1X2", "selection": s, "line": None, "p": float(P[i, k]), "y": int(y[i] == k)}
+                 for i in range(len(y))]
+    return recs
+
+
+def _apply_cal_1x2(cal: MarketCalibrator, P: np.ndarray) -> np.ndarray:
+    out = np.empty_like(P)
+    for i in range(len(P)):
+        d = cal.apply({("1X2", s, None): float(P[i, k]) for k, s in enumerate(SEL_1X2)})
+        out[i] = [d[("1X2", s, None)] for s in SEL_1X2]
+    return out
+
+
+def _apply_cal_bin(cal: MarketCalibrator, market: str, sel: str, line, p: np.ndarray) -> np.ndarray:
+    c = cal.calibrators.get((market, sel, line))
+    return np.asarray(c.predict(p)).ravel() if c is not None else p
+
+
+@dataclass
+class FootballBacktestResult:
+    report: dict
+    artifact: FootballArtifact
+    oos: pd.DataFrame
+
+
+def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settings: dict | None = None,
+                          step_days: int = 7, kinds: tuple = ("lr", "xgb"), log=print) -> FootballBacktestResult:
+    settings = {**DEFAULT_SETTINGS, **(settings or {})}
+    test_seasons = sorted(test_seasons)
+    log(f"Generating walk-forward Dixon-Coles predictions for seasons {test_seasons} ...")
+    oos = generate_oos(matches, test_seasons, step_days, log)
+    eval_seasons = test_seasons[1:]
+    if not eval_seasons:
+        raise ValueError("Need at least two test seasons (first is warm-up for stacking/calibration).")
+
+    preds: dict[str, list] = {k: [] for k in ["dc", "dc_cal", "elo_lr", *kinds]}
+    ou_preds: dict[str, list] = {"dc": [], "dc_cal": []}
+    blend_w_by_season: dict = {}
+    eval_parts = []
+    for S in eval_seasons:
+        train = oos[oos["season"] < S]
+        test = oos[oos["season"] == S].copy()
+        if len(train) < 300 or test.empty:
+            log(f"  season {S}: not enough prior OOS rows ({len(train)}), skipped")
+            continue
+        ytr = train["y1x2"].to_numpy()
+        P_dc_tr = train[["dc_h", "dc_d", "dc_a"]].to_numpy()
+        P_dc = test[["dc_h", "dc_d", "dc_a"]].to_numpy()
+        cal = MarketCalibrator(min_samples=300).fit(
+            _cal_records_1x2(P_dc_tr, ytr)
+            + [{"market": "OU", "selection": "O", "line": 2.5, "p": p, "y": y}
+               for p, y in zip(train["dc_o25"], train["yo25"])])
+        cand = {"dc": P_dc, "dc_cal": _apply_cal_1x2(cal, P_dc)}
+        from sklearn.linear_model import LogisticRegression
+        lr_elo = LogisticRegression(max_iter=300).fit((train[["elo_diff"]] / 400).to_numpy(), ytr)
+        cand["elo_lr"] = lr_elo.predict_proba((test[["elo_diff"]] / 400).to_numpy())
+        for kind in kinds:
+            st = Stacker(kind).fit(train, ytr)
+            # calibrate stacker on its own nested OOS predictions? Not available for the first eval season;
+            # stackers are probabilistic models already fitted with log loss, so used uncalibrated here.
+            cand[kind] = st.predict(test)
+        for k, P in cand.items():
+            for i, idx in enumerate(test.index):
+                preds[k].append((idx, *P[i]))
+        o_dc = test["dc_o25"].to_numpy()
+        o_cal = _apply_cal_bin(cal, "OU", "O", 2.5, o_dc)
+        for i, idx in enumerate(test.index):
+            ou_preds["dc"].append((idx, o_dc[i]))
+            ou_preds["dc_cal"].append((idx, o_cal[i]))
+        # model-vs-market blend weights learned on prior seasons only (for this season's betting sim)
+        bw = {}
+        tr_ok = train.dropna(subset=["mbk_h"])
+        if len(tr_ok) > 300:
+            Pm = tr_ok[["dc_h", "dc_d", "dc_a"]].to_numpy()
+            Pk = tr_ok[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()
+            Y = np.eye(3)[tr_ok["y1x2"].to_numpy()]
+            bw["1X2"] = optimal_blend_weight(Pm.ravel(), Pk.ravel(), Y.ravel())["w"]
+        tr_ou = train.dropna(subset=["mbk_o25"])
+        if len(tr_ou) > 300:
+            bw["OU:2.5"] = optimal_blend_weight(tr_ou["dc_o25"].to_numpy(), tr_ou["mbk_o25"].to_numpy(),
+                                                tr_ou["yo25"].to_numpy())["w"]
+        blend_w_by_season[S] = {"weights": bw, "calibrator": cal}
+        eval_parts.append(test)
+        log(f"  season {S}: trained on {len(train)} prior OOS matches, evaluated {len(test)}")
+
+    ev = pd.concat(eval_parts)
+    y = ev["y1x2"].to_numpy()
+
+    def frame(k):
+        d = pd.DataFrame(preds[k], columns=["idx", "h", "d", "a"]).set_index("idx")
+        return d.loc[ev.index].to_numpy()
+
+    model_scores = {}
+    for k in preds:
+        P = frame(k)
+        model_scores[k] = {"log_loss": log_loss_multi(P, y), "brier": brier_multi(P, y), "n": int(len(y))}
+    mk = ev.dropna(subset=["mbk_h", "mclose_h"])
+    ym = mk["y1x2"].to_numpy()
+    market_scores = {
+        "bet365_prematch": {"log_loss": log_loss_multi(mk[["mbk_h", "mbk_d", "mbk_a"]].to_numpy(), ym),
+                            "brier": brier_multi(mk[["mbk_h", "mbk_d", "mbk_a"]].to_numpy(), ym), "n": len(mk)},
+        "closing_line": {"log_loss": log_loss_multi(mk[["mclose_h", "mclose_d", "mclose_a"]].to_numpy(), ym),
+                         "brier": brier_multi(mk[["mclose_h", "mclose_d", "mclose_a"]].to_numpy(), ym), "n": len(mk),
+                         "source_rows": {k: int(v) for k, v in mk["close_src"].value_counts().items()}},
+    }
+    # same-rows comparison for the models too
+    pos = ev.index.get_indexer(mk.index)
+    for k in preds:
+        model_scores[k]["log_loss_on_market_rows"] = log_loss_multi(frame(k)[pos], ym)
+
+    # --- model selection: simplest model unless a more complex one is better by a margin -----------------
+    # Complexity order; a candidate must beat the current choice by > 0.002 log loss to be adopted
+    # (calibration and stacking have to *earn* their place on out-of-sample data).
+    chosen = "dc"
+    for k in ["dc_cal", *kinds]:
+        if model_scores[k]["log_loss"] < model_scores[chosen]["log_loss"] - 0.002:
+            chosen = k
+    log(f"1X2 model selection: {chosen} (log loss {model_scores[chosen]['log_loss']:.4f}; "
+        f"dc {model_scores['dc']['log_loss']:.4f}; bet365 {market_scores['bet365_prematch']['log_loss']:.4f})")
+    P_ch = frame(chosen)
+
+    ou_cal = pd.DataFrame(ou_preds["dc_cal"], columns=["idx", "p"]).set_index("idx").loc[ev.index, "p"].to_numpy()
+    ou_raw = pd.DataFrame(ou_preds["dc"], columns=["idx", "p"]).set_index("idx").loc[ev.index, "p"].to_numpy()
+    yo = ev["yo25"].to_numpy()
+    ou_use_cal = log_loss_binary(ou_cal, yo) < log_loss_binary(ou_raw, yo) - 0.002
+    ou = ou_cal if ou_use_cal else ou_raw
+    mko = ev["mbk_o25"].notna().to_numpy()
+    ou_scores = {"dc": {"log_loss": log_loss_binary(ou_raw, yo), "brier": brier_binary(ou_raw, yo)},
+                 "dc_cal": {"log_loss": log_loss_binary(ou_cal, yo), "brier": brier_binary(ou_cal, yo)},
+                 "chosen": "dc_cal" if ou_use_cal else "dc",
+                 "bet365_prematch": {"log_loss": log_loss_binary(ev.loc[mko, "mbk_o25"], yo[mko])} if mko.any() else None}
+    btts_scores = {"dc": {"log_loss": log_loss_binary(ev["dc_btts"], ev["ybtts"]),
+                          "brier": brier_binary(ev["dc_btts"], ev["ybtts"])},
+                   "note": "No historical BTTS odds in source: cannot compare with market -> BTTS not validated."}
+
+    calib = {"1X2_home": calibration_report(P_ch[:, 0], (y == 0).astype(int)),
+             "1X2_draw": calibration_report(P_ch[:, 1], (y == 1).astype(int)),
+             "1X2_away": calibration_report(P_ch[:, 2], (y == 2).astype(int)),
+             "OU2.5_over": calibration_report(ou, yo)}
+
+    # --- betting simulation (flat 1 unit) -----------------------------------------------------------------
+    bets = []
+    min_ev, min_edge = settings["filter.min_ev"], settings["filter.min_edge"]
+    lo, hi = settings["filter.min_odds"], settings["filter.max_odds"]
+    for i, (idx, r) in enumerate(ev.iterrows()):
+        bw = blend_w_by_season.get(r["season"], {}).get("weights", {})
+        if r["confidence"] < settings["filter.min_confidence"] or r["data_quality"] < settings["filter.min_data_quality"]:
+            continue
+        cands = []
+        if "1X2" in bw and not np.isnan(r["mbk_h"]):
+            for k, s in enumerate(SEL_1X2):
+                cands.append(("1X2", s, None, P_ch[i, k], r[["mbk_h", "mbk_d", "mbk_a"]].iloc[k],
+                              r[["bk_1", "bk_x", "bk_2"]].iloc[k], r[["mclose_h", "mclose_d", "mclose_a"]].iloc[k],
+                              int(r["y1x2"] == k), bw["1X2"]))
+        if "OU:2.5" in bw and not np.isnan(r["mbk_o25"]):
+            cands.append(("OU", "O", 2.5, ou[i], r["mbk_o25"], r["bk_o25"], r.get("mclose_o25"), int(r["yo25"]),
+                          bw["OU:2.5"]))
+            cands.append(("OU", "U", 2.5, 1 - ou[i], 1 - r["mbk_o25"], r["bk_u25"],
+                          None if pd.isna(r.get("mclose_o25")) else 1 - r["mclose_o25"], 1 - int(r["yo25"]),
+                          bw["OU:2.5"]))
+        best = None
+        for (m, s, line, pm, pf, odds, pclose, won, w) in cands:
+            if not (isinstance(odds, float) and odds > 1) or np.isnan(pf):
+                continue
+            weff = w * r["confidence"] / 100
+            padj = weff * pm + (1 - weff) * pf
+            evv = padj * odds - 1
+            if (pm * odds - 1 <= 0 or evv < min_ev or padj - pf < min_edge or not (lo <= odds <= hi)
+                    or pm - pf > SUSPICIOUS_EDGE):
+                continue
+            clv = None if pclose is None or (isinstance(pclose, float) and np.isnan(pclose)) else odds * pclose - 1
+            c = {"date": str(r["date"].date()), "league": r["league"], "season": r["season"],
+                 "event": f"{r['home']} - {r['away']}", "market": m, "selection": s, "line": line,
+                 "odds": float(odds), "p": float(padj), "ev": float(evv), "won": bool(won), "stake": 1.0,
+                 "clv": clv}
+            if best is None or c["ev"] > best["ev"]:
+                best = c      # one bet per match (outcomes of one match are correlated)
+        if best:
+            bets.append(best)
+
+    summary = betting_summary(bets)
+    by_season = {S: betting_summary([b for b in bets if b["season"] == S]) for S in eval_seasons}
+    by_market = {m: betting_summary([b for b in bets if b["market"] == m]) for m in ("1X2", "OU")}
+    by_league = {lg: betting_summary([b for b in bets if b["league"] == lg]) for lg in sorted(ev["league"].unique())}
+
+    # --- evidence for production (all OOS eval rows) --------------------------------------------------------
+    evidence = {}
+    e1 = ev.dropna(subset=["mbk_h"])
+    pos1 = ev.index.get_indexer(e1.index)
+    if len(e1):
+        Y = np.eye(3)[e1["y1x2"].to_numpy()]
+        ob = optimal_blend_weight(P_ch[pos1].ravel(), e1[["mbk_h", "mbk_d", "mbk_a"]].to_numpy().ravel(), Y.ravel())
+        evidence["1X2"] = {"n": int(len(e1)), "optimal_blend_weight": ob["w"], **ob}
+        # double chance = sums of 1X2 probabilities; validated against de-vigged market sums
+        pdc = np.stack([P_ch[pos1, 0] + P_ch[pos1, 1], P_ch[pos1, 1] + P_ch[pos1, 2], P_ch[pos1, 0] + P_ch[pos1, 2]], 1)
+        mk3 = e1[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()
+        mdc = np.stack([mk3[:, 0] + mk3[:, 1], mk3[:, 1] + mk3[:, 2], mk3[:, 0] + mk3[:, 2]], 1)
+        ydc = np.stack([Y[:, 0] + Y[:, 1], Y[:, 1] + Y[:, 2], Y[:, 0] + Y[:, 2]], 1)
+        od = optimal_blend_weight(pdc.ravel(), mdc.ravel(), ydc.ravel())
+        evidence["DC"] = {"n": int(len(e1)), "optimal_blend_weight": od["w"], **od,
+                          "note": "validated via 1X2 sums vs de-vigged market sums; no historical DC odds"}
+    if mko.any():
+        oo = optimal_blend_weight(ou[mko], ev.loc[mko, "mbk_o25"].to_numpy(), yo[mko])
+        evidence["OU:2.5"] = {"n": int(mko.sum()), "optimal_blend_weight": oo["w"], **oo}
+
+    # --- final artifact: trained on everything out-of-sample ----------------------------------------------
+    all_y = oos["y1x2"].to_numpy()
+    stacker = Stacker(chosen).fit(oos, all_y) if chosen in kinds else None
+    # calibrators only for markets where calibration improved out-of-sample log loss
+    cal_recs = _cal_records_1x2(oos[["dc_h", "dc_d", "dc_a"]].to_numpy(), all_y) if chosen == "dc_cal" else []
+    if ou_use_cal:
+        cal_recs += [{"market": "OU", "selection": s, "line": 2.5, "p": float(p if s == "O" else 1 - p),
+                      "y": int(yv if s == "O" else 1 - yv)}
+                     for p, yv in zip(oos["dc_o25"], oos["yo25"]) for s in ("O", "U")]
+    final_cal = MarketCalibrator(min_samples=300).fit(cal_recs) if cal_recs else None
+    version = f"{BASE_VERSION}-{chosen}-{pd.Timestamp.now(tz='UTC').strftime('%Y%m%d%H%M')}"
+    artifact = FootballArtifact(version=version, use_stacker=chosen if chosen in kinds else None, stacker=stacker,
+                                calibrator=final_cal, evidence=evidence,
+                                metrics={"1x2_log_loss": model_scores[chosen]["log_loss"],
+                                         "n_eval": int(len(y)), "eval_seasons": eval_seasons})
+    report = {
+        "sport": "football", "model_version": version, "test_seasons": test_seasons, "eval_seasons": eval_seasons,
+        "leagues": sorted(ev["league"].unique().tolist()), "n_eval_matches": int(len(ev)),
+        "model_comparison_1x2": model_scores, "market_baselines_1x2": market_scores, "chosen_1x2_model": chosen,
+        "over_under_2_5": ou_scores, "btts": btts_scores, "calibration": calib, "evidence": evidence,
+        "betting": {"overall": summary, "by_season": by_season, "by_market": by_market, "by_league": by_league,
+                    "staking": "flat 1 unit, at Bet365 pre-match odds (AdmiralBet history not available)",
+                    "rules": {k: settings[k] for k in settings if k.startswith("filter.")}},
+        "bets_sample": bets[-200:],
+        "leakage_controls": [
+            "Dixon-Coles refitted weekly on matches strictly before each window",
+            "Elo/form features computed from earlier days only",
+            "Calibrators, stackers and blend weights for season S trained only on seasons < S",
+            "First test season used as warm-up only (not in reported metrics)",
+            "Odds used for betting are pre-match; closing odds used only for CLV measurement"],
+    }
+    return FootballBacktestResult(report=report, artifact=artifact, oos=oos)
