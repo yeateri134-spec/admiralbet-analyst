@@ -1,11 +1,13 @@
 import { INSUFFICIENT, num, pct, signedPct } from "../../api";
 import { LineChart } from "../../components/Charts";
+import { Link } from "react-router-dom";
 import { Badge, ErrorBox, ExportButton, Loading, Page, Tile, useApi } from "../../components/ui";
 
 const STATUS_KIND: Record<string, "good" | "bad" | "info" | ""> = { won: "good", lost: "bad", open: "info", void: "" };
 
 export default function PaperTrading() {
   const { data, error } = useApi("/paper");
+  const { data: cov } = useApi("/odds/closing-coverage?hours=48");
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const s = data.stats;
@@ -15,8 +17,9 @@ export default function PaperTrading() {
   const bets = (data.bets || []) as any[];
   return (
     <Page title="Paper Trading"
-      sub="Every qualified selection is frozen before kick-off in a hash-chained ledger and settled automatically. Nothing is ever placed with a bookmaker."
+      sub="The best qualified selection of each event (one per match) is frozen at least 10 minutes before kick-off in a hash-chained ledger and settled automatically. Nothing is ever placed with a bookmaker."
       actions={<><span className="label-strip sim">Simulated · not money</span><ExportButton dataset="paper_bets" /></>}>
+      {cov?.needed_now > 0 && <div className="banner warn">⚠ {cov.needed_now} event(s) with an open paper bet or qualified selection start soon without a price seen in the closing window. Import the current AdmiralBet prices now, otherwise their CLV cannot be measured: <Link to="/odds">Odds Intelligence → Closing capture</Link>.</div>}
       <div className="banner info">ℹ {data.note} Stakes: flat 1 unit, and a separate fractional-Kelly track on a notional 100-unit bank.</div>
       <div className="grid g4">
         <Tile label="Recorded paper bets" value={s.n_total} hint={`${s.n_open} open · ${s.n_void} void`} />

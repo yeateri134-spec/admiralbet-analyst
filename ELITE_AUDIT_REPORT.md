@@ -595,7 +595,7 @@ stare baze; browser QA na svih 18 stranica bez neočekivanih grešaka (detalji u
 | H5 starost kvote | ✅ | `odds_snapshots.last_seen_at`, ažurira se i kad se cena ne promeni | `test_h5_*` |
 | H6 zavisne selekcije u paper ledgeru | ✅ | Jedna paper opklada po događaju (kod + okidač) | `test_h6_*` |
 | H7 nema NOT VALIDATED statusa | ✅ | `validation_status`: 500 opklada, CLV pokrivenost i znak, yield i blok-bootstrap CI, koncentracija po ligi, stabilnost, benchmark | `test_h7_*` |
-| H8 „Real“ praćene predikcije | ⚠️ | Oznake TRACKED / PAPER / REAL u API-ju i UI-ju; „Historical win rate“ uklonjen. **Otvoreno:** red u `predictions` se i dalje ažurira do početka meča; zamrznuti originali postoje samo u paper ledgeru | browser QA, `test_api` |
+| H8 „Real“ praćene predikcije | ⚠️ → ✅ u fazi 2 | Oznake TRACKED / PAPER / REAL u API-ju i UI-ju; „Historical win rate“ uklonjen. **Otvoreno:** red u `predictions` se i dalje ažurira do početka meča; zamrznuti originali postoje samo u paper ledgeru | browser QA, `test_api` |
 | H9 risk engine | ✅ | Opklada se rešava jednom (409 na ponovni pokušaj); ispravka traži razlog i ide u audit; dnevni limit po lokalnom danu (Europe/Belgrade) rešavanja | `test_h9_*` |
 | H10 heuristička nesigurnost uloga | ✅ | Konzervativna verovatnoća iz donje granice težine; Kelly na njoj; oznaka EXPERIMENTAL dok strategija nije validirana | `test_h10_*`, `test_value_tickets_risk` |
 | M1 pretpostavljena marža 6% | ✅ | Uklonjena; bez kompletne ponude nema fer cene | `test_c1_*` |
@@ -603,7 +603,7 @@ stare baze; browser QA na svih 18 stranica bez neočekivanih grešaka (detalji u
 | M3 invarijante orkestratora | ❌ | Faza 6 | — |
 | M4 višestruko testiranje u error patterns | ❌ | Faza 3 | — |
 | M5 CSP | ❌ | Faza 6 | — |
-| M6 uvoz kvota | ❌ | Faza 2 | — |
+| M6 uvoz kvota | ❌ → ✅ u fazi 2 | Faza 2 | — |
 | M7 trajni poslovi | ❌ | Faza 5 | — |
 | M8 rezultat paper opklade bez hash-a | ✅ | Tabela `paper_settlements` sa sopstvenim hash lancem; `verify_chain` proverava oba lanca i usklađenost | `test_m8_*` |
 | M9 provera „pre početka“ | ✅ | ≥ 10 min pre početka, u kodu i okidaču | `test_m9_*` |
@@ -648,3 +648,43 @@ Komponente koje faza 1 nije dirala zadržavaju status iz sekcije 0.
 
 Faza 2 (data infrastructure): pregled i provera uvoza AdmiralBet kvota (M6), provenance i konflikti izvora,
 redovno osvežavanje kvota pred početak da bi CLV bio merljiv. Plaćeni API-ji i ključevi samo uz potvrdu korisnika.
+
+---
+
+## 14. Status posle faze 2 (data infrastructure), 20.12.2026
+
+Testovi: `pytest` **189 passed** (+19 u `tests/test_phase2_data.py`); `pyflakes app` i `npm run build` čisti;
+migracija v4 → v6 proverena na kopiji stare baze; browser QA bez grešaka (`documentation/TESTING_REPORT.md`, 0a).
+
+| Stavka | Status | Šta je urađeno | Dokaz (test) |
+|---|---|---|---|
+| M6 uvoz kvota bez provera | ✅ | `data_collection/admiralbet/importer.py`: pregled bez upisa; odbija tržište sa zbirom inverznih kvota < 1,0 (dupla šansa < 2,0), duplu šansu koja nije kraća od svojih ishoda, kontradiktorne O/U linije, isti red sa različitim kvotama, meč koji je počeo, `seen_at` u budućnosti, stariji od 24 h ili posle početka; upozorava na neobičnu maržu, nepotpuno tržište, vrlo visoke kvote, start > 30 dana, isti sadržaj uvezen ranije, promenu početka, ista imena sa drugim početkom, slična imena i zamenjene timove | `test_sure_profit_*`, `test_double_chance_*`, `test_over_under_*`, `test_conflicting_*`, `test_started_*`, `test_unreadable_*` |
+| Duplikati događaja | ✅ | Isti sport, ista imena posle normalizacije (velika slova, kvačice, interpunkcija, „FC“, „F.C.“) i početak u razmaku do ±2 h = isti događaj. Slična imena se nikad ne spajaju automatski | `test_same_match_*`, `test_similar_names_*` |
+| Provenance ručnog uvoza | ✅ | `import_log` (SHA-256 sadržaja, brojevi, sve greške i upozorenja), `odds_snapshots.import_id`, `captured_at` = kada je kvota viđena, `collected_at` = kada je uvezena | `test_commit_stores_with_provenance`, `test_seen_at_history_*` |
+| Nepromenljivost podataka | ✅ | Okidači: import log i istorija predikcija samo dopisivanje; zabeležena kvota se ne menja i ne briše, `last_seen_at` ide samo napred | `test_import_log_and_prices_are_immutable` |
+| H8 prepisivanje predikcija | ✅ | `prediction_history` čuva svako stanje koje se razlikuje od prethodnog; vreme i kvota prve kvalifikacije se ne mogu prepisati; rešena predikcija je zamrznuta; brisanje odbijeno; migracija prenosi postojeće predikcije kao prvo poznato stanje | `test_prediction_history_*`, `test_migration_v6_*` |
+| Merljiv CLV | ⚠️ | *Closing capture* pokazuje kojim mečevima (otvorena paper opklada ili kvalifikovana selekcija) treba ponovni uvoz u poslednjih 90 min; Paper Trading upozorava. **Otvoreno:** nema automatskog izvora AdmiralBet kvota, pa zavisi od korisnika | `test_closing_coverage_statuses` |
+| Konflikti izvora | ⚠️ | Tabela *Sources* na stranici meča: AdmiralBet fer verovatnoća prema konsenzusu drugih kladionica, konflikt iznad 5 p.p. **Otvoreno:** konsenzus postoji samo uz The Odds API ključ, koji nije podešen; nikad nije testirano sa pravim odgovorom | `test_source_comparison_flags_disagreement` |
+| Provajderi sa pravim ključem | ❌ | Nije rađeno: traži nalog i ključ korisnika (The Odds API, API-Football) | — |
+
+### Status po pet kategorija posle faze 2 (samo promenjene komponente)
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| Ručni uvoz AdmiralBet kvota (provere, pregled, import log) | ✅ | ✅ | ❌ nijedna stvarna AdmiralBet kvota nije uvezena | — | ⚠️ ispravno odbija očigledne greške; verovatna pogrešna cifra se ne može otkriti |
+| Istorija predikcija | ✅ | ✅ | ⚠️ migracija na kopiji test baze | — | ⚠️ |
+| Closing capture | ✅ | ✅ | ❌ | — | ⚠️ zavisi od ručnog uvoza pred početak |
+| Poređenje izvora | ✅ | ✅ simuliran konsenzus | ❌ nema ključa | — | ❌ |
+
+### Statistički efekat
+
+Faza 2 ne menja model ni odluke o klađenju, pa nema statističkog poboljšanja. Ono što omogućava: da se paper CLV
+uopšte meri (uz ponovni uvoz pred početak) i da se loši prepisi ne pretvore u lažnu „vrednost“. Tržište sa zbirom
+< 1,0 bi ranije prošlo, a posle de-viga bi svaka njegova selekcija imala pozitivan EV prema fer ceni (preporuku bi
+i dalje sprečila kapija validacije, ali bi se lažni EV video u prikazu i u istraživanju); sada se odbija.
+
+### Sledeći prioritet
+
+Faza 3 (quant research): poređenje de-vig metoda (power, Shin, multiplikativni) na istorijskim ishodima (M11; u
+fazi 1 je pokazano da izbor metode menja kapiju dokaza), korelacija u tiketima (M2), korekcija za višestruko
+testiranje (M4). Bez plaćenih servisa.

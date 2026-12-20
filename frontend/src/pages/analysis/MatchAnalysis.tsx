@@ -20,6 +20,29 @@ function Provenance({ eventId }: { eventId: number }) {
   );
 }
 
+function Sources({ eventId }: { eventId: number }) {
+  const { data, error } = useApi<any>(`/matches/${eventId}/sources`, [eventId]);
+  if (error) return <ErrorBox error={error} />;
+  return (
+    <Section title="Sources: AdmiralBet vs reference consensus"
+      actions={data ? <span className="tiny muted">{data.reference ? `reference collected ${when(data.reference.collected_at)}` : "no reference consensus stored"}</span> : undefined}>
+      {!data ? <Loading /> : !data.rows.length ? <Empty>No AdmiralBet prices for this event.</Empty> : (
+        <div className="table-wrap"><table>
+          <thead><tr><th>Selection</th><th className="num">AdmiralBet odds</th><th>Seen</th><th>Import</th><th className="num">AdmiralBet fair</th>
+            <th className="num">Reference</th><th className="num">Difference</th><th>Status</th></tr></thead>
+          <tbody>{data.rows.map((r: any) => (
+            <tr key={`${r.market}${r.line}${r.selection}`}><td>{r.label}</td><td className="num">{num(r.admiralbet_odds)}</td>
+              <td className="tiny">{when(r.captured_at)}{r.last_seen_at !== r.captured_at ? <div className="muted">last seen {when(r.last_seen_at)}</div> : null}</td>
+              <td className="tiny muted">{r.import_id ? `#${r.import_id}` : r.source}</td>
+              <td className="num">{r.admiralbet_fair_prob != null ? pct(r.admiralbet_fair_prob) : "—"}</td>
+              <td className="num">{r.reference_prob != null ? `${pct(r.reference_prob)} (${r.reference_books})` : "—"}</td>
+              <td className="num">{r.difference_pp != null ? signedPct(r.difference_pp) : "—"}</td>
+              <td><Badge kind={r.status === "conflict" ? "bad" : r.status === "agree" ? "good" : ""}>{r.status}</Badge></td></tr>))}
+          </tbody></table></div>)}
+      {data && <div className="tiny muted" style={{ marginTop: 8 }}>{data.note} Conflict threshold: {pct(data.conflict_threshold_pp, 0)} points.</div>}
+    </Section>);
+}
+
 function KV({ obj }: { obj: Record<string, any> | null | undefined }) {
   if (!obj) return <span className="muted">—</span>;
   return (
@@ -101,6 +124,7 @@ export default function MatchAnalysis() {
         </div>
       </div>
 
+      <div style={{ marginTop: 14 }}><Sources eventId={e.id} /></div>
       <div style={{ marginTop: 14 }}><Provenance eventId={e.id} /></div>
       <div className="card" style={{ marginTop: 14 }}>
         <h2>AdmiralBet line movement</h2>

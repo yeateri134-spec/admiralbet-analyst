@@ -67,6 +67,33 @@ function Moves() {
   </>);
 }
 
+function Closing() {
+  const { data, error } = useApi("/odds/closing-coverage?hours=48");
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  const sp = data.settled_paper;
+  return (<>
+    <div className="banner info">ℹ {data.why}</div>
+    <div className="grid g4">
+      <Tile label="Need a price now" value={data.needed_now} hint={`closing window = last ${data.gap_minutes} min before the start`} />
+      <Tile label="Tracked upcoming events" value={data.items.length} hint="open paper bet or qualified selection, next 48 h" />
+      <Tile label="Settled paper bets with a valid closing price" small={sp.coverage == null}
+        value={sp.coverage == null ? "Insufficient Data" : pct(sp.coverage, 0)} hint={`${sp.with_valid_closing} of ${sp.n}; validation needs ≥ 80%`} />
+    </div>
+    <Section title="Closing-price capture" style={{ marginTop: 14 }}>
+      {data.items.length === 0 ? <Empty>No upcoming event with an open paper bet or a qualified selection in the next 48 hours.</Empty> : (
+        <div className="table-wrap"><table>
+          <thead><tr><th>Event</th><th>Start</th><th>Window opens</th><th>Last price seen</th><th>Why tracked</th><th>Status</th></tr></thead>
+          <tbody>{data.items.map((i: any) => (
+            <tr key={i.event_id}><td><Link to={`/research/${i.event_id}`}>{i.label}</Link></td><td className="tiny">{when(i.start_time)}</td>
+              <td className="tiny">{when(i.window_opens)}</td><td className="tiny">{when(i.last_price_seen)}</td>
+              <td className="tiny">{[i.open_paper_bet && "paper bet", i.qualified_selections && `${i.qualified_selections} qualified`].filter(Boolean).join(" · ")}</td>
+              <td><Badge kind={i.status === "needed_now" ? "bad" : i.status === "captured" ? "good" : ""}>{i.status.replace("_", " ")}</Badge><div className="tiny muted">{i.note}</div></td></tr>))}
+          </tbody></table></div>)}
+    </Section>
+  </>);
+}
+
 export default function OddsIntel() {
   const [tab, setTab] = useState("intel");
   const [hours, setHours] = useState(72);
@@ -74,8 +101,8 @@ export default function OddsIntel() {
     <Page title="Odds Intelligence" sub="AdmiralBet prices, margins, line movement and a cross-check against other bookmakers' consensus."
       actions={tab === "intel" ? <select value={hours} onChange={(e) => setHours(+e.target.value)}>
         <option value={24}>Next 24h</option><option value={72}>Next 72h</option><option value={168}>Next 7 days</option></select> : undefined}>
-      <Tabs value={tab} onChange={setTab} tabs={[["intel", "Markets & margins"], ["moves", "Movements & alerts"], ["import", "Import AdmiralBet odds"]]} />
-      {tab === "intel" ? <Intel hours={hours} /> : tab === "moves" ? <Moves /> : <ImportOdds />}
+      <Tabs value={tab} onChange={setTab} tabs={[["intel", "Markets & margins"], ["moves", "Movements & alerts"], ["closing", "Closing capture"], ["import", "Import AdmiralBet odds"]]} />
+      {tab === "intel" ? <Intel hours={hours} /> : tab === "moves" ? <Moves /> : tab === "closing" ? <Closing /> : <ImportOdds />}
     </Page>
   );
 }

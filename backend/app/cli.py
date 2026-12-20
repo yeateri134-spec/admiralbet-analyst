@@ -59,13 +59,13 @@ def _main(argv=None) -> int:
         fn = train_football if args.sport == "football" else train_tennis
         print(json.dumps(fn(db, download=not args.no_download), indent=2, default=str))
     elif args.cmd == "import-odds":
-        from .data_collection.admiralbet.providers import ManualImportProvider
-        from .data_collection.store import store_offers
-        p = ManualImportProvider()
+        from .data_collection.admiralbet import importer
         text = Path(args.file).read_text(encoding="utf-8")
-        rep = p.import_text(text, "json" if args.file.endswith(".json") else "csv")
-        print(f"parsed {rep.events} events / {rep.odds} odds; errors: {rep.errors}")
-        print(store_offers(db, p.fetch_offers()))
+        plan = importer.commit(db, text, "json" if args.file.endswith(".json") else "csv")
+        print(f"import #{plan['import_id']}: {plan['odds_accepted']} odds accepted, {plan['odds_rejected']} rejected")
+        for i in plan["errors"] + plan["warnings"]:
+            print(f"  {i['level']}: {i.get('event') or ''} {i.get('market') or ''} row {i.get('row')}: {i['message']}")
+        print(plan["stored"])
     elif args.cmd == "analyze":
         from .pipeline.daily import run_daily_analysis
         r = run_daily_analysis(db, args.hours)

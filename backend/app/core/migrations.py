@@ -161,7 +161,88 @@ def _m5(conn: sqlite3.Connection) -> None:
         conn.execute(trig)
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5)]
+def _m6(conn: sqlite3.Connection) -> None:
+    """Data infrastructure (quant audit phase 2): an append-only log of odds imports with a content hash, the import
+    each price came from, immutable price snapshots (only `last_seen_at` may move forward), and an append-only
+    history of every state of a prediction so that the original is never lost (finding H8)."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS import_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        source TEXT NOT NULL,
+        format TEXT NOT NULL,
+        content_hash TEXT NOT NULL,           -- SHA-256 of the pasted text
+        rows INTEGER NOT NULL,
+        odds_accepted INTEGER NOT NULL,
+        odds_rejected INTEGER NOT NULL,
+        errors_json TEXT NOT NULL,
+        warnings_json TEXT NOT NULL,
+        status TEXT NOT NULL                  -- committed | rejected (nothing accepted)
+    );
+    CREATE INDEX IF NOT EXISTS ix_import_log_hash ON import_log(content_hash);
+    CREATE TABLE IF NOT EXISTS prediction_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        prediction_id INTEGER NOT NULL REFERENCES predictions(id),
+        recorded_at TEXT NOT NULL,
+        run_id INTEGER,
+        odds REAL NOT NULL,
+        implied_prob REAL NOT NULL,
+        fair_market_prob REAL,
+        model_prob REAL NOT NULL,
+        adjusted_prob REAL NOT NULL,
+        ev REAL NOT NULL,
+        confidence REAL NOT NULL,
+        data_quality REAL NOT NULL,
+        qualified INTEGER NOT NULL,
+        model_version TEXT NOT NULL,
+        reasons_json TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_prediction_history ON prediction_history(prediction_id, id)
+    """)
+    _add_column(conn, "odds_snapshots", "import_id", "INTEGER REFERENCES import_log(id)")
+    # existing predictions: their current row is the earliest state still known; record it as the first history row
+    conn.execute("""INSERT INTO prediction_history (prediction_id, recorded_at, run_id, odds, implied_prob,
+                    fair_market_prob, model_prob, adjusted_prob, ev, confidence, data_quality, qualified, model_version,
+                    reasons_json)
+                    SELECT id, COALESCE(updated_at, created_at), run_id, odds, implied_prob, fair_market_prob,
+                    model_prob, adjusted_prob, ev, confidence, data_quality, qualified, model_version, reasons_json
+                    FROM predictions""")
+    for trig in (
+        """CREATE TRIGGER IF NOT EXISTS import_log_immutable BEFORE UPDATE ON import_log
+           BEGIN SELECT RAISE(ABORT, 'import log is append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS import_log_no_delete BEFORE DELETE ON import_log
+           BEGIN SELECT RAISE(ABORT, 'import log is append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS prediction_history_immutable BEFORE UPDATE ON prediction_history
+           BEGIN SELECT RAISE(ABORT, 'prediction history is append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS prediction_history_no_delete BEFORE DELETE ON prediction_history
+           BEGIN SELECT RAISE(ABORT, 'prediction history is append-only'); END""",
+        # a recorded price never changes; a later observation of the same price only moves last_seen_at forward
+        """CREATE TRIGGER IF NOT EXISTS odds_snapshots_immutable BEFORE UPDATE OF event_id, source, market, selection,
+           line, odds, captured_at, collected_at, import_id ON odds_snapshots
+           BEGIN SELECT RAISE(ABORT, 'odds snapshots are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS odds_snapshots_seen_forward BEFORE UPDATE OF last_seen_at ON odds_snapshots
+           WHEN NEW.last_seen_at < OLD.last_seen_at
+           BEGIN SELECT RAISE(ABORT, 'last_seen_at can only move forward'); END""",
+        """CREATE TRIGGER IF NOT EXISTS odds_snapshots_no_delete BEFORE DELETE ON odds_snapshots
+           BEGIN SELECT RAISE(ABORT, 'odds snapshots cannot be deleted'); END""",
+        # the identity and the first-qualified record of a prediction are written once
+        """CREATE TRIGGER IF NOT EXISTS predictions_original_immutable BEFORE UPDATE OF event_id, market, selection,
+           line, created_at, first_qualified_at, first_qualified_odds ON predictions
+           WHEN NEW.event_id IS NOT OLD.event_id OR NEW.market IS NOT OLD.market OR NEW.selection IS NOT OLD.selection
+             OR NEW.line IS NOT OLD.line OR NEW.created_at IS NOT OLD.created_at
+             OR (OLD.first_qualified_at IS NOT NULL AND NEW.first_qualified_at IS NOT OLD.first_qualified_at)
+             OR (OLD.first_qualified_odds IS NOT NULL AND NEW.first_qualified_odds IS NOT OLD.first_qualified_odds)
+           BEGIN SELECT RAISE(ABORT, 'the original record of a prediction is immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS predictions_settled_frozen BEFORE UPDATE ON predictions
+           WHEN OLD.result IS NOT NULL
+           BEGIN SELECT RAISE(ABORT, 'settled predictions are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS predictions_no_delete BEFORE DELETE ON predictions
+           BEGIN SELECT RAISE(ABORT, 'predictions cannot be deleted'); END""",
+    ):
+        conn.execute(trig)
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6)]
 LATEST = MIGRATIONS[-1][0]
 
 

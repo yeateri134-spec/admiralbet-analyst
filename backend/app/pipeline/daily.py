@@ -92,7 +92,14 @@ class Mapper:
         return {"dataset": "basketball-csv", "league": ev.get("league"), "home": h, "away": a}, "ok"
 
 
+HISTORY_FIELDS = ("odds", "implied_prob", "fair_market_prob", "model_prob", "adjusted_prob", "ev", "confidence",
+                  "data_quality", "qualified", "model_version")
+
+
 def upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
+    """`predictions` holds the latest pre-match state of a selection (TRACKED). Every state that differs from the
+    previous one is also appended to `prediction_history`, which cannot be edited or deleted, so the original
+    prediction and the first qualification (time and odds) are never lost or rewritten."""
     now = utcnow()
     existing = db.one("SELECT id, first_qualified_at, result FROM predictions WHERE event_id=? AND market=? AND "
                       "selection=? AND IFNULL(line,-999)=IFNULL(?,-999)", (c.event_id, c.market, c.selection, c.line))
@@ -102,18 +109,34 @@ def upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
                risk_score=c.risk_score, value_score=c.value_score, qualified=int(c.qualified),
                reasons_json=json.dumps({"reasons": c.reasons, "notes": c.notes, "rationale": c.rationale}),
                details_json=json.dumps(to_jsonable(c.details)), model_version=c.model_version, updated_at=now)
-    if existing:
-        if existing["result"] is not None:
-            return
-        if c.qualified and not existing["first_qualified_at"]:
-            row.update(first_qualified_at=now, first_qualified_odds=c.odds)
-        sets = ",".join(f"{k}=?" for k in row)
-        db.execute(f"UPDATE predictions SET {sets} WHERE id=?", (*row.values(), existing["id"]))
-    else:
-        row.update(event_id=c.event_id, created_at=now, market=c.market, selection=c.selection, line=c.line)
-        if c.qualified:
-            row.update(first_qualified_at=now, first_qualified_odds=c.odds)
-        db.insert("predictions", row)
+    with db.tx():
+        if existing:
+            if existing["result"] is not None:
+                return
+            if c.qualified and not existing["first_qualified_at"]:
+                row.update(first_qualified_at=now, first_qualified_odds=c.odds)
+            sets = ",".join(f"{k}=?" for k in row)
+            db.execute(f"UPDATE predictions SET {sets} WHERE id=?", (*row.values(), existing["id"]))
+            pid = int(existing["id"])
+        else:
+            row.update(event_id=c.event_id, created_at=now, market=c.market, selection=c.selection, line=c.line)
+            if c.qualified:
+                row.update(first_qualified_at=now, first_qualified_odds=c.odds)
+            pid = db.insert("predictions", row)
+        last = db.one(f"SELECT {', '.join(HISTORY_FIELDS)} FROM prediction_history WHERE prediction_id=? "
+                      "ORDER BY id DESC LIMIT 1", (pid,))
+        state = {k: row[k] for k in HISTORY_FIELDS}
+        if last is None or any(_differs(last[k], state[k]) for k in HISTORY_FIELDS):
+            db.insert("prediction_history", dict(prediction_id=pid, recorded_at=now, run_id=run_id,
+                                                 reasons_json=row["reasons_json"], **state))
+
+
+def _differs(a, b) -> bool:
+    if isinstance(a, float) or isinstance(b, float):
+        if a is None or b is None:
+            return a is not b
+        return abs(float(a) - float(b)) > 1e-12
+    return a != b
 
 
 def run_daily_analysis(db: Database, hours_ahead: int = 72, log=print, trigger: str = "manual") -> dict:

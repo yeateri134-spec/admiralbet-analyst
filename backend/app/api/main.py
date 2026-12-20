@@ -20,7 +20,9 @@ from ..core.audit import audit
 from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, ManualImportProvider
 from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
 from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
-from ..data_collection.store import latest_odds, store_offers, upcoming_events
+from ..data_collection.admiralbet import importer
+from ..data_collection.coverage import closing_coverage, source_comparison
+from ..data_collection.store import latest_odds, upcoming_events
 from ..db import get_db
 from ..domain import MARKETS, selection_label
 from ..learning.registry import promote
@@ -672,28 +674,61 @@ class ImportBody(BaseModel):
     format: str = "csv"
 
 
+def _import_response(plan: dict) -> dict:
+    ok_events = [e for e in plan["events"] if not e["rejected"] and e["snapshots"]]
+    return {**plan, "parsed_events": len(ok_events), "parsed_odds": plan["odds_accepted"],
+            "stored": plan.get("stored") or {"events": 0, "new_odds_snapshots": 0}}
+
+
+@app.post("/api/import/odds/preview")
+def import_odds_preview(body: ImportBody):
+    """Check an import without writing anything."""
+    try:
+        return _import_response(importer.preview(get_db(), body.text, body.format))
+    except importer.ImportError_ as e:
+        raise HTTPException(400, f"Could not read input: {e}")
+
+
 @app.post("/api/import/odds")
 def import_odds(body: ImportBody):
-    p = ManualImportProvider()
+    """Check and store: invalid rows/markets are dropped, the rest is stored with an import_log record."""
     try:
-        rep = p.import_text(body.text, body.format)
-    except (ValueError, json.JSONDecodeError) as e:
-        raise HTTPException(400, f"Could not parse input: {e}")
-    stored = store_offers(get_db(), p.fetch_offers()) if rep.events else {"events": 0, "new_odds_snapshots": 0}
-    return {"parsed_events": rep.events, "parsed_odds": rep.odds, "errors": rep.errors, "stored": stored}
+        return _import_response(importer.commit(get_db(), body.text, body.format))
+    except importer.ImportError_ as e:
+        raise HTTPException(400, f"Could not read input: {e}")
+
+
+@app.get("/api/import/log")
+def import_log(limit: int = 20):
+    return importer.recent_imports(get_db(), max(1, min(int(limit), 200)))
+
+
+@app.get("/api/odds/closing-coverage")
+def odds_closing_coverage(hours: float = 48):
+    s = get_db().get_settings()
+    return closing_coverage(get_db(), float(s["settlement.max_closing_gap_minutes"]), max(1.0, min(hours, 168.0)))
+
+
+@app.get("/api/matches/{event_id}/sources")
+def match_sources(event_id: int):
+    db = get_db()
+    if not db.one("SELECT id FROM events WHERE id=?", (event_id,)):
+        raise HTTPException(404, "event not found")
+    return source_comparison(db, event_id, db.get_settings()["filter.devig_method"])
 
 
 @app.get("/api/import/template")
 def import_template():
-    return {"csv": "sport,league,start_time,home,away,market,selection,line,odds,surface,best_of\n"
-                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,1,,2.10,,\n"
-                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,X,,3.40,,\n"
-                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,2,,3.60,,\n"
-                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,3+,,1.85,,\n"
-                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,0-2,,1.95,,\n"
-                   "tennis,ATP Doha,2026-12-20 12:00,Alcaraz C.,Sinner J.,ML,1,,2.05,Hard,3\n",
+    return {"csv": "sport,league,start_time,home,away,market,selection,line,odds,surface,best_of,seen_at\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,1,,2.10,,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,X,,3.40,,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,2,,3.60,,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,3+,,1.85,,,\n"
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,0-2,,1.95,,,\n"
+                   "tennis,ATP Doha,2026-12-20 12:00,Alcaraz C.,Sinner J.,ML,1,,2.05,Hard,3,\n",
             "note": "Example rows only (format illustration) - replace with the odds you see on admiralbet.rs. "
-                    "start_time is Belgrade local time. Use '.' as decimal separator."}
+                    "start_time and seen_at are Belgrade local time; seen_at (optional) is when you saw the price, "
+                    "default now. Use '.' as decimal separator. Use Preview to check before storing."}
 
 
 # ---------------------------------------------------------------- static dashboard

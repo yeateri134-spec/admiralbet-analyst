@@ -4,6 +4,18 @@ Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit 
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
 
+## 0a. Audit phase 2 (data infrastructure), 2026-12-20
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` | **189 passed** (170 after phase 1 + 19 in `test_phase2_data.py`) |
+| `python -m pyflakes app`, `npm run build` | clean |
+| Migration v4 → v6 on a copy of an earlier QA database | schema 6; 20 triggers; the 5 existing predictions were copied into `prediction_history` as their first known state |
+| Browser QA (Playwright, Chromium) on that database | all 18 routes render; Import → **Preview** stores nothing and lists a 1X2 market whose prices imply a sure profit (sum 0.857) as an error; **Import valid rows** stores the 6 valid prices and rejects the 3 bad ones (import #1 in the history table with its SHA-256); importing the same text again warns "identical text was already imported"; *Closing capture* tab renders; the match page shows the *Sources* table; RUN FULL AI ANALYSIS: 16/16 agents, NO BET; no HTTP errors, no console errors |
+
+The phase 2 tests use made-up teams and prices. They show that the checks are enforced. They do not show that any
+real AdmiralBet price was imported correctly: no real AdmiralBet odds were imported in this environment.
+
 ## 0. Audit phase 1 (critical correctness), 2026-12-20
 
 | Check | Result |
@@ -27,7 +39,7 @@ What the phase 1 tests prove, and what they do not:
 ## 1. Automated tests (backend)
 
 `python -m pytest -q` → **130 passed** (≈ 42 s, Linux, Python 3.13) at version 0.2.0; **170 passed** (≈ 51 s) after
-audit phase 1 (see section 0). The same suite also runs on Windows CI before
+audit phase 1 (see section 0) and **189 passed** after phase 2 (section 0a). The same suite also runs on Windows CI before
 the build.
 
 | File | Tests | Covers |
@@ -40,6 +52,7 @@ the build.
 | test_probability_engine.py, test_dixon_coles_extensions.py | 18 | Dixon-Coles, Elo, calibration |
 | test_value_tickets_risk.py | 20 | de-vig, EV, filter, tickets, correlation, risk limits, no stake increase after a loss |
 | test_pipeline.py, test_backtesting.py, test_statistical_fixes.py, test_paper.py | 25 | pipeline, walk-forward, leakage fixes, paper ledger integrity |
+| test_phase2_data.py (audit phase 2) | 19 | import preview writes nothing; provenance (`import_id`, `seen_at`, `collected_at`); sure-profit market rejected while other markets are kept; high margin warns; impossible double chance and over/under prices; conflicting vs duplicate rows; started events and bad `seen_at` times; unreadable input; same match under a different spelling is not duplicated; similar names and swapped teams only warn; identical re-import; back-filled observations; immutability of import log and prices; prediction history keeps the original (H8); migration v6 back-fill; closing-capture statuses; source conflicts; API preview/commit/log |
 | test_phase1_correctness.py (audit phase 1) | 40 | incomplete markets and DC derived from 1X2 (C1), gate cannot be switched off (C2), setting bounds + audit (C3), nested selection and production policy in the backtest (H1/H2), registry significance and reasoned promotion (H3), closing-line freshness and CLV (H4/H5), one paper bet per event (H6), NOT VALIDATED criteria (H7), settle-once, corrections and local-day limit (H9), lower-bound EV gate (H10), settlement hash chain (M8), pre-kickoff guard (M9), migration v5, legacy models default to NOT MARKET-VALIDATED |
 
 Tests use simulated data with a known truth, and those numbers are never shown as real results.

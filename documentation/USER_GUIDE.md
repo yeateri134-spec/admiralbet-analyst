@@ -20,12 +20,20 @@ Najčešći ispravan odgovor je **NO BET**.
 ## Tipičan dan
 
 1. **Odds Intelligence → Import AdmiralBet odds**: uvezite današnje kvote (CSV/JSON; šablon je na istoj strani).
+   Prvo kliknite **Preview (no changes)**: ništa se ne upisuje, a dobijate spisak grešaka i upozorenja. Zatim
+   **Import valid rows** upisuje samo ispravna tržišta. Odbija se tržište čije kvote zajedno daju sigurnu zaradu
+   (skoro sigurno greška pri prepisivanju), nemoguće kvote (npr. 1X duža od 1), dupli redovi sa različitim kvotama i
+   mečevi koji su već počeli. Opciona kolona `seen_at` je vreme kada ste kvotu videli na sajtu (podrazumevano: sada).
+   Svaki uvoz ostaje u **Import history** sa SHA-256 otiskom sadržaja.
 2. **RUN FULL AI ANALYSIS**: izaberite vremenski prozor (npr. 48 h) i pokrenite analizu. Panel prikazuje svakog
    agenta redom. **Stop run** prekida analizu, a delimični rezultat se odbacuje.
 3. Na kraju stiže obaveštenje sa rezultatom: broj kvalifikovanih selekcija i tiketa, ili **NO BET**.
 4. **Value Bets** i **AI Ticket Builder**: pregled. Dugme **Why?** objašnjava svaku selekciju: kvota, procena
    modela, EV, razlozi i izvori podataka.
-5. Ako odigrate nešto kod kladionice, upišite to ručno: **Record real bet** na tiketu ili **Record a bet I placed** u
+5. **Pre početka mečeva sa paper opkladom ili kvalifikovanom selekcijom**: otvorite **Odds Intelligence → Closing
+   capture** i ponovo uvezite kvote u poslednjih 90 minuta pre početka. Bez toga closing linija i CLV ostaju prazni,
+   pa paper strategija ne može da prođe validaciju. Paper Trading strana upozorava kada je to potrebno.
+6. Ako odigrate nešto kod kladionice, upišite to ručno: **Record real bet** na tiketu ili **Record a bet I placed** u
    Performance Center-u. Posle utakmice to rešite u
    **Performance Center → Real**.
 
@@ -54,8 +62,11 @@ Najčešći ispravan odgovor je **NO BET**.
   posle gubitka. Tiket možete prihvatiti ili odbiti, upisati kao odigran, izvesti u CSV ili PDF.
 * **Match Research**: pretraga događaja, sačuvani mečevi (☆ Save) i detaljna analiza meča: tržišta,
   objašnjenja i poreklo svakog podatka (izvor, vreme preuzimanja, validacija).
-* **Odds Intelligence**: marže po tržištu, kretanje kvota, upozorenja kada vrednost nestane i uvoz AdmiralBet
-  kvota.
+* **Odds Intelligence**: marže po tržištu, kretanje kvota, upozorenja kada vrednost nestane, **Closing capture**
+  (kojim mečevima treba sveža kvota pred početak) i uvoz AdmiralBet kvota sa pregledom i istorijom.
+* Na stranici meča tabela **Sources** poredi AdmiralBet fer verovatnoću sa konsenzusom drugih kladionica (ako je
+  The Odds API uključen) i označava razliku veću od 5 procentnih poena. To je znak za proveru prepisa ili
+  mapiranja meča, a ne signal vrednosti.
 
 ### Research
 * **Quantitative Research Lab**:

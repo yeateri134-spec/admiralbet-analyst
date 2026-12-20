@@ -20,15 +20,21 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    svaki predlog uloga označen kao EXPERIMENTAL.
 3a. **Tri odvojene evidencije.** TRACKED (praćene predikcije, nije novac), PAPER (simulirane opklade) i REAL
    (korisnikove opklade) se nikad ne sabiraju. Backtest je četvrta, odvojena evidencija.
-   * Tabela `predictions` (TRACKED) i dalje se ažurira do početka meča i predstavlja poslednje pre-match stanje,
-     ne prvobitnu predikciju. Zamrznuti originali postoje samo za paper opklade (hash lanac). Puna nepromenljivost
-     predikcija je otvorena stavka.
+   * Tabela `predictions` (TRACKED) predstavlja poslednje pre-match stanje. Od faze 2 svako stanje koje se razlikuje
+     od prethodnog dopisuje se u `prediction_history`, koju okidači štite od izmene i brisanja. Vreme i kvota prve
+     kvalifikacije ne mogu se prepisati, a rešena predikcija je zamrznuta. TRACKED metrike i dalje koriste poslednje
+     pre-match stanje; odluka u trenutku kvalifikacije je u istoriji i u paper ledgeru.
 3b. **CLV traži stvarnu closing cenu.** Cena važi kao closing samo ako je viđena najviše 90 min pre početka.
-   Bez redovnog osvežavanja kvota pred početak, CLV ostaje prazan, pa paper validacija ne može da prođe.
+   AdmiralBet kvote se unose ručno, pa to zavisi od korisnika: **Odds Intelligence → Closing capture** pokazuje
+   kojim mečevima treba ponovni uvoz. Automatsko osvežavanje ne postoji (nema dozvoljenog automatskog izvora
+   AdmiralBet kvota). Bez toga CLV ostaje prazan, pa paper validacija ne može da prođe.
 
 ## Podaci i izvori
 
-4. **AdmiralBet: samo ručni uvoz kvota.**
+4. **AdmiralBet: samo ručni uvoz kvota.** Od faze 2 uvoz se proverava pre upisa (zbir kvota, nemoguće kvote,
+   konflikti, mečevi koji su počeli, duplikati imena) i svaki ostaje u `import_log`. Provere hvataju greške koje
+   se vide iz samih kvota; pogrešno prepisana kvota koja izgleda verovatno (npr. 2.10 umesto 2.01) ne može se
+   otkriti bez drugog izvora. Slična imena se samo označavaju, nikad se automatski ne spajaju.
    * AdmiralBet nema javni API, a ponuda na sajtu je u iframe-u eksternog provajdera.
    * Automatsko čitanje sajta nije implementirano i ništa se ne zaobilazi.
    * Web izvor postoji samo kao isključena opcija sa proverom robots.txt i nije verifikovan.
@@ -112,3 +118,6 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 25. **Audit trag:** izmene podešavanja, ručna aktivacija modela i ispravke korisničkih opklada upisuju se u
     `audit_log`, koji okidači štite od izmene i brisanja kroz aplikaciju. Ko ima pristup fajlu baze može ga
     menjati; spoljno sidrenje lanca još nije urađeno.
+26. **Nepromenljivost u bazi.** Okidači štite paper ledger, rešenja, audit log, import log, istoriju predikcija i
+    zabeležene kvote od izmene i brisanja kroz aplikaciju. Ko može direktno da menja fajl baze može ih zaobići
+    (npr. brisanjem okidača); to se otkriva samo za paper ledger, preko hash lanca.

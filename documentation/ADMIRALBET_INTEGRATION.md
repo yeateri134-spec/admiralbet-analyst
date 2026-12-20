@@ -34,7 +34,10 @@ Provereno čitanjem javnog HTML-a i JS bundle-a, bez prijave, bez zaobilaženja 
 Odluka: `AdmiralBetWebProvider.fetch_offers()` ostaje `ProviderNotReady`. `probe()` radi (robots.txt +
 dostupnost) i prikazuje se u Settings. Podržani putevi za kvote:
 
-1. **Ručni uvoz** (radi): CSV/JSON sa kvotama koje vidite na sajtu.
+1. **Ručni uvoz** (radi): CSV/JSON sa kvotama koje vidite na sajtu. Od faze 2 audita svaki uvoz se proverava
+   (`data_collection/admiralbet/importer.py`): pregled bez upisa, zbir inverznih kvota po tržištu, nemoguće kvote,
+   konflikti i duplikati, mečevi koji su počeli, prepoznavanje istog meča pod drugačijim zapisom imena. Svaka kvota
+   pokazuje na zapis u `import_log` (SHA-256 sadržaja, vreme, prihvaćeno i odbijeno, sve poruke).
 2. **Licencirani agregator** (planirano): npr. OddsPapi navodi AdmiralBet RS feed. Konektor će biti napisan
    tek kada se dokumentacija i uslovi licence mogu proveriti, uz test na snimljenom odgovoru.
 
