@@ -12,6 +12,7 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 
+from ..agents import llm_explainer
 from ..config import CONFIG
 from ..core.pdf import Report
 from ..data_collection.admiralbet.providers import MODELLED_SPORTS, OTHER_SPORTS
@@ -486,7 +487,7 @@ def explain(p: dict, db) -> dict:
                    f"{len(inj.get('away_missing', []))} for the away side. The model does not price absences.")
     verdict = ("Qualified: it passed every statistical filter and the final cross-checks. Review it and decide "
                "yourself; nothing is placed automatically." if p["qualified"] else
-               "Not recommended because: " + "; ".join(rs.get("reasons", [])[:6]))
+               "Not recommended because: " + "; ".join(str(r).rstrip(". ") for r in rs.get("reasons", [])[:6]) + ".")
     sources = [f"AdmiralBet odds: {o['source']} (last captured {o['t']})" for o in db.query(
         "SELECT source, MAX(captured_at) t FROM odds_snapshots WHERE event_id=? GROUP BY source", (p["event_id"],))]
     mp = (d.get("mapping") or {})
@@ -506,3 +507,18 @@ def explain_prediction(pid: int):
     if not p:
         raise HTTPException(404)
     return explain(p, db)
+
+
+@router.get("/api/llm/status")
+def llm_status():
+    return llm_explainer.status(get_db())
+
+
+@router.post("/api/explain/{pid}/ai")
+def explain_prediction_ai(pid: int):
+    """Optional plain-language summary of the computed explanation. Display text only."""
+    db = get_db()
+    p = db.one("SELECT * FROM predictions WHERE id=?", (pid,))
+    if not p:
+        raise HTTPException(404)
+    return llm_explainer.summarize(db, pid, explain(p, db))

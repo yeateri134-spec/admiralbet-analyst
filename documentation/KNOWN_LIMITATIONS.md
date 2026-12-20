@@ -1,0 +1,99 @@
+# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0)
+
+Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
+
+## Rezultati i prednost
+
+1. **Nema dokazane prednosti nad tržištem.**
+   * Fudbal: 9.918 out-of-sample utakmica, 8 liga. Model je dobro kalibrisan, ali lošiji od Bet365 cena
+     (1X2 log loss 0.9887 prema 0.9723).
+   * Težina modela u odnosu na tržište je 0, a njen 95% CI ne isključuje 0.
+   * Walk-forward backtest sa podrazumevanim filterom zato **ne postavlja nijednu opkladu**.
+   * U 29 manje efikasnih liga posle Holm korekcije nema nijedne lige sa prednošću.
+   * Zato je očekivani rezultat analize **NO BET**.
+2. **Nema istorijskih AdmiralBet kvota.** Backtest koristi Bet365 i Pinnacle cene kao zamenu. AdmiralBet marža je
+   obično veća, pa je backtest optimističan za AdmiralBet.
+3. **Paper trading tek treba da skupi uzorak.** Tvrdnja o profitabilnosti traži najmanje 500 rešenih opklada i 95%
+   CI yield-a iznad nule. Ispod 30 stavki aplikacija prikazuje „Insufficient Data“.
+
+## Podaci i izvori
+
+4. **AdmiralBet: samo ručni uvoz kvota.**
+   * AdmiralBet nema javni API, a ponuda na sajtu je u iframe-u eksternog provajdera.
+   * Automatsko čitanje sajta nije implementirano i ništa se ne zaobilazi.
+   * Web izvor postoji samo kao isključena opcija sa proverom robots.txt i nije verifikovan.
+5. **OddsPapi nije implementiran.** Navodi `admiralbet.rs`, ali licenca, cena i šema podataka nisu provereni. Slot
+   za ključ je zato sakriven.
+6. **The Odds API** daje samo konsenzus drugih kladionica, bez AdmiralBet-a. Koristi se kao referentna provera
+   koja može samo da poništi selekciju, nikad da je kvalifikuje. Nije testiran sa pravim ključem; konektor je
+   testiran simuliranim HTTP odgovorima.
+7. **API-Football povrede** zavise od paketa koji korisnik plati. Povrede samo šalju selekciju na ručnu proveru i ne
+   ulaze u model. Ni ovaj konektor nije testiran sa pravim ključem.
+8. **Nema rezultata uživo.** Strana *Live Sports* prikazuje samo vremenski status događaja iz baze i to jasno
+   navodi.
+9. **xG, sastavi, suspenzije i vesti nisu modelovani.** Besplatan pouzdan izvor ne postoji: FBref je izgubio Opta
+   podatke u januaru 2026.
+10. **Tenis**:
+    * validiran je na Sackmann arhivi (57.564 OOS meča, log loss 0.617), ali ta arhiva nema kvote, pa tenis ne
+      daje preporuke;
+    * tennis-data.co.uk blokira pristup iz cloud mreža i to se ne zaobilazi;
+    * Sackmann arhiva se završava u junu 2026 i ima licencu CC BY-NC-SA (samo nekomercijalno).
+
+## Modeli i tržišta
+
+11. **Košarka je eksperimentalna.** Nema izvora istorijskih podataka i kvota, pa ne daje preporuke.
+12. **Ostali sportovi** imaju oznaku **INSUFFICIENT MODEL DATA**. Prikazuje se ponuda, ali ne i procene.
+13. **Nemodelovana tržišta**:
+    * fudbal: korneri, kartoni, prvo poluvreme, golovi tima, igrači;
+    * tenis: setovi i gemovi;
+    * košarka: specijali.
+
+    Aplikacija ih ne nudi kao procene.
+14. LightGBM, CatBoost, bayesovski modeli i neuronske mreže nisu testirani. Detekcija drift-a nije
+    implementirana. Retrening ide samo ručno, kroz walk-forward i potvrdu verzije.
+
+## AI (LLM)
+
+15. **LLM se ne koristi za verovatnoće.** Jedina LLM funkcija je opcioni tekstualni sažetak u prozoru *Why?*.
+    * Po defaultu je isključen.
+    * Ima dnevni limit.
+    * Sažetak se odbacuje ako sadrži broj kojeg nema u izračunatom objašnjenju.
+16. **AI sažetak nije proveren sa pravim Anthropic ključem.**
+    * Proveren je jediničnim testovima sa lažnim klijentom.
+    * Proveren je i stvarnim pozivom bez važećeg ključa: API je odbio ključ i aplikacija je to ispravno prikazala.
+    * Uspešan sažetak sa pravim ključem nije viđen.
+17. **Ne postoji autonomni „istraživački“ LLM agent** koji sam pretražuje web ili vesti. Agenti u analizi su
+    deterministički kod sa ugovorima, rokovima i budžetima.
+
+## Desktop aplikacija
+
+18. **Instaler nije potpisan.** Windows SmartScreen upozorava pri instalaciji. Proverite SHA-256 sumu.
+19. **Nema automatskog ažuriranja.** Postoji samo ručna provera novog izdanja i ručna instalacija preko postojeće.
+20. **Windows build je proveren samo u CI-ju**, na `windows-latest` (GitHub Actions). Provereno je:
+    * tiha instalacija;
+    * pokretanje;
+    * backend zdrav za 2,4 s;
+    * token obavezan;
+    * nema zaostalog procesa posle gašenja.
+
+    Ručni test na fizičkom Windows računaru (SmartScreen, WebView2 bootstrapper na mašini bez WebView2,
+    obaveštenja) nije urađen.
+21. **Zaustavljanje run-a** čeka do 5 s. Ako se agent ne zaustavi na vreme, run se svejedno označava kao
+    prekinut, a njegov rezultat se odbacuje. Nit tog agenta može još kratko da radi u pozadini. Njen izlaz se ne
+    koristi, ali podaci koje je već sačuvala ostaju u bazi (npr. preuzete kvote, sa oznakom izvora).
+22. Posle tihe instalacije u CI-ju aplikacija je zatvorena prinudno, i backend se ugasio. Normalno zatvaranje
+    prozora i pad aplikacije provereni su na Linux build-u: backend se gasi za 1 s, odnosno 5 s. Normalno
+    zatvaranje na Windows-u ručno nije provereno.
+
+## Bezbednost
+
+23. Backend sluša samo na 127.0.0.1 i traži token koji se pravi pri svakom pokretanju. Ključevi su u OS
+    credential store-u. Lozinke kladionice se ne prihvataju.
+    * Ostali lokalni procesi istog korisnika mogu da čitaju bazu u `%APPDATA%`. To je uobičajeno za desktop
+      aplikacije.
+    * Baza nije šifrovana.
+24. Audit zavisnosti (20.12.2026):
+    * `npm audit`: 0 ranjivosti;
+    * `pip-audit`: 0 ranjivosti;
+    * `cargo audit`: 0 ranjivosti i 3 upozorenja „unmaintained“ (zbus_names, zvariant, zvariant_derive), koja
+      dolaze sa Linux D-Bus zavisnostima Tauri-ja. Ispravka još ne postoji.

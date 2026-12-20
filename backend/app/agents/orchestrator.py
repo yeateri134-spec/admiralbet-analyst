@@ -200,7 +200,9 @@ class Orchestrator:
 
 
 def contracts() -> list[dict]:
-    return [a.contract.describe() for a in PIPELINE]
+    from .llm_explainer import CONTRACT as LLM_EXPLAINER
+    return ([{**a.contract.describe(), "on_demand": False} for a in PIPELINE]
+            + [{**LLM_EXPLAINER.describe(), "on_demand": True}])
 
 
 def run_detail(db: Database, run_id: int) -> dict | None:

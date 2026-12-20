@@ -1,12 +1,61 @@
 # Arhitektura
 
+## Slojevi (verzija 0.2 — desktop)
+
 ```
-                ┌──────────────────────────── React dashboard (frontend/) ───────────────────────────┐
-                │ Overview · Today's Matches · Match Analysis · Value Bets · Ticket Builder ·        │
-                │ Odds Monitor · Prediction History · Performance Analytics · Settings               │
-                └───────────────────────────────────────┬────────────────────────────────────────────┘
-                                                        │ REST /api (FastAPI, backend/app/api)
- ┌──────────────────────────────────────────────────────┴───────────────────────────────────────────────┐
+┌─ Tauri 2 ljuska (desktop/src-tauri, Rust) ───────────────────────────────────────────────────────────┐
+│ - pokreće backend (PyInstaller exe) na slučajnom slobodnom portu 127.0.0.1                            │
+│ - pravi slučajan token pri svakom pokretanju (ABA_API_TOKEN → window.__ABA_TOKEN__ → X-ABA-Token)     │
+│ - ekran učitavanja + Retry, jedna instanca, obaveštenja, otvaranje foldera (exports/backups/logs)     │
+│ - gašenje: backend izlazi kada se zatvori njegov stdin (i kada se ljuska sruši); desktop.log          │
+└──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
+                                               │ HTTP 127.0.0.1:<port>, token obavezan
+┌──────────────────────── React UI (frontend/, 18 strana) ─────────────────────────────────────────────┐
+│ Dashboard · Live Sports · Football/Basketball/Tennis/Other · AI Predictions · Value Bets · AI Ticket   │
+│ Builder · Match Research · Odds Intelligence · Research Lab · Model Intelligence · Paper Trading ·    │
+│ Performance Center · AI Agents · Data Providers · Settings      (Ctrl+K pretraga, RUN FULL AI ANALYSIS)│
+└──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
+                                               │ /api (FastAPI: api/main.py, routes_agents.py, routes_ui.py)
+ core/  LocalOnlyMiddleware (Host allow-list, cross-site zabrana, token) · migracije šeme (v4) · JSON logovi ·
+        dnevni backup · ključevi u OS keyring-u · PDF
+ agents/ Orchestrator: fiksni redosled, jednom po run-u (nema petlji), svaki korak u niti sa rokom,
+         budžet API poziva (CallMeter) + vremenski budžet run-a, Stop korisnika i kill switch usred run-a,
+         prekinuti run-ovi se pri pokretanju označavaju kao interrupted
+ providers/ The Odds API (referentni konsenzus), API-Football (povrede) → data_points sa poreklom
+ + domen: data_collection · probability_engine · value_detection · ticket_builder · risk_management ·
+          odds_monitor · backtesting · learning · research
+ SQLite (WAL) u app-data folderu
+```
+
+### Agenti (redosled u run-u)
+
+| # | Agent | Uloga | Kritičan |
+|---|---|---|---|
+| 1 | risk_gate | kill switch, budžet i limiti pre run-a | da |
+| 2 | odds_ingestion | AdmiralBet ponuda iz baze (ručni uvoz) | |
+| 3 | model_loader | aktivne verzije modela i dokaz iz backtesta | |
+| 4 | data_quality | svežina kvota i skupova podataka | |
+| 5–8 | football_intel, tennis_intel, basketball_intel, other_sports | procene po sportu; ostali sportovi = INSUFFICIENT MODEL DATA | |
+| 9 | **value_detection** | **jedini agent koji sme da postavi verovatnoću i kvalifikuje selekciju** | |
+| 10 | reference_odds | konsenzus drugih kladionica (može samo da poništi) | |
+| 11 | injury_check | povrede (može samo da pošalje na ručnu proveru) | |
+| 12 | market_intel | marže i kretanje kvota | |
+| 13 | final_decision | završne provere; samo konzervativnije, nikad nova kvalifikacija | da |
+| 14 | ticket_optimizer | tiketi po profilu, korelacija, ulog (frakcioni Kelly u limitima) | |
+| 15 | model_evaluation | kalibracija i obrasci grešaka | |
+| 16 | report | izveštaj run-a i objašnjenja | |
+| — | llm_explainer (na zahtev) | opcioni tekstualni sažetak jednog objašnjenja; nije deo run-a | |
+
+Pravila u kodu (`agents/base.py`): ugovor koji koristi LLM ne može imati `sets_probabilities`. Svaki agent
+deklariše šta zahteva i šta daje, a orkestrator proverava oba. Pad kritičnog agenta zaustavlja run bez tiketa.
+
+## Domen
+
+(Funkcije iz `pipeline/` danas pozivaju agenti. Ručni poslovi — preuzimanje, trening, settlement — idu kroz
+`pipeline/jobs.py`, a najviše jedan posao po vrsti radi u isto vreme.)
+
+```
+ ┌──────────────────────────────────────────────────────┬───────────────────────────────────────────────┐
  │ pipeline/  daily.py  (Daily Analysis)   training.py (download → backtest → registry)   jobs.py (APScheduler)│
  └───┬──────────────┬───────────────┬───────────────┬────────────────┬─────────────────┬─────────────────┘
      │              │               │               │                │                 │
@@ -19,11 +68,12 @@
      │
  backtesting/ (walk-forward, CLV, metrike)      learning/ (registry, settlement, reports)
      │
- SQLite (data/analyst.sqlite3): events, odds_snapshots, event_mapping, predictions, tickets,
- analysis_runs, model_versions, backtest_runs, alerts, user_bets, settings
+ SQLite (<app-data>/analyst.sqlite3): events, odds_snapshots, event_mapping, predictions, tickets,
+ analysis_runs, model_versions, backtest_runs, alerts, user_bets, paper_bets, settings,
+ + v2–v4: agent_runs, agent_steps, provider_health, data_points (poreklo), saved_items, llm_calls, schema_version
 ```
 
-## Tok Daily Analysis (`pipeline/daily.py`)
+## Tok analize (domen; u v0.2 ga izvršavaju agenti iznad)
 
 1. **Ponude**: AdmiralBet događaji i kvote iz baze (ručni uvoz ili, kada bude verifikovan, web izvor). Svaka cena
    se čuva kao vremenski označen snapshot (osnova za praćenje kretanja kvota).

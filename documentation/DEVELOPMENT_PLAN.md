@@ -37,6 +37,19 @@ Detalji: MODELS_AND_VALIDATION.md.
   podacima, paper trading, studija 29 manje efikasnih liga (bez dokazane prednosti), ticket builder sa robusnim ulogom.
 * I dalje: **nijedan model ne pobeđuje tržište**; sistem ispravno prikazuje „NO QUALIFIED BETS TODAY.“
 
+## Verzija 0.2 — desktop (20.12.2026)
+Urađeno:
+* Windows desktop aplikacija (Tauri 2, NSIS instaler proveren u CI-ju) i 18 strana UI-ja;
+* agenti sa ugovorima, rokovima, budžetima i Stop dugmetom;
+* poreklo podataka i health provajdera;
+* The Odds API i API-Football konektori;
+* Performance Center sa odvojenim real, paper i backtest rezultatima;
+* izvozi (CSV/PDF), pretraga, migracije, backup, ključevi u OS keyring-u, zaštita lokalnog API-ja;
+* opcioni AI sažetak (samo tekst).
+
+Šta nije urađeno: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). Kako je testirano:
+[TESTING_REPORT.md](TESTING_REPORT.md).
+
 ## Faza 2 — sledeći koraci (po prioritetu)
 1. **Licencirani izvor AdmiralBet kvota** (OddsPapi navodi admiralbet.rs), posle provere licence i šeme.
    Bez toga nema backtesta na stvarnim AdmiralBet kvotama.
@@ -48,7 +61,8 @@ Detalji: MODELS_AND_VALIDATION.md.
    plus svež izvor rezultata posle juna 2026.
 5. Uvođenje serve/return statistika u tenis model (postoje u Sackmann arhivi).
 6. Košarka: izvor istorijskih rezultata i kvota, pa backtest; do tada ostaje eksperimentalna.
-7. Produkcija: autentifikacija API-ja, backup SQLite baze, monitoring zakazanih poslova, CI pipeline.
+7. Produkcija: potpisivanje instalera (code signing) i potpisana automatska ažuriranja, perzistentni poslovi
+   preuzimanja i treninga, šifrovanje baze (opciono). Autentifikacija API-ja, backup i CI su urađeni u v0.2.
 
 ## Pravila koja ostaju i u fazi 2
 Read-only; nema lozinki u kodu; nema zaobilaženja CAPTCHA, prijave ili blokada; retrening samo kroz

@@ -196,7 +196,18 @@ def system_selftest():
         db.execute("SELECT COUNT(*) FROM predictions").fetchone()
         return f"schema v{current_version(db._conn)}"
 
+    def ai_client():
+        # The optional AI-summary client is bundled and its guard works; no request is sent.
+        import anthropic
+
+        from ..agents.llm_explainer import check_reply
+        anthropic.Anthropic(api_key="selftest-no-request")
+        assert check_reply("Odds 2.10 imply 47.6%.", "Odds 2.10, implied 47.6%") == []
+        assert check_reply("About 49%.", "Odds 2.10, implied 47.6%")
+        return f"anthropic SDK {anthropic.__version__}; numeric guard ok"
+
     run("database", db_rw)
+    run("ai_client", ai_client)
     run("dixon_coles", dixon_coles)
     run("scikit_learn", sklearn_lr)
     run("xgboost", xgb)

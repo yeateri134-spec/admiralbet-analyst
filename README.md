@@ -1,75 +1,71 @@
-# AdmiralBet Analyst — AI Sports Betting Research & Ticket Building System
+# AdmiralBet Analyst — desktop aplikacija za istraživanje sportskih događaja
 
-Read-only sistem za istraživanje sportskih događaja: statistički modeli → realne verovatnoće → poređenje sa
-AdmiralBet kvotama → value bets → tiketi po profilu rizika → praćenje rezultata. Optimizovan da prepozna kada
-**ne treba igrati** („NO QUALIFIED BETS TODAY.“).
+Read-only sistem za istraživanje. Tok rada:
+1. statistički modeli procenjuju verovatnoće;
+2. procene se porede sa AdmiralBet kvotama;
+3. kvalifikuju se samo selekcije koje prođu sve provere;
+4. od njih se prave tiketi po profilu rizika;
+5. rezultati se prate odvojeno: stvarno, papir i backtest.
 
-> Sistem **ne postavlja opklade, ne uplaćuje i ne isplaćuje novac** i ne čuva lozinke. Tikete pregledate i
-> igrate ručno. Nijedna prognoza nije sigurna. 18+.
+Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
 
-## Brzi start
+> Sistem **ne postavlja opklade, ne uplaćuje i ne isplaćuje novac** i ne čuva lozinke kladionice. Tikete pregledate
+> i igrate ručno. Nijedna prognoza nije sigurna. Nije povezan sa AdmiralBet-om. 18+.
+
+## Desktop aplikacija (Windows)
+
+* **Instalacija:** [documentation/INSTALL.md](documentation/INSTALL.md). Instaler pravi GitHub Actions
+  (`.github/workflows/desktop-windows.yml`): testovi → PyInstaller backend → NSIS instaler → tiha instalacija i
+  provera pokretanja na Windows-u → artifact **AdmiralBet-Analyst-Windows-installer** sa SHA-256.
+* **Korišćenje:** [documentation/USER_GUIDE.md](documentation/USER_GUIDE.md) opisuje 18 strana, RUN FULL AI ANALYSIS,
+  kill switch, izvoze i AI sažetak.
+* **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
+* **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
+
+## Razvoj
 
 ```bash
-# backend
-cd backend
-pip install -r requirements.txt
-python -m pytest -q                       # 90+ testova
-
-# frontend (jednom)
-cd ../frontend && npm install && npm run build
-
-# server: API + dashboard na http://127.0.0.1:8000
-cd ../backend && python -m app.cli serve
+cd backend && pip install -r requirements.txt && python -m pytest -q     # 130 testova
+cd ../frontend && npm ci && npm run build
+cd ../backend && python -m app.cli serve        # API + UI na http://127.0.0.1:8000 (bez desktop ljuske)
+cd ../desktop && npm ci && ABA_DEV_BACKEND="$(pwd)/../backend" npm run dev   # Tauri ljuska nad izvornim kodom
 ```
 
-ili `docker compose up --build` (podaci u `./data`).
-
-## Redosled rada
-
-1. **Settings → Risk**: postavite maksimalni budžet, % po tiketu, dnevni limit.
-2. **Settings → Data & Models → Train football / Train tennis**: preuzima istoriju, radi walk-forward backtest,
-   bira model, registruje verziju. *Dok ovo ne prođe, preporuke su zaključane.*
-3. **Settings → Import AdmiralBet odds**: unesite kvote sa admiralbet.rs (format: `GET /api/import/template`).
-4. **Overview → Run Daily Analysis**.
-5. Pregled: Today's Matches → Match Analysis → Value Bets → Ticket Builder.
-6. Posle utakmica: **Settle finished events** (ili automatski na 6 h kada je automatizacija uključena).
-7. **Performance Analytics**: live praćenje + izveštaji backtesta (log loss vs tržište, kalibracija, CLV, ROI/yield sa CI).
-8. **Paper Trading**: svaka kvalifikovana selekcija se pre početka utakmice upisuje u nepromenljiv ledger
-   (hash-chain + SQLite trigeri) i automatski rešava. Prati flat i frakcioni Kelly ulog i CLV prema
-   poslednjoj AdmiralBet kvoti. Ništa se ne igra kod kladionice.
-
-CLI: `python -m app.cli {download,train,import-odds,analyze,settle,serve}`.
+CLI: `python -m app.cli {download,train,import-odds,analyze,settle,serve}`. Docker: `docker compose up --build`.
 
 ## Struktura
 
 ```
+desktop/src-tauri/   Tauri 2 ljuska (Rust):
+                       - pokreće i nadgleda backend, slučajan port i token pri svakom pokretanju;
+                       - ekran učitavanja, Retry, jedna instanca, obaveštenja, folderi podataka.
 backend/app/
-  data_collection/   admiralbet/ (provideri, srpske oznake tržišta), sports_data/ (football-data, tennis-data, imena), http.py (robots.txt, rate limit)
-  probability_engine/ football/ (Dixon-Coles, Elo, forma, stacking), tennis/ (surface Elo), basketball/ (eksperimentalno), calibration, monte_carlo
-  value_detection/   de-vig, EV, shrinkage, filter, skorovi
-  ticket_builder/    Conservative / Balanced / Higher risk
+  core/              putanje (app-data), JSON logovi, bezbednost (token, Host allow-list, cross-site),
+                     ključevi (OS keyring), migracije šeme, backup, PDF
+  agents/            ugovori agenata, orkestrator (rokovi, budžeti, Stop, kill switch), pipeline agenata,
+                     opcioni LLM sažetak (samo tekst)
+  providers/         The Odds API (referentni konsenzus), API-Football (povrede), poreklo podataka, health
+  data_collection/   AdmiralBet (ručni uvoz, srpske oznake tržišta), football-data, tennis-data, mapiranje imena
+  probability_engine/ fudbal (Dixon-Coles, Elo, stacking), tenis (surface Elo), košarka (eksperimentalno), kalibracija
+  value_detection/   de-vig, EV, shrinkage ka tržištu prema dokazu iz backtesta, filter, skorovi
+  ticket_builder/    Conservative / Balanced / Higher risk, kontrola korelacije
   risk_management/   budžet, limiti, kill switch
-  odds_monitor/      kretanje kvota, nestanak vrednosti
-  backtesting/       walk-forward fudbal/tenis, metrike
-  learning/          model registry, settlement, paper trading ledger, izveštaji i obrasci grešaka
-  research/          istraživanja na istim OOS redovima (football_lab, tennis_lab) — ne menja produkciju
-  pipeline/          daily analysis, training, poslovi i scheduler
-  api/               FastAPI
-backend/tests/       testovi (simulirani podaci poznate istine — nikad se ne prikazuju kao stvarni)
-frontend/src/        dashboard, matches, analysis, tickets, analytics, settings
-documentation/       ARCHITECTURE, DEVELOPMENT_PLAN, ADMIRALBET_INTEGRATION, DATA_SOURCES, MODELS_AND_VALIDATION, RISKS_AND_LIMITATIONS
+  backtesting/       walk-forward, CLV, metrike
+  learning/          registry modela, settlement, paper ledger (hash lanac), izveštaji
+  research/          OOS istraživanja (football_lab, tennis_lab) — ne menjaju produkciju
+  api/               FastAPI (main, routes_agents, routes_ui)
+frontend/src/        React + TypeScript, 18 strana (Dashboard … Settings)
+documentation/       INSTALL, USER_GUIDE, KNOWN_LIMITATIONS, TESTING_REPORT, ARCHITECTURE, MODELS_AND_VALIDATION,
+                     DATA_SOURCES, ADMIRALBET_INTEGRATION, DEVELOPMENT_PLAN, RISKS_AND_LIMITATIONS
+AUDIT_REPORT.md      audit pre ove faze razvoja i status nalaza
 ```
 
-## Šta je implementirano, a šta nije
+## Najvažnije činjenice
 
-Vidi `documentation/DEVELOPMENT_PLAN.md`. Ukratko:
-
-* **Stvarni backtest fudbala** (8 liga, 9.918 OOS utakmica): model je dobro kalibrisan, ali **ne pobeđuje tržište**
-  (1X2 log loss 0.9887 prema Bet365 0.9723; O/U 2.5 0.6774 prema 0.6688). Zato sistem sa podrazumevanim
-  podešavanjima trenutno **ne preporučuje fudbalske opklade**. To je pošten rezultat, ne greška.
-* Testirane su i 29 manje efikasnih liga (niže evropske + vanevropske): **ni u jednoj nije dokazana prednost**.
-* AdmiralBet ponuda se prikazuje u iframe-u eksternog provajdera, pa automatsko čitanje **nije implementirano**.
-  Ručni uvoz radi.
-* Tenis je validiran na stvarnim rezultatima (Sackmann arhiva, 2010–jun 2026), ali ta arhiva **nema kvote**,
-  pa tenis ne daje preporuke dok ne postoji tržišni dokaz (tennis-data.co.uk sa mreže koja nije blokirana).
-* xG, povrede i sastavi **nisu** modelovani. Košarka je eksperimentalna i ne daje preporuke.
+* **Fudbal** (8 liga, 9.918 OOS utakmica) je dobro kalibrisan, ali **ne pobeđuje tržište**: 1X2 log loss 0.9887
+  prema Bet365 0.9723. Zato sistem sa podrazumevanim podešavanjima ne preporučuje fudbalske opklade.
+* **29 manje efikasnih liga:** ni u jednoj nije dokazana prednost (Holm korekcija).
+* **Tenis** je validiran na stvarnim rezultatima, ali bez kvota, pa ne daje preporuke.
+* **Košarka** je eksperimentalna, a ostali sportovi su označeni **INSUFFICIENT MODEL DATA**.
+* **AdmiralBet kvote** se unose ručnim uvozom. Automatsko čitanje sajta nije implementirano.
+* **LLM** nikad ne daje verovatnoće. Postoji samo opcioni tekstualni sažetak sa zaštitom od izmišljenih brojeva.

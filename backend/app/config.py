@@ -105,6 +105,10 @@ DEFAULT_SETTINGS: dict = {
     "decision.require_value_vs_reference": True,   # must also be +EV against the other bookmakers' consensus
     "decision.max_reference_disagreement": 0.10,   # model vs consensus gap above this -> likely missing info
     "decision.injury_review_min_missing": 2,   # this many reported absences on a relevant team -> manual review
+    # --- optional AI summaries (text only; never used for probabilities) -------------
+    "llm.enabled": False,                      # off until the user turns it on and adds an Anthropic key
+    "llm.max_calls_per_day": 10,               # hard daily cap on requests to the Anthropic API
+    "llm.language": "en",                      # en | sr
     # --- desktop -----------------------------------------------------------
     "update.repo": "yeateri134-spec/admiralbet-analyst",   # GitHub repo checked on "Check for updates" (manual only)
 }

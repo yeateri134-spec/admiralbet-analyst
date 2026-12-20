@@ -82,7 +82,21 @@ def _m3(conn: sqlite3.Connection) -> None:
     """)
 
 
-MIGRATIONS = [(2, _m2), (3, _m3)]
+def _m4(conn: sqlite3.Connection) -> None:
+    """Log of optional AI-summary requests (cost cap, cache, audit)."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS llm_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL, purpose TEXT NOT NULL, ref_id INTEGER, input_hash TEXT NOT NULL,
+        called_api INTEGER NOT NULL,          -- 1 = a request was sent (counts toward the daily cap)
+        status TEXT NOT NULL,                 -- ok | guard_failed | refused | truncated | error
+        model TEXT, text TEXT, error TEXT, usage_json TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_llm_calls_ref ON llm_calls(purpose, ref_id, input_hash)
+    """)
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4)]
 LATEST = MIGRATIONS[-1][0]
 
 

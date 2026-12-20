@@ -83,7 +83,9 @@ def test_paper_endpoints_empty_ledger(client):
 def test_agents_providers_and_full_run(client):
     import time
     a = client.get("/api/agents").json()
-    names = [x["name"] for x in a["agents"]]
+    names = [x["name"] for x in a["agents"] if not x["on_demand"]]
+    od = [x for x in a["agents"] if x["on_demand"]]
+    assert [x["name"] for x in od] == ["llm_explainer"] and od[0]["uses_llm"] and not od[0]["sets_probabilities"]
     assert names[0] == "risk_gate" and "final_decision" in names and names[-1] == "report"
     assert not any(x["uses_llm"] and x["sets_probabilities"] for x in a["agents"])
     prov = {p["key"]: p for p in client.get("/api/providers").json()}

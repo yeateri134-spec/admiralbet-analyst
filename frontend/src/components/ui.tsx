@@ -220,9 +220,40 @@ export function ExplainButton({ id, label = "Why?" }: { id: number; label?: stri
           <h3 style={{ marginTop: 12 }}>Data sources</h3>
           <ul className="plain tiny muted">{data.sources.map((s: string) => <li key={s}>{s}</li>)}</ul>
           <div className="tiny muted" style={{ marginTop: 10 }}>{data.disclaimer}</div>
+          <AiSummary id={id} />
         </div>)}
       </Modal>)}
   </>);
+}
+
+/** Optional plain-language AI summary of the computed explanation. Shows a button only when the feature is on and
+ *  a key is configured; otherwise says how to turn it on. The summary never changes any number or recommendation. */
+function AiSummary({ id }: { id: number }) {
+  const [st, setSt] = useState<any>(null);
+  const [res, setRes] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api("/llm/status").then(setSt).catch(() => setSt(null)); }, []);
+  if (!st) return null;
+  const ready = st.enabled && st.key_configured;
+  return (<div style={{ marginTop: 14, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+    <h3>AI summary <span className="tiny muted">(optional · text only)</span></h3>
+    {!ready ? (<div className="tiny muted">
+      {!st.enabled
+        ? `Off. Turn it on in Settings → AI summaries${st.key_configured ? "" : " and add an Anthropic key on Data Providers"}.`
+        : "On, but no Anthropic API key: add one on Data Providers."} The computed explanation above is complete without it.
+    </div>) : (<>
+      {!res && <button className="btn small" disabled={busy} onClick={async () => {
+        setBusy(true);
+        try { setRes(await post(`/explain/${id}/ai`, {})); } catch (e: any) { setRes({ status: "error", reason: e.message }); }
+        setBusy(false);
+      }}>{busy ? "Asking…" : `Summarise in plain language (1 request · ${st.calls_today}/${st.max_calls_per_day} today)`}</button>}
+      {res?.status === "ok" && <div style={{ marginTop: 6 }}>
+        <p style={{ margin: "4px 0", lineHeight: 1.55 }}>{res.text}</p>
+        <div className="tiny muted">Written by {res.served_by || res.model}{res.cached ? " (saved earlier, no new request)" : ""}. Every number was checked against the computed explanation; it adds no information of its own.</div>
+      </div>}
+      {res && res.status !== "ok" && <div className="banner warn" style={{ marginTop: 6 }}>{res.reason}</div>}
+    </>)}
+  </div>);
 }
 
 export function SaveButton({ kind, refId, title }: { kind: "match" | "prediction" | "report"; refId: number; title: string }) {

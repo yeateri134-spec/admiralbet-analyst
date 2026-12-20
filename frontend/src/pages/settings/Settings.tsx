@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, desktop, isDesktop, post, put, when } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, refreshAll, useApi } from "../../components/ui";
 
-type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" | "text" };
+type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" | "text" | "select"; options?: [string, string][] };
 
 const RISK: Field[] = [
   { key: "risk.max_budget", label: "Maximum budget", hint: "Total money you allow yourself to plan with. Stake suggestions are disabled until set." },
@@ -29,6 +29,11 @@ const DECISION: Field[] = [
   { key: "agents.max_api_calls_per_run", label: "External API calls per analysis run (hard cap)" },
   { key: "agents.max_run_seconds", label: "Max duration of an analysis run (seconds)" },
 ];
+const AI: Field[] = [
+  { key: "llm.enabled", label: "AI summaries in the Explain window", type: "bool", hint: "Off by default. Needs an Anthropic API key (Data Providers). Text only: never used for probabilities, EV, stakes or recommendations." },
+  { key: "llm.max_calls_per_day", label: "Max AI requests per day (hard cap)", hint: "Each click on “Summarise” is one request; a summary already made is reused for free." },
+  { key: "llm.language", label: "Summary language", type: "select", options: [["en", "English"], ["sr", "Srpski (latinica)"]] },
+];
 const AUTO: Field[] = [
   { key: "automation.refresh_minutes", label: "Periodic refresh (minutes, 0 = off, min 15)" },
   { key: "sources.football_seasons_back", label: "Football seasons of history" },
@@ -41,7 +46,10 @@ function Form({ fields, values, onChange }: { fields: Field[]; values: any; onCh
   return (
     <div className="form-grid">{fields.map((f) => (
       <label key={f.key} className="field">{f.label}
-        {f.type === "text" ? (
+        {f.type === "select" ? (
+          <select value={values[f.key]} onChange={(e) => onChange(f.key, e.target.value)}>
+            {(f.options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        ) : f.type === "text" ? (
           <input type="text" value={values[f.key] ?? ""} onChange={(e) => onChange(f.key, e.target.value)} />
         ) : f.type === "bool" ? (
           <select value={values[f.key] ? "1" : "0"} onChange={(e) => onChange(f.key, e.target.value === "1")}>
@@ -129,7 +137,7 @@ export default function Settings() {
   const change = (k: string, v: any) => setVals({ ...vals, [k]: v });
   const save = async () => {
     setSaveErr(null);
-    const keys = [...RISK, ...FILTER, ...DECISION, ...AUTO].map((f) => f.key);
+    const keys = [...RISK, ...FILTER, ...DECISION, ...AI, ...AUTO].map((f) => f.key);
     try {
       await put("/settings", Object.fromEntries(keys.map((k) => [k, vals[k]])));
       setMsg("Saved."); reload(); reloadRisk(); refreshAll();
@@ -164,6 +172,9 @@ export default function Settings() {
       <div className="card"><h2>Final decision checks &amp; agent budgets</h2>
         <div className="tiny muted" style={{ marginBottom: 10 }}>These checks can only send a qualified selection to manual review; they never qualify one.</div>
         <Form fields={DECISION} values={vals} onChange={change} /></div>
+      <div className="card"><h2>AI summaries (optional)</h2>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>Sends only the computed explanation of the prediction you open (match, market, odds, model and market estimates, EV, filter reasons, source names) to the Anthropic API. A summary containing any number that is not in that explanation, or calling a selection certain, is discarded.</div>
+        <Form fields={AI} values={vals} onChange={change} /></div>
       <div className="card">
         <h2>Automation &amp; sources</h2>
         <Form fields={AUTO} values={vals} onChange={change} />

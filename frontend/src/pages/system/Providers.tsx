@@ -3,7 +3,7 @@ import { api, post, put, when } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, useApi } from "../../components/ui";
 
 /** Key slots shown only for features that actually use them. */
-export const USED_SECRETS = ["the_odds_api", "api_football"];
+export const USED_SECRETS = ["the_odds_api", "api_football", "anthropic"];
 
 const HEALTH: Record<string, "good" | "warn" | "bad" | ""> = { ok: "good", degraded: "warn", down: "bad", blocked: "bad", not_configured: "" };
 

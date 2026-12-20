@@ -100,3 +100,31 @@ frontend/           React + TS: new navigation, AI Agents / Data Providers / Mod
 
 Principles kept: read-only, no bookmaker passwords, no protection bypass, probabilities only from validated statistical
 models, retraining only through walk-forward + registry gate, NO BET when nothing qualifies.
+
+## 9. Status of the findings after this development phase (branch `claude/elite-desktop-1797775683`)
+
+| # | Finding | Status | How it was verified |
+|---|---|---|---|
+| B1 | Unauthenticated localhost API | ✅ fixed: Host allow-list, cross-site writes refused, per-launch token required in the desktop app (`core/security.py`) | unit tests; Windows CI: request without token refused by the installed app |
+| B2 | Vulnerable frontend dependencies | ✅ fixed (react-router 7, vite 8) | `npm audit`: 0 |
+| B3 | No schema migrations | ✅ versioned migrations v2–v4 (`core/migrations.py`) | tests; existing databases upgraded |
+| B4 | Source-tree paths | ✅ app-data directory, `--data-dir` | installed app on Windows CI writes to `%APPDATA%\com.admiralbetanalyst.desktop` |
+| B5 | Lost jobs, no cancellation/timeouts | 🟡 analysis runs are persistent (`agent_runs`, `agent_steps`) with step timeouts, run budget, user Stop, kill switch and `interrupted` marking at start-up. Download/training jobs are still in memory (one per kind) and are lost on restart. | tests `test_agents.py` |
+| B6 | Secrets only in environment | ✅ OS keyring, never returned by the API | tests; key slots on Data Providers |
+| B7 | No log files / backup | ✅ JSON-lines logs, daily automatic backup, manual backup/restore | tests; Settings → System |
+
+| Missing item (section 4) | Status |
+|---|---|
+| Desktop app, installer, backend start/stop, notifications, loading screen | ✅ Tauri 2, NSIS (unsigned), verified by installing it on Windows CI |
+| Multi-agent architecture | ✅ deterministic agents with contracts, timeouts and budgets. No autonomous LLM agent. |
+| Licensed providers | 🟡 The Odds API (reference consensus) and API-Football (injuries) implemented and tested with simulated HTTP only. OddsPapi and Sportmonks not implemented. |
+| Provenance, provider health | ✅ `data_points`, `provider_health` |
+| Additional markets (DNB, corners, cards, props, sets/games) | ⛔ not modelled |
+| Basketball / other sports data | ⛔ no data source; other sports shown as INSUFFICIENT MODEL DATA |
+| LightGBM/CatBoost/Bayesian/NN, drift detection | ⛔ not done |
+| Performance Center separation (real / paper / backtest) | ✅ |
+| CSV/PDF export, search, saved items, notifications | ✅ |
+| LLM research/explanations | 🟡 optional text-only summary of a computed explanation, off by default, numeric guard. Not verified with a real key. |
+
+Unchanged facts: no statistically demonstrated edge anywhere; the correct default output is NO BET. Details in
+`documentation/KNOWN_LIMITATIONS.md` and `documentation/TESTING_REPORT.md`.

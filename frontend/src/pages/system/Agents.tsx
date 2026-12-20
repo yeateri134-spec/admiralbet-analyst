@@ -58,7 +58,7 @@ export default function Agents() {
                 <tr key={a.name}><td><b>{a.title}</b>{a.critical && <div><Badge kind="warn">critical</Badge></div>}</td>
                   <td className="tiny">{a.role}<div className="muted">needs: {a.requires.join(", ") || "—"}{a.optional?.length ? ` · optional: ${a.optional.join(", ")}` : ""} → gives: {a.provides.join(", ")}</div></td>
                   <td className="num tiny">{a.timeout_s}s</td><td className="num">{a.max_api_calls}</td>
-                  <td>{a.sets_probabilities ? <Badge kind="info">yes (statistical)</Badge> : <span className="tiny muted">no</span>}{a.uses_llm && <div><Badge>LLM: text only</Badge></div>}</td></tr>))}
+                  <td>{a.sets_probabilities ? <Badge kind="info">yes (statistical)</Badge> : <span className="tiny muted">no</span>}{a.uses_llm && <div><Badge>LLM: text only</Badge></div>}{a.on_demand && <div className="tiny muted">on request, not part of the run</div>}</td></tr>))}
               </tbody></table></div>)}
         </Section>
 
