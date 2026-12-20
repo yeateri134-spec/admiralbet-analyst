@@ -59,7 +59,9 @@ def train_football(db: Database, download: bool = True, log=print) -> dict:
     save_artifact("football", version, res.artifact)
     decision = register(db, "football", version, {"log_loss": res.artifact.metrics["1x2_log_loss"],
                                                   "n_eval": res.artifact.metrics["n_eval"]},
-                        {"chosen_1x2_model": res.report["chosen_1x2_model"]})
+                        {"chosen_1x2_model": res.report["chosen_1x2_model"],
+                         "nested_choice": res.report.get("chosen_1x2_model_nested")},
+                        oos_scores=res.oos_scores, evidence=res.artifact.evidence)
     res.report["registry_decision"] = decision
     bid = store_backtest(db, "football", version, res.report, {"leagues": leagues, "seasons": have})
     log(f"Registered {version}: {decision}")
@@ -87,13 +89,13 @@ def train_tennis(db: Database, download: bool = True, log=print) -> dict:
     rep = run_tennis_backtest(df, eval_years, settings=s, log=log)
     if "error" in rep:
         raise RuntimeError(rep["error"])
-    from ..probability_engine.tennis.model import VERSION
     version = f"{rep['model_version']}-{utcnow()[:16].replace(':', '').replace('-', '')}"
     artifact = {"version": version, "calibrator": rep.get("_calibrator"), "evidence": rep["evidence"]}
     save_artifact("tennis", version, artifact)
     m = rep["model_comparison"]
-    ll = m["surface_elo_calibrated" if rep["use_calibration"] else "surface_elo"]["log_loss"]
-    decision = register(db, "tennis", version, {"log_loss": ll, "n_eval": m["n"]})
+    ll = m["nested"]["log_loss"]          # honest estimate (nested calibration choice)
+    decision = register(db, "tennis", version, {"log_loss": ll, "n_eval": m["n"]},
+                        oos_scores=rep.get("_oos_scores"), evidence=rep.get("evidence"))
     rep["registry_decision"] = decision
     rep["model_version"] = version
     bid = store_backtest(db, "tennis", version, rep, {"years": [int(y) for y in have]})

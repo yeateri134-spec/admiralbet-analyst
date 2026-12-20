@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from ..db import Database, utcnow
+from .closing import DEFAULT_MAX_GAP_MINUTES, closing_line
 
 
 def outcome_won(market: str, selection: str, line: float | None, hg: float, ag: float) -> bool | None:
@@ -64,11 +65,12 @@ def find_tennis_result(results: pd.DataFrame, p1: str, p2: str, start: datetime)
     return (1.0, 0.0) if len(a) else (0.0, 1.0)
 
 
-def closing_odds(db: Database, event_id: int, market: str, selection: str, line, start_time: str) -> float | None:
-    r = db.one("SELECT odds FROM odds_snapshots WHERE event_id=? AND market=? AND selection=? AND "
-               "IFNULL(line,-999)=IFNULL(?,-999) AND captured_at <= ? ORDER BY captured_at DESC, id DESC LIMIT 1",
-               (event_id, market, selection, line, start_time))
-    return r["odds"] if r else None
+def closing_odds(db: Database, event_id: int, market: str, selection: str, line, start_time: str,
+                 max_gap_minutes: float = DEFAULT_MAX_GAP_MINUTES) -> float | None:
+    """Closing AdmiralBet odds, or None when the last price before the start is older than the allowed gap
+    (see learning.closing)."""
+    cl = closing_line(db, event_id, market, selection, line, start_time, max_gap_minutes)
+    return cl["odds"] if cl["valid"] else None
 
 
 def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | None, log=print) -> dict:
@@ -77,6 +79,7 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
                       "JOIN event_mapping m ON m.event_id=e.id WHERE e.status='scheduled' AND e.start_time < ?",
                       (cutoff,))
     settled_events = settled_preds = 0
+    gap = float(db.get_settings().get("settlement.max_closing_gap_minutes", DEFAULT_MAX_GAP_MINUTES))
     for e in events:
         start = datetime.fromisoformat(e["start_time"])
         if e["sport"] == "football":
@@ -92,7 +95,7 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
         settled_events += 1
         for p in db.query("SELECT * FROM predictions WHERE event_id=? AND result IS NULL", (e["id"],)):
             won = outcome_won(p["market"], p["selection"], p["line"], hg, ag)
-            co = closing_odds(db, e["id"], p["market"], p["selection"], p["line"], e["start_time"])
+            co = closing_odds(db, e["id"], p["market"], p["selection"], p["line"], e["start_time"], gap)
             db.execute("UPDATE predictions SET result=?, won=?, closing_odds=?, settled_at=? WHERE id=?",
                        ("push" if won is None else ("won" if won else "lost"), None if won is None else int(won),
                         co, utcnow(), p["id"]))

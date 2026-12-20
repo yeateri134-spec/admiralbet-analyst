@@ -7,22 +7,20 @@ Principles
   different events are treated as independent; that assumption is printed on
   every ticket. If a correlation matrix is supplied, the joint probability is
   computed by Monte Carlo (Gaussian copula) instead of a product.
-* Each leg carries a model-uncertainty band; tickets must have a non-negative
-  *pessimistic* EV within their risk tolerance. Legs are never added just to
-  raise the total odds: a combination is only chosen if it beats the smaller
-  combinations on uncertainty-adjusted expected log growth.
-* Stake suggestions use Kelly on the PESSIMISTIC probability (lower edge of the
-  uncertainty band), so an uncertain edge gets a smaller (often zero) stake.
+* Each leg carries a CONSERVATIVE probability: the blend of model and fair market price at the lower
+  95% bound of the backtested model weight (value_detection.engine). Every ticket must have a positive
+  EV at those conservative probabilities. Legs are never added just to raise the total odds: a
+  combination is only chosen if it beats the smaller combinations on expected log growth.
+* Stake suggestions use Kelly on the conservative probability, so an uncertain edge gets a smaller
+  (often zero) stake. They are labelled EXPERIMENTAL until the paper strategy is validated.
 * Exposure per event is capped across ALL tickets and profiles: one event can
   appear in at most `tickets.max_tickets_per_event` tickets and the summed stake
   suggestions on tickets containing it cannot exceed `risk.max_stake_pct`.
 
-Independence evidence: on 9,918 out-of-sample matches (8 leagues, 2023/24-2026/27)
-the correlation of outcome residuals (result - model probability) between matches
-of the same league on the same day was -0.006 (home win) and -0.002 (over 2.5),
-n = 18,980 pairs; across all same-day pairs 0.002 / -0.001. Treating legs from
-different events as independent is consistent with that data; legs from the same
-event are still never combined.
+Independence: an earlier research run on 9,918 out-of-sample matches (8 leagues) measured the
+correlation of outcome residuals between same-day matches at about 0 (|r| < 0.01). The script of
+that run is not in the repository yet, so the figure is reported as a research note, not as a
+tested result (see ELITE_AUDIT_REPORT.md, M2). Legs from the same event are never combined.
 """
 from __future__ import annotations
 
@@ -51,11 +49,13 @@ class TicketProfile:
     kelly_share: float          # fraction of the Kelly stake (before global fractional Kelly)
 
 
+# min_pessimistic_ev is the minimum EV at the conservative probabilities: never negative.
 PROFILES = {
     "conservative": TicketProfile("conservative", 2, 0.55, 0.40, 3.5, 0.0, 65, 70, 1.0),
-    "balanced": TicketProfile("balanced", 3, 0.42, 0.18, 8.0, -0.02, 58, 62, 0.6),
-    "higher_risk": TicketProfile("higher_risk", 4, 0.30, 0.06, 25.0, -0.06, 55, 60, 0.35),
+    "balanced": TicketProfile("balanced", 3, 0.42, 0.18, 8.0, 0.0, 58, 62, 0.6),
+    "higher_risk": TicketProfile("higher_risk", 4, 0.30, 0.06, 25.0, 0.0, 55, 60, 0.35),
 }
+EXPERIMENTAL_STAKE = "EXPERIMENTAL \u00b7 model not validated: stake suggestions are a simulation, not advice"
 
 
 @dataclass
@@ -71,14 +71,18 @@ class Ticket:
     suggested_stake_fraction: float
     risks: list[str] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
+    stake_label: str = EXPERIMENTAL_STAKE
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
-def leg_sd(c: BetCandidate) -> float:
-    """Uncertainty of the adjusted probability (absolute). Wider when confidence/data quality are low."""
-    return 0.02 + 0.05 * (1 - c.confidence / 100) + 0.03 * (1 - c.data_quality / 100)
+def conservative_prob(c: BetCandidate) -> float:
+    """Probability at the lower 95% bound of the model weight. Without it, the fair market probability
+    (zero model weight) is used: the most conservative estimate the data supports."""
+    if getattr(c, "conservative_prob", None) is not None:
+        return float(c.conservative_prob)
+    return float(c.fair_market_prob) if c.fair_market_prob is not None else 0.0
 
 
 def _leg_dict(c: BetCandidate) -> dict:
@@ -87,7 +91,11 @@ def _leg_dict(c: BetCandidate) -> dict:
             "selection_label": c.selection_label, "odds": c.odds, "model_prob": round(c.model_prob, 4),
             "adjusted_prob": round(c.adjusted_prob, 4), "implied_prob": round(c.implied_prob, 4),
             "fair_market_prob": None if c.fair_market_prob is None else round(c.fair_market_prob, 4),
-            "ev": round(c.ev, 4), "confidence": c.confidence, "data_quality": c.data_quality,
+            "ev": round(c.ev, 4), "conservative_prob": round(conservative_prob(c), 4),
+            "ev_conservative": round(conservative_prob(c) * c.odds - 1, 4),
+            "fair_odds": None if getattr(c, "fair_odds", None) is None else round(c.fair_odds, 3),
+            "devig_method": getattr(c, "devig_method", None),
+            "confidence": c.confidence, "data_quality": c.data_quality,
             "rationale": c.rationale, "risks": [n for n in c.notes if not n.startswith("Model weight source")]}
 
 
@@ -95,20 +103,20 @@ def evaluate_combo(legs: list[BetCandidate], corr: np.ndarray | None = None) -> 
     odds = math.prod(c.odds for c in legs)
     jp = ticket_win_probability([c.adjusted_prob for c in legs], corr)
     p = jp["p_all"]
-    p_pess = math.prod(max(c.adjusted_prob - leg_sd(c), 0.01) for c in legs)
+    p_pess = math.prod(conservative_prob(c) for c in legs)
     ev = p * odds - 1
     ev_pess = p_pess * odds - 1
     b = odds - 1
-    # Kelly fraction for a single binary bet: point estimate (reported) and pessimistic (used for stakes)
-    f = max(0.0, (p * b - (1 - p)) / b)
-    f_pess = max(0.0, (p_pess * b - (1 - p_pess)) / b)
+    # Kelly fraction for a single binary bet: point estimate (reported) and conservative (used for stakes)
+    f = max(0.0, (p * b - (1 - p)) / b) if b > 0 else 0.0
+    f_pess = max(0.0, (p_pess * b - (1 - p_pess)) / b) if b > 0 else 0.0
 
     def g(prob, frac):
         return prob * math.log1p(frac * b) + (1 - prob) * math.log1p(-frac) if 0 < frac < 1 else 0.0
 
     return {"odds": odds, "p": p, "p_pess": p_pess, "method": jp["method"], "ev": ev, "ev_pess": ev_pess,
             "kelly": f, "kelly_pess": f_pess, "growth": g(p, f),
-            # expected log growth when staking the robust (pessimistic) Kelly fraction
+            # expected log growth when staking the robust (conservative) Kelly fraction
             "growth_robust": g(p, f_pess)}
 
 
@@ -118,8 +126,9 @@ def _eligible(c: BetCandidate, prof: TicketProfile) -> bool:
 
 
 def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, top_n: int = 10,
-                  max_tickets_per_profile: int = 3) -> dict:
-    """candidates: qualified, best-per-event. Returns {"message", "tickets": {profile: [Ticket]}}"""
+                  max_tickets_per_profile: int = 3, stake_label: str | None = EXPERIMENTAL_STAKE) -> dict:
+    """candidates: qualified, best-per-event. Returns {"message", "tickets": {profile: [Ticket]}}.
+    stake_label: EXPERIMENTAL unless the caller knows the paper strategy is validated."""
     settings = settings or {}
     max_per_event = int(settings.get("tickets.max_tickets_per_event", 2))
     event_cap = float(settings.get("risk.max_stake_pct", 2.0)) / 100.0
@@ -147,7 +156,7 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                     continue
                 e = evaluate_combo(list(combo))
                 if (e["p"] < prof.min_ticket_prob or e["odds"] > prof.max_total_odds
-                        or e["ev_pess"] < prof.min_pessimistic_ev or e["ev"] <= 0):
+                        or e["ev_pess"] <= prof.min_pessimistic_ev or e["ev"] <= 0):
                     continue
                 options.append((combo, e))
         # Only keep a k-leg ticket if it beats every one of its (k-1)-leg sub-tickets on growth:
@@ -179,8 +188,8 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                 risks.append(f"All {len(combo)} legs must win; one miss loses the ticket.")
             if any(c.data_quality < 80 for c in combo):
                 risks.append("At least one leg has incomplete data (e.g. no line-up/injury information).")
-            if e["ev_pess"] < 0:
-                risks.append(f"Pessimistic EV is negative ({e['ev_pess']:+.1%}): value depends on the model being right.")
+            if e["ev_pess"] < 0.01:
+                risks.append(f"EV at the conservative probabilities is only {e['ev_pess']:+.1%}: the value is thin.")
             leagues = [c.league for c in combo]
             if len(set(leagues)) < len(leagues):
                 risks.append("Several legs from the same league/day: common factors (weather, refereeing trends) may correlate them.")
@@ -191,12 +200,14 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                        risks=risks,
                        assumptions=["Legs come from different events and are treated as independent "
                                     "(same-day residual correlation measured at ~0 on out-of-sample data).",
-                                    "Stake suggestion = fractional Kelly on the pessimistic probability.",
-                                    "Probabilities are model estimates, not certainties."])
+                                    "Stake suggestion = fractional Kelly on the conservative probability "
+                                    "(lower 95% bound of the backtested model weight).",
+                                    "Probabilities are model estimates, not certainties. Profit is never guaranteed."],
+                       stake_label=stake_label or "")
             if stake_capped < stake:
                 t.risks.append("Stake reduced: exposure limit per event across all tickets reached.")
             if e["kelly_pess"] == 0:
-                t.risks.append("No stake justified under the pessimistic probability (suggested stake 0).")
+                t.risks.append("No stake justified under the conservative probability (suggested stake 0).")
             result["tickets"][name].append(t)
             used_events |= ids
             for i in ids:

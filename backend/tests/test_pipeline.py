@@ -70,7 +70,9 @@ def test_settlement_flow(env):
                           "A", "B", "test", "x1")
     db.execute("INSERT INTO event_mapping(event_id, dataset, league, home, away) VALUES (?,?,?,?,?)",
                (eid, "fd", "SIM", "T0", "T1"))
-    db.add_odds_snapshot(eid, "test", "OU", "O", 2.5, 1.9, (datetime.now(timezone.utc) - timedelta(days=2)).isoformat())
+    # closing price: last seen 30 minutes before the start (a 24h-old price would NOT count as closing)
+    db.add_odds_snapshot(eid, "test", "OU", "O", 2.5, 1.9,
+                         (datetime.now(timezone.utc) - timedelta(days=1, minutes=30)).isoformat())
     db.insert("predictions", dict(event_id=eid, created_at="x", sport="football", league="SIM", event_label="A - B",
                                   start_time=(datetime.now(timezone.utc) - timedelta(days=1)).isoformat(), market="OU",
                                   selection="O", line=2.5, odds=1.95, implied_prob=0.51, fair_market_prob=0.5,

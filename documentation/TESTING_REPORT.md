@@ -1,11 +1,33 @@
 # Testing report — AdmiralBet Analyst 0.2.0
 
-Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`. Every result below comes from a command that was run.
-Anything that was not run is listed under "Not tested".
+Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phase 1 on
+`claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
+listed under "Not tested".
+
+## 0. Audit phase 1 (critical correctness), 2026-12-20
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` (Linux, Python 3.13) | **170 passed** (130 earlier tests, some updated to the stricter rules, + 40 in `test_phase1_correctness.py`) |
+| `python -m pyflakes app` | clean |
+| `npm run build` | clean |
+| Migration v4 → v5 on a copy of an earlier QA database | schema 5; 10 triggers present; old `filter.require_backtest` row removed |
+| Browser QA (Playwright, Chromium, 1440×900) on that database | all 18 routes render, none left loading; RUN FULL AI ANALYSIS: 16/16 agents, **NO BET**; dashboard shows TRACKED and PAPER tiles, "NOT MARKET-VALIDATED" banner and "NOT VALIDATED" paper status; "Real tracked predictions" and "Historical win rate" are gone; no require-backtest toggle in Settings |
+| Settings API from the browser | Kelly 0.9 → 400, min EV 0 → 400, `filter.require_backtest` → 400 "unknown setting"; the only HTTP errors in the QA run are these three deliberate ones |
+| Football walk-forward backtest re-run on real data (football-data.co.uk, 8 leagues, 9,918 evaluated matches) | honest nested 1X2 log loss **0.9907** (earlier reported 0.9887 was selected on the same seasons), Bet365 0.9723; no market significant; **0 bets** (details in MODELS_AND_VALIDATION.md) |
+
+What the phase 1 tests prove, and what they do not:
+* They use **simulated** inputs with a known truth (for example a market with a deliberate, clear edge, or a short
+  sample). A passing test shows that the rule is enforced. It is not evidence that a real strategy has an edge.
+* The tennis changes (nested calibration, significance gate) are covered by tests only. The tennis backtest with
+  odds was not re-run because no tennis-data.co.uk files are available locally.
+* Paper validation, CLV with a verified closing price and the per-day risk limit were exercised only with test
+  data: the local database has no real AdmiralBet odds.
 
 ## 1. Automated tests (backend)
 
-`python -m pytest -q` → **130 passed** (≈ 42 s, Linux, Python 3.13). The same suite also runs on Windows CI before
+`python -m pytest -q` → **130 passed** (≈ 42 s, Linux, Python 3.13) at version 0.2.0; **170 passed** (≈ 51 s) after
+audit phase 1 (see section 0). The same suite also runs on Windows CI before
 the build.
 
 | File | Tests | Covers |
@@ -18,6 +40,7 @@ the build.
 | test_probability_engine.py, test_dixon_coles_extensions.py | 18 | Dixon-Coles, Elo, calibration |
 | test_value_tickets_risk.py | 20 | de-vig, EV, filter, tickets, correlation, risk limits, no stake increase after a loss |
 | test_pipeline.py, test_backtesting.py, test_statistical_fixes.py, test_paper.py | 25 | pipeline, walk-forward, leakage fixes, paper ledger integrity |
+| test_phase1_correctness.py (audit phase 1) | 40 | incomplete markets and DC derived from 1X2 (C1), gate cannot be switched off (C2), setting bounds + audit (C3), nested selection and production policy in the backtest (H1/H2), registry significance and reasoned promotion (H3), closing-line freshness and CLV (H4/H5), one paper bet per event (H6), NOT VALIDATED criteria (H7), settle-once, corrections and local-day limit (H9), lower-bound EV gate (H10), settlement hash chain (M8), pre-kickoff guard (M9), migration v5, legacy models default to NOT MARKET-VALIDATED |
 
 Tests use simulated data with a known truth, and those numbers are never shown as real results.
 

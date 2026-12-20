@@ -96,7 +96,72 @@ def _m4(conn: sqlite3.Connection) -> None:
     """)
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4)]
+def _m5(conn: sqlite3.Connection) -> None:
+    """Correctness fixes of the quant audit (phase 1): audit log, price last-seen times, settlement day of
+    user bets, a hash-chained settlement ledger for paper bets, versioned paper-bet hashes, model
+    validation data. Removes the former 'filter.require_backtest' switch (the gate is always on)."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        action TEXT NOT NULL,                 -- settings.update | user_bet.correct | model.promote ...
+        reason TEXT,
+        payload_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_audit_log_action ON audit_log(action, created_at);
+    CREATE TABLE IF NOT EXISTS paper_settlements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        paper_bet_id INTEGER NOT NULL UNIQUE REFERENCES paper_bets(id),
+        settled_at TEXT NOT NULL,
+        status TEXT NOT NULL,                 -- won | lost | void
+        result_source TEXT,
+        closing_odds REAL, closing_fair_prob REAL, closing_captured_at TEXT, closing_source TEXT,
+        clv REAL, pnl_flat REAL NOT NULL,
+        prev_hash TEXT NOT NULL, hash TEXT NOT NULL
+    )
+    """)
+    _add_column(conn, "odds_snapshots", "last_seen_at", "TEXT")
+    conn.execute("UPDATE odds_snapshots SET last_seen_at = captured_at WHERE last_seen_at IS NULL")
+    _add_column(conn, "user_bets", "settled_at", "TEXT")
+    _add_column(conn, "paper_bets", "hash_version", "INTEGER NOT NULL DEFAULT 1")
+    _add_column(conn, "paper_bets", "conservative_prob", "REAL")
+    _add_column(conn, "paper_bets", "devig_method", "TEXT")
+    _add_column(conn, "paper_bets", "fair_odds", "REAL")
+    _add_column(conn, "paper_bets", "closing_captured_at", "TEXT")
+    _add_column(conn, "model_versions", "oos_scores_json", "TEXT")
+    _add_column(conn, "model_versions", "validation_json", "TEXT")
+    conn.execute("DELETE FROM settings WHERE key = 'filter.require_backtest'")
+    # triggers are single statements with an inner ';' and must not go through _script
+    for trig in (
+        # one paper bet per event: selections of the same match are correlated, the ledger is not a parlay
+        """CREATE TRIGGER IF NOT EXISTS paper_bets_one_per_event BEFORE INSERT ON paper_bets
+           WHEN EXISTS (SELECT 1 FROM paper_bets WHERE event_id = NEW.event_id)
+           BEGIN SELECT RAISE(ABORT, 'paper ledger already has a bet on this event'); END""",
+        # recorded at least 10 minutes before the start (pre-match only, no back-filling after kick-off)
+        """CREATE TRIGGER IF NOT EXISTS paper_bets_pre_kickoff BEFORE INSERT ON paper_bets
+           WHEN julianday(NEW.created_at) > julianday(NEW.start_time) - 10.0 / 1440
+           BEGIN SELECT RAISE(ABORT, 'paper bets must be recorded at least 10 minutes before the start'); END""",
+        # settlement happens once; a settled paper bet can never be re-settled or edited
+        """CREATE TRIGGER IF NOT EXISTS paper_bets_settle_once BEFORE UPDATE OF status, settled_at, closing_odds,
+           closing_fair_prob, clv, pnl_flat, closing_captured_at ON paper_bets WHEN OLD.status <> 'open'
+           BEGIN SELECT RAISE(ABORT, 'settled paper bets are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS paper_bets_immutable_v2 BEFORE UPDATE OF hash_version, conservative_prob,
+           devig_method, fair_odds, kelly_fraction, stake_flat, model_version, fair_market_prob, confidence,
+           data_quality, source, start_time, sport, league, event_label ON paper_bets
+           BEGIN SELECT RAISE(ABORT, 'paper bets are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS paper_settlements_immutable BEFORE UPDATE ON paper_settlements
+           BEGIN SELECT RAISE(ABORT, 'paper settlements are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS paper_settlements_no_delete BEFORE DELETE ON paper_settlements
+           BEGIN SELECT RAISE(ABORT, 'paper settlements cannot be deleted'); END""",
+        """CREATE TRIGGER IF NOT EXISTS audit_log_immutable BEFORE UPDATE ON audit_log
+           BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+           BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END""",
+    ):
+        conn.execute(trig)
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5)]
 LATEST = MIGRATIONS[-1][0]
 
 

@@ -13,9 +13,9 @@
 7. **Model drift.** Retrening samo kroz kontrolisani walk-forward + registry gate; nikad automatski posle par tiketa.
 8. **Odgovorno klađenje.** Nijedna prognoza nije sigurna. Sistem nema Martingale, ne juri gubitke, ne uplaćuje i
    ne postavlja opklade; postoji kill switch, budžet i dnevni limit.
-9. **Stvarni backtest (17.12.2026): model ne pobeđuje tržište** u fudbalu (1X2 0.9887 vs Bet365 0.9723).
-   Zato sistem trenutno ne preporučuje fudbalske opklade. Isključivanje `filter.require_backtest` bi omogućilo
-   preporuke bez dokaza. To je moguće, ali se ne preporučuje i UI to jasno označava.
+9. **Stvarni backtest: model ne pobeđuje tržište** u fudbalu. Pošteni (nested) 1X2 log loss je 0.9907, a Bet365
+   0.9723 (ponovljeno 20.12.2026 posle faze 1). Zato sistem trenutno ne preporučuje fudbalske opklade. Kapija
+   validacije je uvek uključena i ne može se isključiti iz podešavanja.
 10. **Promene izvora.** football-data.co.uk više ne objavljuje Pinnacle kvote (od sredine 2025/26). CLV koristi
     Bet365 closing kao zamenu, što je slabija referenca. tennis-data.co.uk može da blokira automatski pristup.
 11. **Tenis nema tržišni dokaz.** Treniran je na stvarnim rezultatima (Sackmann, CC BY-NC-SA, samo nekomercijalno),
@@ -23,5 +23,7 @@
 12. **Nijedna liga nema dokazanu prednost** (29 testiranih liga, Holm korekcija). Pozitivni tačkasti yield-ovi
     u pojedinim ligama su u granicama slučajnosti. Ne smeju se tumačiti kao prednost.
 13. **Paper trading meri sistem tek posle dovoljno uzorka.** Ispod 30 rešenih opklada prikazuje „Insufficient Data“,
-    ispod 500 „INSUFFICIENT SAMPLE“. Hash-chain štiti od naknadne izmene zapisa, ali ne od brisanja cele baze:
-    za produkciju je potreban spoljni backup/potpis glave lanca.
+    ispod 500 „INSUFFICIENT SAMPLE“, a status strategije je „NOT VALIDATED“ dok ne prođu svi kriterijumi (CLV, yield CI,
+    koncentracija, stabilnost, tržišni benchmark). Hash lanac (zapis i rešenje odvojeno) i SQLite okidači štite od
+    naknadne izmene kroz aplikaciju, ali ne od nekoga ko može da menja fajl baze i ponovo izračuna lanac ili obriše
+    celu bazu: za produkciju je potreban spoljni backup/potpis glave lanca.

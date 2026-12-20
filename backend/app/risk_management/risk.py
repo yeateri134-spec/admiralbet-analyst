@@ -8,12 +8,42 @@
 * Kill switch stops all recommendations.
 * The system never places bets, deposits or withdraws. User-recorded bets are
   only bookkeeping for limits and P&L.
+* The daily loss limit counts bets by the local day (Europe/Belgrade) on which they were SETTLED.
+* A settled bet cannot be settled again; a mistake is corrected with a stated reason, recorded in the
+  append-only audit log.
+* Stake suggestions are EXPERIMENTAL until the paper strategy passes the validation criteria.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from ..db import Database, utcnow
+
+LOCAL_TZ_NAME = "Europe/Belgrade"
+
+
+class AlreadySettled(Exception):
+    pass
+
+
+def _last_sunday(year: int, month: int) -> date:
+    d = date(year, month + 1, 1) - timedelta(days=1) if month < 12 else date(year, 12, 31)
+    return d - timedelta(days=(d.weekday() + 1) % 7)
+
+
+def local_date(ts: str | datetime) -> date:
+    """Calendar day in Europe/Belgrade. Uses the IANA database when present; otherwise the EU rule
+    (CET, CEST from 01:00 UTC on the last Sunday of March to 01:00 UTC on the last Sunday of October)."""
+    t = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
+    t = t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        return t.astimezone(ZoneInfo(LOCAL_TZ_NAME)).date()
+    except Exception:
+        u = t.astimezone(timezone.utc)
+        start = datetime.combine(_last_sunday(u.year, 3), datetime.min.time(), timezone.utc) + timedelta(hours=1)
+        end = datetime.combine(_last_sunday(u.year, 10), datetime.min.time(), timezone.utc) + timedelta(hours=1)
+        return (u + timedelta(hours=2 if start <= u < end else 1)).date()
 
 
 class RiskManager:
@@ -26,8 +56,10 @@ class RiskManager:
         bets = self.db.query("SELECT * FROM user_bets")
         realised = sum(b["pnl"] or 0.0 for b in bets if b["status"] in ("won", "lost", "void"))
         open_exposure = sum(b["stake"] for b in bets if b["status"] == "open")
-        today = datetime.now(timezone.utc).date().isoformat()
-        today_pnl = sum(b["pnl"] or 0.0 for b in bets if b["status"] in ("won", "lost") and b["created_at"][:10] == today)
+        today = local_date(datetime.now(timezone.utc))
+        # a loss belongs to the day it was settled (legacy rows without settled_at fall back to created_at)
+        today_pnl = sum(b["pnl"] or 0.0 for b in bets if b["status"] in ("won", "lost")
+                        and local_date(b["settled_at"] or b["created_at"]) == today)
         staking_bankroll = max(0.0, min(budget, budget + realised)) - open_exposure
         warnings = []
         daily_limit = float(s["risk.daily_loss_limit"])
@@ -41,7 +73,13 @@ class RiskManager:
             warnings.append("Entire budget lost. The system will not suggest further stakes.")
         if s["risk.system_stopped"]:
             warnings.append("System stopped by user (kill switch).")
-        return {"budget": budget, "realised_pnl": round(realised, 2), "open_exposure": round(open_exposure, 2),
+        from ..learning.paper import strategy_validated
+        validated = strategy_validated(self.db)
+        return {"track": "REAL (bets the user recorded as placed)",
+                "budget": budget, "realised_pnl": round(realised, 2), "open_exposure": round(open_exposure, 2),
+                "day_basis": f"settlement day, {LOCAL_TZ_NAME}",
+                "stake_label": None if validated else
+                "EXPERIMENTAL \u00b7 model not validated: stake suggestions are a simulation, not advice",
                 "today_pnl": round(today_pnl, 2), "staking_bankroll": round(max(staking_bankroll, 0.0), 2),
                 "daily_loss_limit": daily_limit, "daily_limit_reached": limit_reached,
                 "system_stopped": bool(s["risk.system_stopped"]), "warnings": warnings,
@@ -72,9 +110,42 @@ class RiskManager:
         return self.db.insert("user_bets", dict(ticket_id=ticket_id, created_at=utcnow(), stake=stake,
                                                 total_odds=total_odds, status="open"))
 
+    @staticmethod
+    def _pnl(b: dict, status: str) -> float:
+        return {"won": b["stake"] * (b["total_odds"] - 1), "lost": -b["stake"], "void": 0.0}[status]
+
     def settle_user_bet(self, bet_id: int, status: str) -> None:
+        """Settles an OPEN bet once. Raises AlreadySettled for a settled bet (use correct_user_bet)."""
+        if status not in ("won", "lost", "void"):
+            raise ValueError("status must be won|lost|void")
         b = self.db.one("SELECT * FROM user_bets WHERE id=?", (bet_id,))
         if not b:
             raise KeyError(bet_id)
-        pnl = {"won": b["stake"] * (b["total_odds"] - 1), "lost": -b["stake"], "void": 0.0}[status]
-        self.db.execute("UPDATE user_bets SET status=?, pnl=? WHERE id=?", (status, pnl, bet_id))
+        if b["status"] != "open":
+            raise AlreadySettled(f"bet {bet_id} is already settled as {b['status']}")
+        cur = self.db.execute("UPDATE user_bets SET status=?, pnl=?, settled_at=? WHERE id=? AND status='open'",
+                              (status, self._pnl(b, status), utcnow(), bet_id))
+        if cur.rowcount != 1:
+            raise AlreadySettled(f"bet {bet_id} is already settled")
+
+    def correct_user_bet(self, bet_id: int, status: str, reason: str) -> dict:
+        """Corrects the result of a settled bet. Needs a reason; the change is written to the audit log.
+        The settlement day is kept (the correction fixes a record, it does not move the loss to another day)."""
+        from ..core.audit import audit
+        if status not in ("won", "lost", "void"):
+            raise ValueError("status must be won|lost|void")
+        if not reason or len(reason.strip()) < 5:
+            raise ValueError("a correction needs a reason (at least 5 characters)")
+        b = self.db.one("SELECT * FROM user_bets WHERE id=?", (bet_id,))
+        if not b:
+            raise KeyError(bet_id)
+        if b["status"] == "open":
+            raise ValueError("bet is open: settle it instead of correcting it")
+        if b["status"] == status:
+            raise ValueError(f"bet is already {status}")
+        pnl = self._pnl(b, status)
+        self.db.execute("UPDATE user_bets SET status=?, pnl=?, settled_at=COALESCE(settled_at, ?) WHERE id=?",
+                        (status, pnl, utcnow(), bet_id))
+        audit(self.db, "user_bet.correct", {"bet_id": bet_id, "from": {"status": b["status"], "pnl": b["pnl"]},
+                                            "to": {"status": status, "pnl": pnl}}, reason=reason.strip())
+        return self.status()

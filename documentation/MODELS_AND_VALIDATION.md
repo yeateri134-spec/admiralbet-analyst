@@ -27,28 +27,67 @@
 * Elo sa margin-of-victory, back-to-back penalizacija, normalna raspodela margine i totala (σ iz reziduala).
 * **Nikada ne kvalifikuje opkladu** dok ne postoji backtest na stvarnim podacima.
 
-## Value logika
+## Value logika (od faze 1, 20.12.2026)
 ```
 implied   = 1 / kvota
-fer       = de-vig cele ponude (power metoda; Shin i multiplikativna dostupne)
-w         = optimalna težina modela iz walk-forward backtesta (min log loss od w·model + (1−w)·tržište;
-            za 1X2 multinomijalno, ranije je bilo „one-vs-rest“) × confidence/100
-            — koristi se SAMO ako 95% bootstrap interval za w (nedeljni blokovi) isključuje 0, inače w = 0
+fer       = de-vig KOMPLETNE ponude (power podrazumevano; Shin i multiplikativna se biraju u podešavanjima,
+            metoda se čuva uz svaku paper opkladu). Nepotpuna ponuda → nema fer cene → selekcija se ne procenjuje
+            (nema pretpostavljene marže). Dupla šansa se izvodi iz kompletne 1X2 ponude istog događaja.
+w         = težina modela iz walk-forward backtesta × confidence/100
+w_lo      = donja granica 95% CI težine (nedeljni blok-bootstrap) × confidence/100
 adjusted  = w·model + (1−w)·fer
+konzerv.  = w_lo·model + (1−w_lo)·fer
 EV        = adjusted × kvota − 1          (primer iz specifikacije: 0.58 × 2.00 − 1 = +16%)
+EV_konz.  = konzerv. × kvota − 1
 ```
-Opklada se kvalifikuje samo ako važi **sve**: tržište ima backtest dokaz (n ≥ 500, w ≥ 0.05), EV ≥ min, edge ≥ min,
-data quality i confidence iznad praga, kvota u opsegu, sirovi model EV > 0, razlika model−tržište ≤ 12 p.p.,
-kvota se nije značajno skratila od prvog viđenja, događaj ne počinje za < 10 min, sistem nije zaustavljen.
+Kapija validacije je **uvek uključena** (prekidač `filter.require_backtest` je uklonjen, stara sačuvana vrednost se
+ignoriše). Selekcija se kvalifikuje samo ako važi **sve**:
+* tržište ima dokaz sa statusom `validated`: n ≥ 500, `significant = True` i donja granica CI > 0, w ≥ 0.05;
+  dokaz bez intervala (`no_interval`), sa w = 0 (`not_significant`) ili bez dokaza (`no_evidence`) ne kvalifikuje;
+* EV i **EV na donjoj granici težine** su pozitivni i iznad praga; edge ≥ min;
+* data quality i confidence iznad praga, kvota u opsegu, sirovi model EV > 0, razlika model−tržište ≤ 12 p.p.;
+* kvota se nije značajno skratila od prvog viđenja, događaj ne počinje za < 10 min, sistem nije zaustavljen.
+
+Podešavanja imaju tvrde granice (npr. Kelly ≤ 0.5, max ulog ≤ 10% bankrolla, min EV i min edge ≥ 1%, min data quality i
+confidence ≥ 40, min kvota < max kvota). Nevažeća vrednost se odbija sa HTTP 400, a svaka izmena ide u `audit_log`.
+
+## Closing line i CLV (od faze 1)
+* Closing cena = poslednji snimak kvote **pre početka** meča. Važi samo ako je cena viđena najviše
+  `settlement.max_closing_gap_minutes` (90) minuta pre početka; viđenje se meri preko `last_seen_at`, pa
+  nepromenjena kvota koja se i dalje nudi ostaje sveža.
+* CLV = kvota × fer closing verovatnoća − 1 (fer = de-vig kompletne closing ponude). Bez važeće closing cene CLV ostaje
+  prazan, a ne računa se iz zastarele cene.
+* Tenis backtest „CLV“ je poređenje sa Pinnacle cenom iz istog izvora, a ne verifikovana closing cena; izveštaj to
+  navodi.
+
+## Paper ledger i validacija strategije (od faze 1)
+* Najviše jedna paper opklada po događaju (najbolja po rangu); SQLite okidač odbija drugu.
+* Upis je dozvoljen samo ≥ 10 min pre početka (provera u kodu i okidač u bazi).
+* Originalni zapis je zamrznut (hash lanac v2 sa konzervativnom verovatnoćom, de-vig metodom i fer kvotom); okidač
+  odbija izmenu. Rešenje opklade ide u zasebnu tabelu `paper_settlements` sa sopstvenim hash lancem, jednom po opkladi.
+* Status strategije je **NOT VALIDATED** dok ne važi sve: ≥ 500 rešenih opklada, CLV pokriven na ≥ 80% opklada i
+  prosečan CLV > 0, yield > 0 i donja granica 95% CI (nedeljni blok-bootstrap) > 0, nijedna liga nema > 50% opklada i
+  yield ostaje pozitivan bez najbolje lige, obe hronološke polovine imaju pozitivan yield, strategija je bolja od
+  tržišnog benchmarka. Tek tada status postaje „PASSED MINIMUM CRITERIA“, što i dalje nije garancija.
+* Dok strategija nije validirana, svaki predlog uloga nosi oznaku **EXPERIMENTAL**.
+
+## Model registry (od faze 1)
+* Prvi model sporta postaje aktivna istraživačka osnova.
+* Novi model postaje aktivan samo ako je **značajno bolji** od aktivnog: upareni nedeljni blok-bootstrap razlike
+  log loss-a po meču na zajedničkim mečevima (≥ 1.000), gornja granica 95% CI < 0.
+* Uz model se čuva oznaka `MARKET-VALIDATED` / `NOT MARKET-VALIDATED` (iz dokaza o težini prema tržištu).
+* Ručna aktivacija traži obrazloženje (≥ 10 znakova) i upisuje se u `audit_log`.
 
 ## Tiketi
 Profili (Conservative / Balanced / Higher risk) imaju pragove za verovatnoću noge, ukupnu verovatnoću, maksimalnu
-kvotu i **pesimistični EV** (svaka noga umanjena za svoju nesigurnost). Tiket sa k nogu se prihvata samo ako ima veći
+kvotu i **pesimistični EV**. Od faze 1 pesimistična verovatnoća noge je konzervativna verovatnoća iz value engine-a
+(donja granica težine modela), a ne heuristička nesigurnost; svi profili traže pesimistični EV > 0. Tiket sa k nogu se prihvata samo ako ima veći
 očekivani log-rast od svakog svog (k−1) podskupa — noge se ne dodaju da bi se veštački podigla kvota. Jedna noga po
 događaju; nezavisnost različitih događaja je navedena pretpostavka; za korelisane noge postoji Gaussian-copula Monte Carlo.
 
 Od 20.12.2026:
-* **Ulog = frakcioni Kelly na pesimističnoj verovatnoći** (ne na tačkastoj). Nesiguran edge → manji ili nulti ulog.
+* **Ulog = frakcioni Kelly na konzervativnoj verovatnoći** (ne na tačkastoj). Nesiguran edge → manji ili nulti ulog.
+  Dok paper validacija nije prošla, ulog je označen kao EXPERIMENTAL.
 * Rangiranje po očekivanom log-rastu pri tom robusnom ulogu.
 * **Limit izloženosti po događaju preko svih profila:** događaj je u najviše `tickets.max_tickets_per_event` (2) tiketa,
   a zbir predloženih uloga na tiketima sa tim događajem ≤ `risk.max_stake_pct`.
@@ -62,9 +101,34 @@ Od 20.12.2026:
   (ugnježdeni walk-forward); prva test sezona je samo zagrevanje.
 * Težina blend-a za sezonu S se računa iz verovatnoća **izabranog** modela (ranije je greškom korišćen Dixon-Coles,
   a klađeno na verovatnoće stackera).
+* **Od faze 1:** izbor 1X2 modela i O/U kalibracije za sezonu S radi se samo na sezonama < S (nested selection).
+  Izveštaj prikazuje i pošteni nested log loss i stari izbor preko svih sezona; artefakt koristi nested vrednost.
+* **Od faze 1:** simulacija klađenja koristi istu politiku kao produkcija: težina po sezoni važi samo ako je njen
+  bootstrap CI (200 nedeljnih blokova, iz ranijih sezona) iznad 0, a EV mora ostati pozitivan na donjoj granici
+  težine; inače se u tom tržištu ne kladi.
 * Klađenje po pre-match kvotama; closing kvote se koriste **samo** za CLV.
 * Metrike: log loss, Brier, ECE + reliability tabele, ROI, yield sa bootstrap 95% CI, win rate, max drawdown, CLV.
 * Ispod 500 opklada izveštaj piše „INSUFFICIENT SAMPLE … nije dokaz profitabilnosti“.
+
+## Ponovljeni fudbalski backtest posle faze 1 (20.12.2026, stvarni podaci)
+
+Isti podaci i lige kao backtest #3 (football-data.co.uk, E0, E1, SP1, D1, I1, F1, N1, P1; 15.952 meča; ocenjene
+sezone 2023/24–2026/27, n = 9.918). Pokrenuto skriptom van aplikacije, model nije registrovan.
+
+| 1X2 | Log loss | Brier |
+|---|---|---|
+| Dixon-Coles | 0,9936 | 0,5927 |
+| LR stacker (izbor preko svih sezona, pristrasan) | 0,9887 | 0,5899 |
+| **Nested izbor (pošten; dc, dc, lr, lr po sezonama)** | **0,9907** | **0,5910** |
+| Bet365 pre-match | 0,9723 | 0,5789 |
+| Closing line | 0,9686 | 0,5767 |
+
+* O/U 2,5: nested 0,6774 (kalibracija nijednom nije izabrana), Bet365 0,6688.
+* Težina prema tržištu: 1X2 i DC w = 0, CI [0; 0]; O/U 2,5 w = 0, CI [0; 0,15]; nijedna nije značajna. Po sezonama
+  gornja granica CI je najviše 0,15 (1X2) i 0,25 (O/U), donja uvek 0.
+* Simulacija klađenja: **0 opklada**. Ispravan izlaz je NO BET.
+* Zaključak: ispravka selekcione pristrasnosti je pokazala da je stvarna razlika prema Bet365 veća nego što je ranije
+  prijavljeno (0,0184 umesto 0,0164). Model nije poboljšan; poboljšano je merenje.
 
 ## Test „poštenja“ sistema
 `tests/test_backtesting.py` simulira tržište koje zna **tačne** verovatnoće: sistem mora da dodeli modelu težinu

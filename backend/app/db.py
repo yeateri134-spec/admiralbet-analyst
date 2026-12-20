@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from .config import CONFIG, DEFAULT_SETTINGS
+from .config import CONFIG, DEFAULT_SETTINGS, validate_settings
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -244,13 +244,15 @@ class Database:
     def get_settings(self) -> dict[str, Any]:
         out = dict(DEFAULT_SETTINGS)
         for r in self.query("SELECT key, value_json FROM settings"):
-            out[r["key"]] = json.loads(r["value_json"])
+            if r["key"] in DEFAULT_SETTINGS:     # removed settings stored by older versions are ignored
+                out[r["key"]] = json.loads(r["value_json"])
         return out
 
     def set_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         unknown = [k for k in values if k not in DEFAULT_SETTINGS]
         if unknown:
             raise KeyError(f"Unknown settings: {unknown}")
+        values = validate_settings(values, self.get_settings())
         with self.tx() as c:
             for k, v in values.items():
                 c.execute(
@@ -277,7 +279,8 @@ class Database:
         now = utcnow()
         self.insert("odds_snapshots", dict(event_id=event_id, source=source, market=market,
                                            selection=selection, line=line, odds=float(odds),
-                                           captured_at=captured_at or now, collected_at=now))
+                                           captured_at=captured_at or now, collected_at=now,
+                                           last_seen_at=captured_at or now))
 
     def add_alert(self, level: str, kind: str, message: str, event_id: int | None = None) -> None:
         self.insert("alerts", dict(created_at=utcnow(), level=level, kind=kind, message=message,

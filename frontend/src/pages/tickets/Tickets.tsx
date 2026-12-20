@@ -66,9 +66,10 @@ function TicketCard({ t, onChange }: { t: any; onChange: () => void }) {
         <div className="kpi"><div className="l">Total odds</div><div className="v">{num(t.total_odds)}</div></div>
         <div className="kpi"><div className="l">Est. win probability</div><div className="v">{pct(t.est_prob)}</div></div>
         <div className="kpi"><div className="l">Est. EV</div><div className={`v ${t.est_ev > 0 ? "pos" : "neg"}`}>{signedPct(t.est_ev)}</div></div>
-        <div className="kpi"><div className="l">Pessimistic EV</div><div className={`v ${t.risks.pessimistic_ev >= 0 ? "pos" : "neg"}`}>{signedPct(t.risks.pessimistic_ev)}</div></div>
+        <div className="kpi"><div className="l">Conservative EV</div><div className={`v ${t.risks.pessimistic_ev >= 0 ? "pos" : "neg"}`}>{signedPct(t.risks.pessimistic_ev)}</div></div>
         <div className="kpi"><div className="l">Suggested stake</div><div className="v">{t.suggested_stake == null ? "—" : num(t.suggested_stake)}</div></div>
       </div>
+      {t.risks.stake_label && <div className="banner warn tiny" style={{ marginTop: 8 }}>⚠ {t.risks.stake_label}</div>}
       <div className="legs">{t.legs.map((l: any, i: number) => (
         <div key={i} className="leg">
           <div className="row" style={{ justifyContent: "space-between" }}>
@@ -76,7 +77,7 @@ function TicketCard({ t, onChange }: { t: any; onChange: () => void }) {
             <div><b>{l.selection_label}</b> @ <b>{num(l.odds)}</b></div>
           </div>
           <div className="tiny" style={{ marginTop: 4 }}>
-            Model {pct(l.model_prob)} · adjusted {pct(l.adjusted_prob)} · AdmiralBet implied {pct(l.implied_prob)} · fair {pct(l.fair_market_prob)} · EV {signedPct(l.ev)} · confidence {Math.round(l.confidence)} · data {Math.round(l.data_quality)}
+            Model {pct(l.model_prob)} · adjusted {pct(l.adjusted_prob)}{l.conservative_prob != null ? ` · conservative ${pct(l.conservative_prob)}` : ""} · AdmiralBet implied {pct(l.implied_prob)} · fair {pct(l.fair_market_prob)}{l.fair_odds != null ? ` (fair odds ${num(l.fair_odds)}${l.devig_method ? `, ${l.devig_method}` : ""})` : ""} · EV {signedPct(l.ev)} · confidence {Math.round(l.confidence)} · data {Math.round(l.data_quality)}
           </div>
           <div className="tiny muted" style={{ marginTop: 4 }}>{l.rationale}</div>
           {l.risks?.length > 0 && <details><summary>Leg limitations ({l.risks.length})</summary><ul className="plain tiny muted">{l.risks.map((r: string) => <li key={r}>{r}</li>)}</ul></details>}

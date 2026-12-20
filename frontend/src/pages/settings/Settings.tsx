@@ -18,7 +18,6 @@ const FILTER: Field[] = [
   { key: "filter.min_odds", label: "Minimum odds", step: "0.05" },
   { key: "filter.max_odds", label: "Maximum odds", step: "0.1" },
   { key: "filter.max_odds_drift_pct", label: "Max adverse odds move (%)", step: "0.5" },
-  { key: "filter.require_backtest", label: "Require backtest evidence per market (turning this off allows unvalidated bets, flagged as such)", type: "bool" },
 ];
 const DECISION: Field[] = [
   { key: "decision.max_odds_age_hours", label: "Max age of AdmiralBet prices (hours)", step: "1", hint: "Older prices send a selection to manual review." },

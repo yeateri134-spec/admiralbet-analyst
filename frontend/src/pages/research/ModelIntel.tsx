@@ -23,7 +23,7 @@ export default function ModelIntel() {
         </div>
       </Section>
       <Section title="Training (download → walk-forward backtest → compare → register)">
-        <div className="tiny muted" style={{ marginBottom: 10 }}>A new version is promoted only if it is not worse out-of-sample than the active one. Basketball has no validated training pipeline here and stays experimental.</div>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>A new version replaces the active one only if it is significantly better on the same matches (paired block bootstrap of per-match out-of-sample log loss, 95% CI below zero). Manual promotion needs a written reason and is recorded in the audit log. "Active" is not "validated": see the validation column. Basketball has no validated training pipeline here and stays experimental.</div>
         <div className="grid g2">
           <JobButton label="Train football" path="/training/football" kind="" onDone={done} />
           <JobButton label="Train tennis" path="/training/tennis" kind="" onDone={done} />
@@ -32,17 +32,21 @@ export default function ModelIntel() {
       </Section>
       <Section title="Model versions">
         {!models ? <Loading /> : !models.length ? <Empty>No models registered yet.</Empty> : (
-          <div className="table-wrap"><table><thead><tr><th>Sport</th><th>Version</th><th>Status</th><th>Registered</th><th>Key metrics</th><th /></tr></thead>
+          <div className="table-wrap"><table><thead><tr><th>Sport</th><th>Version</th><th>Status</th><th>Validation</th><th>Registered</th><th>Key metrics</th><th /></tr></thead>
             <tbody>{models.map((m) => {
               let met: any = {};
               try { met = JSON.parse(m.metrics_json || "{}"); } catch { met = {}; }
               const keys = Object.entries(met).filter(([, v]) => typeof v === "number").slice(0, 4);
               return (<tr key={m.version}><td>{m.sport}</td><td className="mono">{m.version}</td>
-                <td><Badge kind={m.status === "active" ? "good" : ""}>{m.status}</Badge></td><td className="tiny">{when(m.created_at)}</td>
+                <td><Badge kind={m.status === "active" ? "good" : ""}>{m.status}</Badge></td>
+                <td>{m.validation ? <Badge kind={m.validation.status === "MARKET-VALIDATED" ? "good" : "warn"}>{m.validation.status}</Badge> : <span className="muted tiny">not recorded</span>}
+                  {m.validation?.promotion?.reason && <div className="tiny muted">{m.validation.promotion.reason}</div>}</td>
+                <td className="tiny">{when(m.created_at)}</td>
                 <td className="tiny">{keys.length ? keys.map(([k, v]: any) => `${k.replace(/_/g, " ")} ${Number.isInteger(v) ? v : num(v, 4)}`).join(" · ") : <span className="muted">—</span>}</td>
                 <td>{m.status !== "active" && <button className="btn small" onClick={async () => {
-                  if (!window.confirm(`Make ${m.version} the active ${m.sport} model? Do this only if its backtest supports it.`)) return;
-                  await post(`/models/${m.sport}/${m.version}/promote`); reload();
+                  const reason = window.prompt(`Make ${m.version} the active ${m.sport} model? It did not pass the automatic gate. Write the reason (min. 10 characters); it is stored in the audit log.`);
+                  if (!reason || reason.trim().length < 10) return;
+                  await post(`/models/${m.sport}/${m.version}/promote`, { reason }); reload();
                 }}>Promote</button>}</td></tr>);
             })}</tbody></table></div>)}
       </Section>

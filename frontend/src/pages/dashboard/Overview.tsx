@@ -15,15 +15,20 @@ export default function Overview() {
       {risk.system_stopped && <div className="banner bad">■ System is STOPPED (kill switch). No analysis or recommendations until re-enabled in Settings.</div>}
       {risk.warnings.filter((w: string) => !w.startsWith("System stopped")).map((w: string) => <div key={w} className="banner warn">⚠ {w}</div>)}
       {!o.active_models.length && (
-        <div className="banner info">ℹ No validated model yet. Recommendations stay disabled until a walk-forward backtest has been run
+        <div className="banner info">ℹ No model trained yet. Recommendations stay disabled until a walk-forward backtest has been run
           (Model Intelligence → Train). This is intentional: test before recommending.</div>
       )}
+      {o.active_models.some((m: any) => m.validation?.status === "NOT MARKET-VALIDATED") && (
+        <div className="banner warn">⚠ Active model(s) {o.active_models.filter((m: any) => m.validation?.status === "NOT MARKET-VALIDATED").map((m: any) => m.sport).join(", ")}:
+          NOT MARKET-VALIDATED. The backtest found no market where the model adds significant information over the price, so the correct output is NO BET.</div>
+      )}
+      <div className="banner info">Paper strategy: <b>{o.paper.validation}</b>{o.paper.validation === "NOT VALIDATED" ? ` (${o.paper.settled} settled paper bets; needs ≥ 500 plus positive CLV, yield CI above 0, stability and no single-league concentration)` : " — minimum criteria passed; still not a guarantee of profit"}. Stake suggestions are experimental until it is validated.</div>
       <div className="grid g4">
         <Tile label="Matches analysed (last run)" value={lr ? lr.events_analysed : "—"} hint={lr ? `${lr.events_found} found · ${lr.events_skipped} skipped` : undefined} />
         <Tile label="Qualified bets" value={lr ? lr.qualified_bets : "—"} hint={lr ? `${lr.selections_evaluated} selections evaluated` : undefined} />
         <Tile label="Avg model confidence" value={lr?.avg_model_confidence ?? "—"} hint="0–100, last run" />
-        <Tile label="Historical win rate" small={insufficient(o.historical_win_rate)} value={pct(o.historical_win_rate)} hint={`${o.settled_qualified} settled qualified predictions`} />
-        <Tile label="Historical ROI (flat stakes)" small={insufficient(o.historical_roi)} value={signedPct(o.historical_roi)} hint="Real tracked predictions only" />
+        <Tile label="TRACKED win rate (not money)" small={insufficient(o.tracked.win_rate)} value={pct(o.tracked.win_rate)} hint={`${o.tracked.settled} settled tracked selections · last pre-match state`} />
+        <Tile label="PAPER yield (simulated)" small={insufficient(o.paper.yield)} value={signedPct(o.paper.yield)} hint={`${o.paper.settled} settled paper bets · never placed`} />
         <Tile label="Total predictions" value={o.total_predictions} hint="All evaluated selections stored" />
       </div>
 
@@ -40,7 +45,7 @@ export default function Overview() {
 
       <div className="grid g2" style={{ marginTop: 14 }}>
         <div className="card">
-          <h2>Recent results</h2>
+          <h2>Recent results <span className="tiny muted">TRACKED selections (not money)</span></h2>
           {o.recent_results.length === 0 ? <div className="muted">{INSUFFICIENT} — no settled qualified predictions yet.</div> : (
             <table><thead><tr><th>Event</th><th>Pick</th><th className="num">Odds</th><th>Result</th></tr></thead>
               <tbody>{o.recent_results.map((r: any, i: number) => (
@@ -57,7 +62,7 @@ export default function Overview() {
               const d = o.data[s];
               return (
                 <tr key={s}><td style={{ textTransform: "capitalize" }}>{s}</td>
-                  <td>{m ? <Badge kind="good">active: {m.version}</Badge> : s === "basketball" ? <Badge kind="warn">experimental · not backtested</Badge> : <Badge kind="warn">no validated model</Badge>}</td>
+                  <td>{m ? <Badge kind={m.validation?.status === "MARKET-VALIDATED" ? "good" : "warn"}>active (research): {m.version}{m.validation?.status === "MARKET-VALIDATED" ? "" : " · not market-validated"}</Badge> : s === "basketball" ? <Badge kind="warn">experimental · not backtested</Badge> : <Badge kind="warn">no validated model</Badge>}</td>
                   <td className="tiny muted">{d?.rows ? `${d.rows.toLocaleString()} matches · ${d.from} → ${d.to}` : "no data downloaded"}</td></tr>);
             })}
           </tbody></table>

@@ -44,13 +44,15 @@ def test_blend_evidence_multiclass():
 def test_model_weight_zero_when_not_significant():
     s = dict(DEFAULT_SETTINGS)
     evid = {"1X2": {"n": 5000, "optimal_blend_weight": 0.3, "w_ci95": [0.0, 0.6], "significant": False}}
-    w, src, ok = model_weight(s, evid, "1X2", 100.0)
-    assert w == 0.0 and ok and "includes 0" in src
+    wi = model_weight(s, evid, "1X2", 100.0)
+    assert wi.w == 0.0 and wi.status == "not_significant" and not wi.validated and "includes 0" in wi.source
     evid["1X2"]["significant"] = True
     evid["1X2"]["w_ci95"] = [0.1, 0.5]
-    assert model_weight(s, evid, "1X2", 100.0)[0] == 0.3
-    # legacy evidence without CI keeps the old behaviour
-    assert model_weight(s, {"1X2": {"n": 5000, "optimal_blend_weight": 0.3}}, "1X2", 100.0)[0] == 0.3
+    wi = model_weight(s, evid, "1X2", 100.0)
+    assert wi.w == 0.3 and wi.w_lo == 0.1 and wi.validated
+    # legacy evidence without a bootstrap interval is NOT validated (point estimate shown for research only)
+    wi = model_weight(s, {"1X2": {"n": 5000, "optimal_blend_weight": 0.3}}, "1X2", 100.0)
+    assert wi.w == 0.3 and wi.w_lo == 0.0 and wi.status == "no_interval" and not wi.validated
 
 
 def test_tennis_requires_min_matches():

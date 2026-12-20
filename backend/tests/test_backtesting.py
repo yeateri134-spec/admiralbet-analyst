@@ -1,4 +1,5 @@
 """Backtest tests on SIMULATED leagues with known truth (never shown as real data)."""
+import json
 import numpy as np
 import pandas as pd
 import pytest
@@ -108,3 +109,10 @@ def test_tennis_backtest_on_simulation():
     # market priced at truth -> model must not be trusted over it
     assert rep["evidence"]["ML"]["optimal_blend_weight"] <= 0.35
     assert rep["betting"]["overall"]["n_bets"] < 0.05 * rep["model_comparison"]["n"]
+    # audit phase 1: honest nested calibration score, significance-gated evidence, CLV labelled as a benchmark
+    assert rep["model_comparison"]["nested"]["log_loss"] > 0
+    # the evidence carries a bootstrap CI and a significance flag (the production gate reads them). Note: this
+    # simulated book uses a proportional margin while the system de-vigs with the power method, so the de-vigged
+    # "market" is slightly biased and the blend weight can be significant here; that is a de-vig effect (finding M11)
+    assert "w_ci95" in rep["evidence"]["ML"] and "significant" in rep["evidence"]["ML"]
+    assert "market benchmark, not verified CLV" in json.dumps(rep, default=str)

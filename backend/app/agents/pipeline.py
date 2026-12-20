@@ -17,7 +17,7 @@ from ..data_collection.http import SourceError
 from ..data_collection.sports_data.names import NameMatcher, load_user_aliases
 from ..data_collection.store import latest_odds, store_offers, upcoming_events
 from ..db import utcnow
-from ..learning.paper import record_qualified
+from ..learning.paper import record_qualified, strategy_validated
 from ..learning.reports import INSUFFICIENT, performance
 from ..odds_monitor.monitor import check_value_changes, detect_moves, first_seen_map
 from ..pipeline import context as data_ctx
@@ -29,7 +29,7 @@ from ..providers import api_football, the_odds_api
 from ..providers.base import ProviderError, QuotaExceeded
 from ..providers.provenance import latest, record
 from ..risk_management.risk import RiskManager
-from ..ticket_builder.builder import NO_BET_MESSAGE, build_tickets
+from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_tickets
 from ..value_detection.engine import best_per_event, evaluate_event, rank_candidates
 from .base import Agent, AgentContext, AgentSkip, Contract, StepResult
 
@@ -137,7 +137,9 @@ def data_quality(ctx: AgentContext) -> StepResult:
     max_d = int(ctx.settings["decision.max_dataset_age_days"])
     per_event = {}
     for e in ctx.get("events"):
-        r = ctx.db.one("SELECT MAX(captured_at) t, COUNT(*) n FROM odds_snapshots WHERE event_id=?", (e["id"],))
+        # age from when a price was last SEEN on offer (an unchanged price is still a current price)
+        r = ctx.db.one("SELECT MAX(COALESCE(last_seen_at, captured_at)) t, COUNT(*) n FROM odds_snapshots "
+                       "WHERE event_id=?", (e["id"],))
         age = (now - _utc(r["t"])).total_seconds() / 3600 if r and r["t"] else None
         per_event[e["id"]] = {"odds_age_hours": None if age is None else round(age, 1),
                               "stale_odds": age is None or age > max_h, "n_odds": r["n"] if r else 0}
@@ -243,24 +245,35 @@ def other_sports(ctx: AgentContext) -> StepResult:
        + tuple(f"skipped:{s}" for s in sorted(MODELLED_SPORTS)) + ("skipped:other",),
        provides=("candidates", "skipped", "analysed"))
 def value_detection(ctx: AgentContext) -> StepResult:
-    cands, analysed = [], 0
+    cands, analysed, errors, unpriced = [], 0, [], []
     skipped = [x for k in ctx.contract.optional if k.startswith("skipped:") for x in ctx.opt(k, [])]
     for sport in sorted(MODELLED_SPORTS):
         for p in ctx.opt(f"preds:{sport}", []):
             ctx.check()
             ev = p["event"]
             analysed += 1
-            cs = evaluate_event(ev, p["offered"], p["pred"], ctx.settings, evidence=p["evidence"],
-                                first_seen_odds=first_seen_map(ctx.db, ev["id"]),
-                                sport_backtested=(sport != "basketball"))
+            try:
+                cs = evaluate_event(ev, p["offered"], p["pred"], ctx.settings, evidence=p["evidence"],
+                                    first_seen_odds=first_seen_map(ctx.db, ev["id"]),
+                                    sport_backtested=(sport != "basketball"), unpriced=unpriced)
+            except Exception as e:  # one malformed event must not abort the whole run
+                errors.append({"event": ev["label"], "event_id": ev["id"], "sport": sport,
+                               "error": f"{type(e).__name__}: {e}"})
+                skipped.append({"event": ev["label"], "event_id": ev["id"], "sport": sport,
+                                "reason": f"evaluation error, event skipped ({type(e).__name__})"})
+                continue
             if not cs:
                 skipped.append({"event": ev["label"], "event_id": ev["id"], "sport": sport,
-                                "reason": "no offered market that the model prices"})
+                                "reason": "no offered market with a fair price that the model prices"})
             cands += cs
     ranked = rank_candidates(cands)
-    return StepResult("ok", output={"candidates": ranked, "skipped": skipped, "analysed": analysed},
+    return StepResult("warning" if errors else "ok",
+                      output={"candidates": ranked, "skipped": skipped, "analysed": analysed},
                       summary={"events_analysed": analysed, "selections_evaluated": len(ranked),
-                               "passed_value_filter": sum(c.qualified for c in ranked)})
+                               "passed_value_filter": sum(c.qualified for c in ranked),
+                               "unpriced_selections": len(unpriced), "unpriced": unpriced[:50],
+                               "event_errors": errors},
+                      warnings=[f"{e['event']}: {e['error']}" for e in errors])
 
 
 # ------------------------------------------------------------------------------------------- 7 reference odds
@@ -504,8 +517,11 @@ def final_decision(ctx: AgentContext) -> StepResult:
        requires=("final", "risk_status", "analysis_run_id"), provides=("tickets", "new_paper_bets"), timeout_s=120)
 def ticket_optimizer(ctx: AgentContext) -> StepResult:
     final = ctx.get("final")
-    new_paper = record_qualified(ctx.db, final, ctx.settings)
-    tk = build_tickets(best_per_event(final), ctx.settings)
+    # paper ledger: the best final selection per event, once per event (correlated selections excluded)
+    new_paper = record_qualified(ctx.db, best_per_event(final), ctx.settings)
+    validated = strategy_validated(ctx.db)
+    tk = build_tickets(best_per_event(final), ctx.settings,
+                       stake_label=None if validated else EXPERIMENTAL_STAKE)
     risk = RiskManager(ctx.db)
     stored, by_cat = 0, {}
     for cat, tickets in tk["tickets"].items():
@@ -516,7 +532,8 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
                 total_odds=t.total_odds, est_prob=t.est_prob, est_ev=t.est_ev,
                 suggested_stake=risk.suggest_stake(t.suggested_stake_fraction),
                 risks_json=json.dumps({"risks": t.risks, "assumptions": t.assumptions,
-                                       "pessimistic_ev": t.pessimistic_ev, "prob_method": t.prob_method})))
+                                       "pessimistic_ev": t.pessimistic_ev, "prob_method": t.prob_method,
+                                       "stake_label": t.stake_label})))
             stored += 1
     return StepResult("ok", output={"tickets": {"stored": stored, "by_category": by_cat, "message": tk["message"]},
                                     "new_paper_bets": new_paper},

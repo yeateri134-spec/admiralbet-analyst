@@ -1,4 +1,6 @@
-"""Live performance tracking (real predictions only) and error-pattern detection."""
+"""Tracking of the system's own pre-match predictions (TRACKED: the last pre-match state of every evaluated
+selection, flat 1 unit, never money) and error-pattern detection. Not mixed with paper bets (learning.paper),
+user bets (risk_management) or backtests."""
 from __future__ import annotations
 
 import math
@@ -8,6 +10,7 @@ import numpy as np
 from ..backtesting.metrics import (MIN_BETS_FOR_CLAIMS, betting_summary, brier_binary, calibration_report,
                                    log_loss_binary)
 from ..db import Database
+from .closing import DEFAULT_MAX_GAP_MINUTES, closing_line
 
 MIN_DISPLAY_N = 30
 INSUFFICIENT = "Insufficient Data"
@@ -28,14 +31,19 @@ def performance(db: Database) -> dict:
     total = db.one("SELECT COUNT(*) n FROM predictions")["n"]
     q_total = db.one("SELECT COUNT(*) n FROM predictions WHERE qualified=1")["n"]
     settled = db.query("SELECT * FROM predictions WHERE qualified=1 AND won IS NOT NULL ORDER BY start_time")
-    out: dict = {"total_predictions": total, "qualified_predictions": q_total, "settled_qualified": len(settled)}
+    out: dict = {"track": "TRACKED (last pre-match state of the system's selections; flat 1 unit; not money)",
+                 "total_predictions": total, "qualified_predictions": q_total, "settled_qualified": len(settled)}
     if len(settled) < MIN_DISPLAY_N:
         out.update({"status": INSUFFICIENT, "win_rate": INSUFFICIENT, "roi": INSUFFICIENT, "yield": INSUFFICIENT,
                     "note": f"Need at least {MIN_DISPLAY_N} settled qualified predictions before showing rates "
                             f"(and {MIN_BETS_FOR_CLAIMS}+ before any claim about profitability)."})
     else:
-        bets = [{"stake": 1.0, "odds": p["odds"], "won": bool(p["won"]), "p": p["adjusted_prob"],
-                 "clv": (p["odds"] / p["closing_odds"] - 1) if p["closing_odds"] else None} for p in settled]
+        gap = float(db.get_settings().get("settlement.max_closing_gap_minutes", DEFAULT_MAX_GAP_MINUTES))
+        bets = []
+        for p in settled:
+            cl = closing_line(db, p["event_id"], p["market"], p["selection"], p["line"], p["start_time"], gap)
+            bets.append({"stake": 1.0, "odds": p["odds"], "won": bool(p["won"]), "p": p["adjusted_prob"],
+                         "clv": None if cl["fair_prob"] is None else p["odds"] * cl["fair_prob"] - 1.0})
         s = betting_summary(bets)
         p = np.array([b["p"] for b in bets])
         y = np.array([b["won"] for b in bets], dtype=float)

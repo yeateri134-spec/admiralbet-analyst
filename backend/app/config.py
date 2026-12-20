@@ -74,8 +74,15 @@ DEFAULT_SETTINGS: dict = {
     # How much weight the model gets vs. the de-vigged market when the model has
     # NOT yet proven itself on out-of-sample data (Bayesian-style shrinkage).
     "filter.prior_model_weight": 0.35,
-    # Recommendations require out-of-sample evidence for the market (spec: test before recommending).
-    "filter.require_backtest": True,
+    # De-vig method for AdmiralBet prices. The backtest evidence was computed with "power"; the method
+    # actually used is stored with every selection.
+    "filter.devig_method": "power",
+    # Recommendations ALWAYS require significant out-of-sample evidence for the market; this is not a
+    # setting (the former "filter.require_backtest" switch was removed: it allowed unvalidated bets).
+    # --- settlement / CLV ----------------------------------------------------
+    # A closing price counts only if AdmiralBet still showed it this close to kick-off (minutes);
+    # otherwise CLV is not computed for the bet (no stale "closing" line).
+    "settlement.max_closing_gap_minutes": 90,
     # --- tickets ---------------------------------------------------------
     "tickets.conservative_max_legs": 2,
     "tickets.balanced_max_legs": 3,
@@ -112,3 +119,105 @@ DEFAULT_SETTINGS: dict = {
     # --- desktop -----------------------------------------------------------
     "update.repo": "yeateri134-spec/admiralbet-analyst",   # GitHub repo checked on "Check for updates" (manual only)
 }
+
+
+# Removed settings: ignored when still stored in an older database (see core.migrations._m5).
+REMOVED_SETTINGS = {"filter.require_backtest"}
+
+# Allowed ranges for numeric settings (inclusive). Values outside are refused with a message: the risk
+# settings in particular must not be able to switch the safety rails off.
+SETTING_BOUNDS: dict[str, tuple[float, float]] = {
+    "risk.max_budget": (0.0, 10_000_000.0),
+    "risk.max_stake_pct": (0.0, 10.0),
+    "risk.daily_loss_limit": (0.0, 10_000_000.0),
+    "risk.kelly_fraction": (0.0, 0.5),
+    "filter.min_ev": (0.01, 0.5),
+    "filter.min_edge": (0.01, 0.5),
+    "filter.min_data_quality": (40, 100),
+    "filter.min_confidence": (40, 100),
+    "filter.min_odds": (1.01, 10.0),
+    "filter.max_odds": (1.05, 20.0),
+    "filter.max_odds_drift_pct": (1.0, 50.0),
+    "filter.prior_model_weight": (0.0, 0.5),
+    "settlement.max_closing_gap_minutes": (5, 360),
+    "tickets.conservative_max_legs": (1, 3),
+    "tickets.balanced_max_legs": (1, 4),
+    "tickets.higher_risk_max_legs": (1, 6),
+    "tickets.max_tickets_per_event": (1, 5),
+    "sources.football_seasons_back": (1, 30),
+    "sources.tennis_years_back": (1, 30),
+    "automation.refresh_minutes": (0, 1440),
+    "agents.max_api_calls_per_run": (0, 200),
+    "agents.max_run_seconds": (60, 7200),
+    "providers.the_odds_api.max_calls_per_run": (0, 50),
+    "providers.the_odds_api.min_refresh_minutes": (5, 1440),
+    "providers.api_football.max_calls_per_run": (0, 50),
+    "decision.max_odds_age_hours": (0.1, 72.0),
+    "decision.max_dataset_age_days": (1, 365),
+    "decision.max_reference_disagreement": (0.01, 0.5),
+    "decision.injury_review_min_missing": (1, 11),
+    "llm.max_calls_per_day": (0, 200),
+}
+SETTING_CHOICES: dict[str, tuple[str, ...]] = {
+    "filter.devig_method": ("power", "shin", "multiplicative"),
+    "llm.language": ("en", "sr"),
+    "providers.the_odds_api.regions": ("eu", "uk", "us", "us2", "au", "eu,uk", "uk,eu"),
+}
+MIN_AUTOMATION_MINUTES = 15
+
+
+class SettingsError(ValueError):
+    pass
+
+
+def validate_settings(values: dict, current: dict | None = None) -> dict:
+    """Type-checks, range-checks and cross-checks settings. Returns the cleaned values or raises
+    SettingsError. Used by the database layer, so every path (API, CLI, agents) is covered."""
+    clean: dict = {}
+    for k, v in values.items():
+        if k not in DEFAULT_SETTINGS:
+            raise SettingsError(f"unknown setting {k}")
+        d = DEFAULT_SETTINGS[k]
+        if isinstance(d, bool):
+            if not isinstance(v, bool):
+                raise SettingsError(f"{k} must be true or false")
+            clean[k] = v
+        elif isinstance(d, (int, float)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    raise SettingsError(f"invalid number for {k}")
+            if v != v or v in (float("inf"), float("-inf")):
+                raise SettingsError(f"invalid number for {k}")
+            v = float(v) if isinstance(d, float) else int(round(float(v)))
+            lo, hi = SETTING_BOUNDS.get(k, (0, float("inf")))
+            if not (lo <= v <= hi):
+                raise SettingsError(f"{k} must be between {lo:g} and {hi:g}")
+            clean[k] = v
+        elif isinstance(d, list):
+            if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+                raise SettingsError(f"{k} must be a list of strings")
+            clean[k] = v
+        elif isinstance(d, str):
+            if not isinstance(v, str):
+                raise SettingsError(f"{k} must be text")
+            if k in SETTING_CHOICES and v not in SETTING_CHOICES[k]:
+                raise SettingsError(f"{k} must be one of {', '.join(SETTING_CHOICES[k])}")
+            clean[k] = v
+        else:
+            clean[k] = v
+    merged = dict(current or DEFAULT_SETTINGS)
+    merged.update(clean)
+    if merged["filter.min_odds"] >= merged["filter.max_odds"]:
+        raise SettingsError("filter.min_odds must be below filter.max_odds")
+    rm = merged["automation.refresh_minutes"]
+    if 0 < rm < MIN_AUTOMATION_MINUTES:
+        raise SettingsError(f"automation.refresh_minutes must be 0 (off) or at least {MIN_AUTOMATION_MINUTES}")
+    if not (merged["tickets.conservative_max_legs"] <= merged["tickets.balanced_max_legs"]
+            <= merged["tickets.higher_risk_max_legs"]):
+        raise SettingsError("ticket leg limits must satisfy conservative <= balanced <= higher-risk")
+    url = merged["sources.admiralbet_base_url"]
+    if not (isinstance(url, str) and url.startswith("https://")):
+        raise SettingsError("sources.admiralbet_base_url must be an https:// address")
+    return clean

@@ -15,7 +15,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from ..config import CONFIG, DEFAULT_SETTINGS
+from ..config import CONFIG, DEFAULT_SETTINGS, SETTING_BOUNDS, SETTING_CHOICES, SettingsError, validate_settings
+from ..core.audit import audit
 from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, ManualImportProvider
 from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
 from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
@@ -30,7 +31,7 @@ from ..pipeline import context
 from ..pipeline.daily import run_daily_analysis
 from ..pipeline.jobs import Automation, get_job, list_jobs, start_job
 from ..pipeline.training import train_football, train_tennis
-from ..risk_management.risk import RiskManager
+from ..risk_management.risk import AlreadySettled, RiskManager
 from ..core import backup as backup_mod
 from ..core import secrets as secrets_mod
 from ..core.backup import auto_backup_if_due
@@ -91,6 +92,17 @@ app.add_middleware(LocalOnlyMiddleware)
 
 def _j(s: str | None, default: Any = None):
     return json.loads(s) if s else default
+
+
+LEGACY_VALIDATION = {"status": "NOT MARKET-VALIDATED", "significant_markets": [],
+                     "note": "no validation record: this version was registered before market validation was stored, "
+                             "so it is treated as not validated (NO BET)"}
+
+
+def _validation(raw: str | None) -> dict:
+    """Default-deny: a model without a stored validation record is shown as NOT MARKET-VALIDATED."""
+    v = _j(raw, None)
+    return v if isinstance(v, dict) and v.get("status") else dict(LEGACY_VALIDATION)
 
 
 def _pred_row(p: dict) -> dict:
@@ -266,19 +278,30 @@ def overview():
     last = db.one("SELECT * FROM analysis_runs WHERE status='ok' ORDER BY id DESC LIMIT 1")
     last_summary = _j(last["summary_json"], {}) if last else None
     perf = performance(db)
-    models = db.query("SELECT sport, version, status, created_at, metrics_json FROM model_versions "
+    models = db.query("SELECT sport, version, status, created_at, metrics_json, validation_json FROM model_versions "
                       "WHERE status='active'")
+    from ..learning.paper import paper_stats
+    ps = paper_stats(db)
+    paper_settled = ps["n_settled"]
     return {
         "last_run": {"id": last["id"], "finished_at": last["finished_at"], **(last_summary or {})} if last else None,
         "matches_analysed": last_summary.get("events_analysed") if last_summary else None,
         "qualified_bets": last_summary.get("qualified_bets") if last_summary else None,
         "avg_model_confidence": last_summary.get("avg_model_confidence") if last_summary else None,
-        "historical_win_rate": perf.get("win_rate", INSUFFICIENT),
-        "historical_roi": perf.get("roi", INSUFFICIENT),
-        "historical_yield": perf.get("yield", INSUFFICIENT),
+        # three tracks, never mixed: TRACKED predictions, PAPER bets, REAL user bets (risk)
+        "tracked": {"label": "TRACKED - last pre-match state of the system's selections, flat 1 unit, not money",
+                    "win_rate": perf.get("win_rate", INSUFFICIENT), "roi": perf.get("roi", INSUFFICIENT),
+                    "yield": perf.get("yield", INSUFFICIENT), "settled": perf["settled_qualified"]},
+        "paper": {"label": "PAPER - simulated bets recorded before kick-off, never placed",
+                  "settled": paper_settled, "open": ps["n_open"],
+                  "yield": ps["flat"]["yield"] if "flat" in ps else INSUFFICIENT,
+                  "clv_mean": (ps.get("clv") or {}).get("mean") if "clv" in ps else None,
+                  "verdict": ps["verdict"], "validation": ps["validation"]["status"],
+                  "validation_failed": ps["validation"]["failed"], "chain_ok": ps["chain"]["ok"]},
         "total_predictions": perf["total_predictions"], "settled_qualified": perf["settled_qualified"],
         "recent_results": perf["recent_results"][:10],
-        "active_models": [{**m, "metrics": _j(m.pop("metrics_json"), {})} for m in models],
+        "active_models": [{**m, "metrics": _j(m.pop("metrics_json"), {}), "validation": _validation(m.pop("validation_json"))}
+                          for m in models],
         "data": context.dataset_status(),
         "risk": RiskManager(db).status(),
         "unread_alerts": db.one("SELECT COUNT(*) n FROM alerts WHERE is_read=0")["n"],
@@ -391,8 +414,29 @@ def list_bets():
 def settle_bet(bet_id: int, status: str = Body(..., embed=True)):
     if status not in ("won", "lost", "void"):
         raise HTTPException(400, "status must be won|lost|void")
-    RiskManager(get_db()).settle_user_bet(bet_id, status)
+    try:
+        RiskManager(get_db()).settle_user_bet(bet_id, status)
+    except KeyError:
+        raise HTTPException(404, "unknown bet")
+    except AlreadySettled as e:
+        raise HTTPException(409, f"{e}. Use the correction (with a reason) instead.")
     return RiskManager(get_db()).status()
+
+
+@app.post("/api/bets/{bet_id}/correct")
+def correct_bet(bet_id: int, status: str = Body(...), reason: str = Body(...)):
+    try:
+        return RiskManager(get_db()).correct_user_bet(bet_id, status, reason)
+    except KeyError:
+        raise HTTPException(404, "unknown bet")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/audit-log")
+def audit_log(limit: int = 200):
+    from ..core.audit import recent
+    return recent(get_db(), max(1, min(int(limit), 1000)))
 
 
 # ---------------------------------------------------------------- odds monitor / alerts
@@ -461,43 +505,43 @@ def backtest(bid: int):
 
 @app.get("/api/models")
 def models():
-    return get_db().query("SELECT sport, version, status, created_at, metrics_json FROM model_versions ORDER BY id DESC")
+    rows = get_db().query("SELECT sport, version, status, created_at, metrics_json, validation_json FROM model_versions "
+                          "ORDER BY id DESC")
+    for r in rows:
+        r["validation"] = _validation(r.pop("validation_json"))
+    return rows
 
 
 @app.post("/api/models/{sport}/{version}/promote")
-def promote_model(sport: str, version: str):
+def promote_model(sport: str, version: str, reason: str = Body("", embed=True)):
     try:
-        promote(get_db(), sport, version)
+        promote(get_db(), sport, version, reason)
     except KeyError:
         raise HTTPException(404, "unknown version")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return {"ok": True}
 
 
 # ---------------------------------------------------------------- settings / risk
 @app.get("/api/settings")
 def get_settings():
-    return {"values": get_db().get_settings(), "defaults": DEFAULT_SETTINGS, "markets": MARKETS}
+    return {"values": get_db().get_settings(), "defaults": DEFAULT_SETTINGS, "markets": MARKETS,
+            "bounds": SETTING_BOUNDS, "choices": SETTING_CHOICES}
 
 
 @app.put("/api/settings")
 def put_settings(values: dict = Body(...)):
-    clean = {}
-    for k, v in values.items():
-        if k not in DEFAULT_SETTINGS:
-            raise HTTPException(400, f"unknown setting {k}")
-        d = DEFAULT_SETTINGS[k]
-        if isinstance(d, list) and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
-            raise HTTPException(400, f"{k} must be a list of strings")
-        if isinstance(d, str) and not isinstance(v, str):
-            raise HTTPException(400, f"{k} must be text")
-        try:
-            clean[k] = (bool(v) if isinstance(d, bool) else float(v) if isinstance(d, float)
-                        else int(v) if isinstance(d, int) else v)
-        except (TypeError, ValueError):
-            raise HTTPException(400, f"invalid value for {k}")
-        if isinstance(clean[k], (int, float)) and not isinstance(clean[k], bool) and clean[k] < 0:
-            raise HTTPException(400, f"{k} must be >= 0")
-    out = get_db().set_settings(clean)
+    db = get_db()
+    try:
+        clean = validate_settings(values, db.get_settings())
+        before = db.get_settings()
+        out = db.set_settings(clean)
+    except SettingsError as e:
+        raise HTTPException(400, str(e))
+    changed = {k: {"from": before.get(k), "to": v} for k, v in clean.items() if before.get(k) != v}
+    if changed:
+        audit(db, "settings.update", {"changed": changed})
     if automation:
         automation.reconfigure()
     return out

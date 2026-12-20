@@ -8,12 +8,14 @@ from app.db import Database, utcnow
 from app.learning import paper
 
 
-def cand(event_id, sel="1", odds=2.2, p=0.5, qualified=True, market="1X2"):
-    return SimpleNamespace(event_id=event_id, sport="football", league="E0", event_label=f"A{event_id} - B{event_id}",
-                           start_time="2030-01-01T15:00:00+00:00", market=market, selection=sel, line=None,
+def cand(event_id, sel="1", odds=2.2, p=0.5, qualified=True, market="1X2", start="2030-01-01T15:00:00+00:00",
+         league="E0", rank=1.0):
+    return SimpleNamespace(event_id=event_id, sport="football", league=league, event_label=f"A{event_id} - B{event_id}",
+                           start_time=start, market=market, selection=sel, line=None,
                            odds=odds, model_version="test-v1", model_prob=p + 0.02, adjusted_prob=p,
                            fair_market_prob=p - 0.03, ev=p * odds - 1, confidence=80.0, data_quality=85.0,
-                           qualified=qualified)
+                           qualified=qualified, rank_score=rank, conservative_prob=p - 0.01, devig_method="power",
+                           fair_odds=1 / (p - 0.03))
 
 
 @pytest.fixture
@@ -44,7 +46,10 @@ def test_chain_detects_tampering(db):
         db.execute("UPDATE paper_bets SET odds_taken=3.0 WHERE id=2")
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("DELETE FROM paper_bets WHERE id=2")
-    # a change that slips past the trigger (non-protected frozen column) is caught by the hash
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("UPDATE paper_bets SET model_version='edited' WHERE id=3")
+    # a change made by someone who drops the trigger (editing the file directly) is caught by the hash
+    db.execute("DROP TRIGGER paper_bets_immutable_v2")
     db.execute("UPDATE paper_bets SET model_version='edited' WHERE id=3")
     v = paper.verify_chain(db)
     assert not v["ok"] and v["broken_at_id"] == 3

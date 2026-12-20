@@ -45,7 +45,8 @@ def pred(probs, conf=80, dq=80):
     return ModelPrediction(sport="football", model_version="test", probs=probs, confidence=conf, data_quality=dq)
 
 
-EVIDENCE = {m: {"n": 5000, "optimal_blend_weight": 0.6} for m in ("1X2", "OU:2.5", "BTTS", "ML")}
+EVIDENCE = {m: {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.4, 0.8], "significant": True}
+            for m in ("1X2", "OU:2.5", "BTTS", "ML", "DC")}
 EVENT = {"id": 1, "label": "A - B", "sport": "football", "league": "E0", "start_time": future()}
 ODDS_1X2 = [OfferedOdd("1X2", "1", None, 2.10), OfferedOdd("1X2", "X", None, 3.40), OfferedOdd("1X2", "2", None, 3.60)]
 
@@ -202,7 +203,8 @@ def test_stake_uses_pessimistic_kelly():
     for prof, tickets in r["tickets"].items():
         for t in tickets:
             assert t.suggested_stake_fraction <= 0.25 + 1e-9
-            assert any("pessimistic" in a for a in t.assumptions)
+            assert any("conservative probability" in a for a in t.assumptions)
+            assert t.stake_label.startswith("EXPERIMENTAL")
 
 
 def test_event_exposure_capped_across_profiles():

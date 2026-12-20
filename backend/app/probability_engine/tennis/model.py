@@ -8,11 +8,9 @@ warnings instead of pretending to use them.
 """
 from __future__ import annotations
 
-import math
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-import numpy as np
 import pandas as pd
 from scipy.optimize import brentq
 

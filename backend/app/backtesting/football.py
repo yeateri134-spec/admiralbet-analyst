@@ -6,6 +6,16 @@ Leakage controls
 * The 1X2 stackers, calibrators and model-vs-market blend weights used to
   evaluate season S are trained only on out-of-sample predictions from seasons
   before S (nested walk-forward). The first test season is warm-up only.
+* Model selection (Dixon-Coles / calibrated / stacker) and the O/U calibration
+  choice are ALSO nested: the model used for season S is chosen on evaluated
+  seasons before S only (the first evaluated season uses Dixon-Coles). Reported
+  performance, betting simulation and production evidence use these nested
+  probabilities. The model chosen on all seasons is only used for the production
+  artifact, whose honest performance estimate is the nested one.
+* The betting simulation applies the production policy: the blend weight for
+  season S comes with a weekly block-bootstrap 95% interval from earlier seasons;
+  a market is bet only if that interval excludes 0, and every bet must keep a
+  positive EV at the lower bound of the weight.
 * Bets are priced at Bet365 pre-match odds (the closest historical proxy for
   "AdmiralBet odds at prediction time" - AdmiralBet history is not public).
   Closing Line Value uses de-vigged Pinnacle closing odds.
@@ -146,6 +156,24 @@ class FootballBacktestResult:
     report: dict
     artifact: FootballArtifact
     oos: pd.DataFrame
+    oos_scores: dict | None = None      # match key -> {"ll": log loss, "date"} of the nested 1X2 probabilities
+
+
+SELECTION_MARGIN = 0.002      # a more complex model must beat the simpler choice by this much log loss
+MIN_SELECTION_ROWS = 300
+SEASON_BOOT = 200             # bootstrap resamples for each season's blend weight
+
+
+def match_key(r) -> str:
+    return f"{pd.Timestamp(r['date']).date()}|{r['league']}|{r['home']}|{r['away']}"
+
+
+def _select(scores: dict, order: list[str]) -> str:
+    chosen = "dc"
+    for k in order:
+        if scores[k] < scores[chosen] - SELECTION_MARGIN:
+            chosen = k
+    return chosen
 
 
 def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settings: dict | None = None,
@@ -221,25 +249,49 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
     for k in preds:
         model_scores[k]["log_loss_on_market_rows"] = log_loss_multi(frame(k)[pos], ym)
 
-    # --- model selection: simplest model unless a more complex one is better by a margin -----------------
-    # Complexity order; a candidate must beat the current choice by > 0.002 log loss to be adopted
-    # (calibration and stacking have to *earn* their place on out-of-sample data).
-    chosen = "dc"
-    for k in ["dc_cal", *kinds]:
-        if model_scores[k]["log_loss"] < model_scores[chosen]["log_loss"] - 0.002:
-            chosen = k
-    log(f"1X2 model selection: {chosen} (log loss {model_scores[chosen]['log_loss']:.4f}; "
-        f"dc {model_scores['dc']['log_loss']:.4f}; bet365 {market_scores['bet365_prematch']['log_loss']:.4f})")
-    P_ch = frame(chosen)
+    # --- model selection ----------------------------------------------------------------------------------
+    # Production choice (all evaluated seasons): simplest model unless a more complex one is better by a margin.
+    order = ["dc_cal", *kinds]
+    frames = {k: frame(k) for k in preds}
+    chosen = _select({k: model_scores[k]["log_loss"] for k in model_scores}, order)
+    # Nested choice for every evaluated season S: decided on evaluated seasons < S only.
+    eval_done = [S for S in eval_seasons if S in blend_w_by_season]
+    season_arr = ev["season"].to_numpy()
+    ev_idx = {S: np.flatnonzero(season_arr == S) for S in eval_done}
+
+    def prior_rows(S):
+        parts = [ev_idx[T] for T in eval_done if T < S]
+        return np.concatenate(parts) if parts else np.array([], int)
 
     ou_cal = pd.DataFrame(ou_preds["dc_cal"], columns=["idx", "p"]).set_index("idx").loc[ev.index, "p"].to_numpy()
     ou_raw = pd.DataFrame(ou_preds["dc"], columns=["idx", "p"]).set_index("idx").loc[ev.index, "p"].to_numpy()
     yo = ev["yo25"].to_numpy()
-    ou_use_cal = log_loss_binary(ou_cal, yo) < log_loss_binary(ou_raw, yo) - 0.002
-    ou = ou_cal if ou_use_cal else ou_raw
+    nested_choice, nested_ou_cal = {}, {}
+    P_ch = np.empty_like(frames["dc"])
+    ou = np.empty_like(ou_raw)
+    for S in eval_done:
+        pr = prior_rows(S)
+        if len(pr) >= MIN_SELECTION_ROWS:
+            nested_choice[S] = _select({k: log_loss_multi(frames[k][pr], y[pr]) for k in ["dc", *order]}, order)
+            nested_ou_cal[S] = bool(log_loss_binary(ou_cal[pr], yo[pr]) < log_loss_binary(ou_raw[pr], yo[pr])
+                                    - SELECTION_MARGIN)
+        else:
+            nested_choice[S], nested_ou_cal[S] = "dc", False
+        P_ch[ev_idx[S]] = frames[nested_choice[S]][ev_idx[S]]
+        ou[ev_idx[S]] = (ou_cal if nested_ou_cal[S] else ou_raw)[ev_idx[S]]
+    model_scores["nested_selection"] = {
+        "log_loss": log_loss_multi(P_ch, y), "brier": brier_multi(P_ch, y), "n": int(len(y)),
+        "log_loss_on_market_rows": log_loss_multi(P_ch[pos], ym), "by_season": nested_choice,
+        "note": "model for season S chosen on evaluated seasons < S only; this is the honest estimate"}
+    log(f"1X2 model selection: production {chosen} (all-season log loss {model_scores[chosen]['log_loss']:.4f}); "
+        f"nested {nested_choice} -> honest log loss {model_scores['nested_selection']['log_loss']:.4f}; "
+        f"bet365 {market_scores['bet365_prematch']['log_loss']:.4f}")
+    ou_use_cal = log_loss_binary(ou_cal, yo) < log_loss_binary(ou_raw, yo) - SELECTION_MARGIN   # production only
     mko = ev["mbk_o25"].notna().to_numpy()
     ou_scores = {"dc": {"log_loss": log_loss_binary(ou_raw, yo), "brier": brier_binary(ou_raw, yo)},
                  "dc_cal": {"log_loss": log_loss_binary(ou_cal, yo), "brier": brier_binary(ou_cal, yo)},
+                 "nested": {"log_loss": log_loss_binary(ou, yo), "brier": brier_binary(ou, yo),
+                            "calibrated_by_season": nested_ou_cal},
                  "chosen": "dc_cal" if ou_use_cal else "dc",
                  "bet365_prematch": {"log_loss": log_loss_binary(ev.loc[mko, "mbk_o25"], yo[mko])} if mko.any() else None}
     btts_scores = {"dc": {"log_loss": log_loss_binary(ev["dc_btts"], ev["ybtts"]),
@@ -247,36 +299,35 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
                    "note": "No historical BTTS odds in source: cannot compare with market -> BTTS not validated."}
 
     # --- model-vs-market blend weights for each season's betting simulation -----------------------------
-    # Learned only from seasons before S, using the SAME probabilities that are bet on (the chosen model).
-    # Earlier eval seasons provide OOS predictions of the chosen model; the warm-up season has none for
-    # stackers/calibrators, so for the first eval season the raw Dixon-Coles OOS probabilities stand in.
-    ev_idx = {S: np.flatnonzero(ev["season"].to_numpy() == S) for S in eval_seasons}
-    for S in eval_seasons:
-        if S not in blend_w_by_season:
-            continue
-        prior = np.concatenate([ev_idx[T] for T in eval_seasons if T < S] or [np.array([], int)])
+    # Production policy: w with a weekly block-bootstrap interval from seasons before S; w = 0 unless the
+    # interval excludes 0; the lower bound feeds the conservative-EV gate. The probabilities are those of the
+    # model used in season S (nested choice), on earlier seasons where they are out-of-sample.
+    for S in eval_done:
+        pr = prior_rows(S)
         bw, src = {}, {}
-        if chosen == "dc" or len(prior) < 300:
+        ch = nested_choice[S]
+        if ch == "dc" or len(pr) < MIN_SELECTION_ROWS:
             tr = oos[oos["season"] < S].dropna(subset=["mbk_h"])
-            Pm, Pk, yy = (tr[["dc_h", "dc_d", "dc_a"]].to_numpy(), tr[["mbk_h", "mbk_d", "mbk_a"]].to_numpy(),
-                          tr["y1x2"].to_numpy())
+            Pm, Pk, yy, dd = (tr[["dc_h", "dc_d", "dc_a"]].to_numpy(), tr[["mbk_h", "mbk_d", "mbk_a"]].to_numpy(),
+                              tr["y1x2"].to_numpy(), tr["date"])
             src["1X2"] = "dixon_coles_oos"
         else:
-            sub = ev.iloc[prior]
+            sub = ev.iloc[pr]
             ok = sub["mbk_h"].notna().to_numpy()
-            Pm, Pk, yy = (P_ch[prior][ok], sub[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()[ok], sub["y1x2"].to_numpy()[ok])
-            src["1X2"] = f"{chosen}_oos"
-        if len(yy) > 300:
-            bw["1X2"] = blend_evidence(Pm, Pk, yy, n_boot=0)["w"]
-        if ou_use_cal and len(prior) >= 300:
-            sub = ev.iloc[prior]
+            Pm, Pk, yy, dd = (frames[ch][pr][ok], sub[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()[ok],
+                              sub["y1x2"].to_numpy()[ok], sub["date"][ok])
+            src["1X2"] = f"{ch}_oos"
+        if len(yy) > MIN_SELECTION_ROWS:
+            bw["1X2"] = _season_weight(blend_evidence(Pm, Pk, yy, dates=dd, n_boot=SEASON_BOOT))
+        if nested_ou_cal[S] and len(pr) >= MIN_SELECTION_ROWS:
+            sub = ev.iloc[pr]
             ok = sub["mbk_o25"].notna().to_numpy()
-            po, pk, yy = ou[prior][ok], sub["mbk_o25"].to_numpy()[ok], sub["yo25"].to_numpy()[ok]
+            po, pk, yy, dd = ou_cal[pr][ok], sub["mbk_o25"].to_numpy()[ok], sub["yo25"].to_numpy()[ok], sub["date"][ok]
         else:
             tr = oos[oos["season"] < S].dropna(subset=["mbk_o25"])
-            po, pk, yy = tr["dc_o25"].to_numpy(), tr["mbk_o25"].to_numpy(), tr["yo25"].to_numpy()
-        if len(yy) > 300:
-            bw["OU:2.5"] = blend_evidence(po, pk, yy, n_boot=0)["w"]
+            po, pk, yy, dd = tr["dc_o25"].to_numpy(), tr["mbk_o25"].to_numpy(), tr["yo25"].to_numpy(), tr["date"]
+        if len(yy) > MIN_SELECTION_ROWS:
+            bw["OU:2.5"] = _season_weight(blend_evidence(po, pk, yy, dates=dd, n_boot=SEASON_BOOT))
         blend_w_by_season[S]["weights"], blend_w_by_season[S]["source"] = bw, src
 
     calib = {"1X2_home": calibration_report(P_ch[:, 0], (y == 0).astype(int)),
@@ -284,7 +335,7 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
              "1X2_away": calibration_report(P_ch[:, 2], (y == 2).astype(int)),
              "OU2.5_over": calibration_report(ou, yo)}
 
-    # --- betting simulation (flat 1 unit) -----------------------------------------------------------------
+    # --- betting simulation (flat 1 unit, production policy) -------------------------------------------------
     bets = []
     min_ev, min_edge = settings["filter.min_ev"], settings["filter.min_edge"]
     lo, hi = settings["filter.min_odds"], settings["filter.max_odds"]
@@ -305,14 +356,16 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
                           None if pd.isna(r.get("mclose_o25")) else 1 - r["mclose_o25"], 1 - int(r["yo25"]),
                           bw["OU:2.5"]))
         best = None
-        for (m, s, line, pm, pf, odds, pclose, won, w) in cands:
-            if not (isinstance(odds, float) and odds > 1) or np.isnan(pf):
+        for (m, s, line, pm, pf, odds, pclose, won, wt) in cands:
+            if not (isinstance(odds, float) and odds > 1) or np.isnan(pf) or not wt["significant"]:
                 continue
-            weff = w * r["confidence"] / 100
+            weff = wt["w"] * r["confidence"] / 100
+            wlo = wt["w_lo"] * r["confidence"] / 100
             padj = weff * pm + (1 - weff) * pf
+            pcons = wlo * pm + (1 - wlo) * pf
             evv = padj * odds - 1
             if (pm * odds - 1 <= 0 or evv < min_ev or padj - pf < min_edge or not (lo <= odds <= hi)
-                    or pm - pf > SUSPICIOUS_EDGE):
+                    or pm - pf > SUSPICIOUS_EDGE or pcons * odds - 1 <= 0 or weff < 0.05):
                 continue
             clv = None if pclose is None or (isinstance(pclose, float) and np.isnan(pclose)) else odds * pclose - 1
             c = {"date": str(r["date"].date()), "league": r["league"], "season": r["season"],
@@ -324,6 +377,8 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
         if best:
             bets.append(best)
 
+    weights_report = {S: {m: {k: v for k, v in wt.items()} for m, wt in blend_w_by_season[S].get("weights", {}).items()}
+                      for S in eval_done}
     summary = betting_summary(bets)
     by_season = {S: betting_summary([b for b in bets if b["season"] == S]) for S in eval_seasons}
     by_market = {m: betting_summary([b for b in bets if b["market"] == m]) for m in ("1X2", "OU")}
@@ -363,7 +418,8 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
     version = f"{BASE_VERSION}-{chosen}-{pd.Timestamp.now(tz='UTC').strftime('%Y%m%d%H%M')}"
     artifact = FootballArtifact(version=version, use_stacker=chosen if chosen in kinds else None, stacker=stacker,
                                 calibrator=final_cal, evidence=evidence,
-                                metrics={"1x2_log_loss": model_scores[chosen]["log_loss"],
+                                metrics={"1x2_log_loss": model_scores["nested_selection"]["log_loss"],
+                                         "1x2_log_loss_production_choice_all_seasons": model_scores[chosen]["log_loss"],
                                          "n_eval": int(len(y)), "eval_seasons": eval_seasons,
                                          "leagues": sorted(ev["league"].unique().tolist())})
     report = {
@@ -373,13 +429,30 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
         "over_under_2_5": ou_scores, "btts": btts_scores, "calibration": calib, "evidence": evidence,
         "betting": {"overall": summary, "by_season": by_season, "by_market": by_market, "by_league": by_league,
                     "staking": "flat 1 unit, at Bet365 pre-match odds (AdmiralBet history not available)",
-                    "rules": {k: settings[k] for k in settings if k.startswith("filter.")}},
+                    "rules": {k: settings[k] for k in settings if k.startswith("filter.")},
+                    "policy": "production policy: per-season blend weight with a weekly block-bootstrap 95% CI from "
+                              "earlier seasons; no bets in a market unless the CI excludes 0; EV must stay positive "
+                              "at the lower bound of the weight",
+                    "season_weights": weights_report},
         "bets_sample": bets[-200:],
         "leakage_controls": [
             "Dixon-Coles refitted weekly on matches strictly before each window",
             "Elo/form features computed from earlier days only",
             "Calibrators, stackers and blend weights for season S trained only on seasons < S",
+            "Model and calibration choice for season S made on evaluated seasons < S only (nested selection)",
+            "Betting simulation uses the production validation gate (bootstrap CI of the blend weight)",
             "First test season used as warm-up only (not in reported metrics)",
             "Odds used for betting are pre-match; closing odds used only for CLV measurement"],
     }
-    return FootballBacktestResult(report=report, artifact=artifact, oos=oos)
+    report["chosen_1x2_model_nested"] = nested_choice
+    ll_i = -np.log(np.clip(P_ch[np.arange(len(y)), y], 1e-12, 1.0))
+    oos_scores = {match_key(r): {"ll": float(l), "date": str(pd.Timestamp(r["date"]).date())}
+                  for (_, r), l in zip(ev[["date", "league", "home", "away"]].iterrows(), ll_i)}
+    return FootballBacktestResult(report=report, artifact=artifact, oos=oos, oos_scores=oos_scores)
+
+
+def _season_weight(be: dict) -> dict:
+    lo, hi = be.get("w_ci95", [0.0, 0.0])
+    sig = bool(be.get("significant"))
+    return {"w": float(be["w"]) if sig else 0.0, "w_point": float(be["w"]), "w_lo": float(lo) if sig else 0.0,
+            "w_ci95": [float(lo), float(hi)], "significant": sig}

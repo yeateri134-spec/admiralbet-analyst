@@ -1,20 +1,30 @@
-# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0)
+# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0 + faza 1 audita)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
 ## Rezultati i prednost
 
 1. **Nema dokazane prednosti nad tržištem.**
-   * Fudbal: 9.918 out-of-sample utakmica, 8 liga. Model je dobro kalibrisan, ali lošiji od Bet365 cena
-     (1X2 log loss 0.9887 prema 0.9723).
+   * Fudbal: 9.918 out-of-sample utakmica, 8 liga. Model je dobro kalibrisan, ali lošiji od Bet365 cena.
+     Pošteni (nested) 1X2 log loss je 0.9907 prema 0.9723. Ranije prijavljeni 0.9887 je bio izbor modela na istim
+     sezonama na kojima je meren (selekciona pristrasnost, ispravljeno u fazi 1).
    * Težina modela u odnosu na tržište je 0, a njen 95% CI ne isključuje 0.
    * Walk-forward backtest sa podrazumevanim filterom zato **ne postavlja nijednu opkladu**.
    * U 29 manje efikasnih liga posle Holm korekcije nema nijedne lige sa prednošću.
    * Zato je očekivani rezultat analize **NO BET**.
 2. **Nema istorijskih AdmiralBet kvota.** Backtest koristi Bet365 i Pinnacle cene kao zamenu. AdmiralBet marža je
    obično veća, pa je backtest optimističan za AdmiralBet.
-3. **Paper trading tek treba da skupi uzorak.** Tvrdnja o profitabilnosti traži najmanje 500 rešenih opklada i 95%
-   CI yield-a iznad nule. Ispod 30 stavki aplikacija prikazuje „Insufficient Data“.
+3. **Paper trading tek treba da skupi uzorak.** Status je „NOT VALIDATED“ dok ne važi sve: ≥ 500 rešenih opklada,
+   pozitivan CLV (pokriven na ≥ 80% opklada), yield sa 95% CI iznad nule, bez koncentracije u jednoj ligi, stabilno
+   kroz vreme i bolje od tržišnog benchmarka. Ispod 30 stavki aplikacija prikazuje „Insufficient Data“. Do tada je
+   svaki predlog uloga označen kao EXPERIMENTAL.
+3a. **Tri odvojene evidencije.** TRACKED (praćene predikcije, nije novac), PAPER (simulirane opklade) i REAL
+   (korisnikove opklade) se nikad ne sabiraju. Backtest je četvrta, odvojena evidencija.
+   * Tabela `predictions` (TRACKED) i dalje se ažurira do početka meča i predstavlja poslednje pre-match stanje,
+     ne prvobitnu predikciju. Zamrznuti originali postoje samo za paper opklade (hash lanac). Puna nepromenljivost
+     predikcija je otvorena stavka.
+3b. **CLV traži stvarnu closing cenu.** Cena važi kao closing samo ako je viđena najviše 90 min pre početka.
+   Bez redovnog osvežavanja kvota pred početak, CLV ostaje prazan, pa paper validacija ne može da prođe.
 
 ## Podaci i izvori
 
@@ -36,6 +46,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 10. **Tenis**:
     * validiran je na Sackmann arhivi (57.564 OOS meča, log loss 0.617), ali ta arhiva nema kvote, pa tenis ne
       daje preporuke;
+    * izmene iz faze 1 (nested kalibracija, kapija značajnosti, prag dokaza n ≥ 500) pokrivene su testovima, ali
+      tenis backtest sa kvotama nije ponovljen jer lokalno nema tennis-data.co.uk fajlova;
     * tennis-data.co.uk blokira pristup iz cloud mreža i to se ne zaobilazi;
     * Sackmann arhiva se završava u junu 2026 i ima licencu CC BY-NC-SA (samo nekomercijalno).
 
@@ -97,3 +109,6 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * `pip-audit`: 0 ranjivosti;
     * `cargo audit`: 0 ranjivosti i 3 upozorenja „unmaintained“ (zbus_names, zvariant, zvariant_derive), koja
       dolaze sa Linux D-Bus zavisnostima Tauri-ja. Ispravka još ne postoji.
+25. **Audit trag:** izmene podešavanja, ručna aktivacija modela i ispravke korisničkih opklada upisuju se u
+    `audit_log`, koji okidači štite od izmene i brisanja kroz aplikaciju. Ko ima pristup fajlu baze može ga
+    menjati; spoljno sidrenje lanca još nije urađeno.

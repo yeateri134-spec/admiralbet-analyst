@@ -20,8 +20,10 @@ def client(tmp_path, monkeypatch):
 
 def test_overview_shows_insufficient_data(client):
     r = client.get("/api/overview").json()
-    assert r["historical_win_rate"] == "Insufficient Data"
-    assert r["historical_roi"] == "Insufficient Data"
+    assert r["tracked"]["win_rate"] == "Insufficient Data"
+    assert r["tracked"]["roi"] == "Insufficient Data"
+    assert r["paper"]["yield"] == "Insufficient Data" and r["paper"]["validation"] == "NOT VALIDATED"
+    assert "not money" in r["tracked"]["label"] and "never placed" in r["paper"]["label"]
     assert r["total_predictions"] == 0
     assert r["last_run"] is None
 

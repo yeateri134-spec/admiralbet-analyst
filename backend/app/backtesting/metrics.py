@@ -54,6 +54,24 @@ def bootstrap_ci(x: np.ndarray, n_boot: int = 2000, seed: int = 0, stat=np.mean)
     return float(np.percentile(s, 2.5)), float(np.percentile(s, 97.5))
 
 
+def block_bootstrap_ci(x, blocks, n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:
+    """95% interval of the mean when observations come in dependent blocks (bets of the same week share
+    information: the same rounds, the same model version). Resamples whole blocks, not single bets."""
+    x = np.asarray(x, dtype=float)
+    blocks = np.asarray(blocks)
+    if len(x) < 2:
+        return (float("nan"), float("nan"))
+    groups = [np.flatnonzero(blocks == g) for g in np.unique(blocks)]
+    if len(groups) < 2:
+        return bootstrap_ci(x, n_boot=n_boot, seed=seed)
+    rng = np.random.default_rng(seed)
+    means = np.empty(n_boot)
+    for i in range(n_boot):
+        pick = rng.integers(0, len(groups), len(groups))
+        means[i] = x[np.concatenate([groups[g] for g in pick])].mean()
+    return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
 def betting_summary(bets: list[dict], start_bank: float = 100.0) -> dict:
     """bets: dicts with stake, odds, won (bool), clv (optional), p (optional)."""
     if not bets:

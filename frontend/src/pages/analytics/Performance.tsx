@@ -18,7 +18,20 @@ function RealBets() {
       setStake(""); setOdds(""); reload(); refreshAll();
     } catch (e: any) { setMsg(e.message); }
   };
-  const settle = async (id: number, status: string) => { await post(`/bets/${id}/settle`, { status }); reload(); refreshAll(); };
+  const settle = async (id: number, status: string) => {
+    try { await post(`/bets/${id}/settle`, { status }); setMsg(null); } catch (e: any) { setMsg(e.message); }
+    reload(); refreshAll();
+  };
+  // a settled bet is never re-settled; a mistake is corrected with a reason (stored in the audit log)
+  const correct = async (id: number, current: string) => {
+    const status = window.prompt(`Bet #${id} is settled as "${current}". Correct it to (won / lost / void):`);
+    if (!status || !["won", "lost", "void"].includes(status.trim())) return;
+    const reason = window.prompt("Reason for the correction (min. 5 characters, stored in the audit log):");
+    if (!reason || reason.trim().length < 5) return;
+    try { await post(`/bets/${id}/correct`, { status: status.trim(), reason }); setMsg("Corrected and logged."); }
+    catch (e: any) { setMsg(e.message); }
+    reload(); refreshAll();
+  };
   return (<>
     <div className="row" style={{ marginTop: 12 }}>
       <input type="number" min="0" step="0.5" placeholder="Stake you placed" value={stake} onChange={(e) => setStake(e.target.value)} style={{ width: 150 }} />
@@ -35,7 +48,8 @@ function RealBets() {
             <td>{b.status === "open" && <span className="row" style={{ gap: 4 }}>
               <button className="btn small" onClick={() => settle(b.id, "won")}>Won</button>
               <button className="btn small" onClick={() => settle(b.id, "lost")}>Lost</button>
-              <button className="btn small" onClick={() => settle(b.id, "void")}>Void</button></span>}</td></tr>))}
+              <button className="btn small" onClick={() => settle(b.id, "void")}>Void</button></span>}
+              {b.status !== "open" && <button className="btn small ghost" title="Settled bets cannot be re-settled; corrections need a reason" onClick={() => correct(b.id, b.status)}>Correct…</button>}</td></tr>))}
         </tbody></table>)}
   </>);
 }
@@ -70,6 +84,11 @@ export default function PerformanceCenter() {
           <Tile label="Ledger integrity" value={p.chain?.ok ? <Badge kind="good">verified</Badge> : <Badge kind="bad">BROKEN</Badge>} />
         </div>
         <div className="tiny" style={{ marginTop: 10 }}>{p.verdict}</div>
+        {p.validation && <div style={{ marginTop: 10 }}>
+          <div><b>Validation:</b> <Badge kind={p.validation.status === "NOT VALIDATED" ? "warn" : "good"}>{p.validation.status}</Badge> <span className="tiny muted">{p.validation.note}</span></div>
+          <ul className="plain tiny" style={{ marginTop: 6 }}>{p.validation.checks.map((c: any) => (
+            <li key={c.criterion}>{c.passed ? "✓" : "✗"} {c.criterion.replace(/_/g, " ")}: {c.detail}</li>))}</ul>
+        </div>}
       </Section>
 
       <Section title={<span className="label-strip bt">Backtest · simulated on history · not money</span>} actions={<Link to="/lab">Research Lab →</Link>}>

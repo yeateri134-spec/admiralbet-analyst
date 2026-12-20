@@ -47,17 +47,31 @@ def devig_shin(odds: list[float]) -> list[float]:
     return probs(z)
 
 
-def fair_probabilities(odds: list[float], method: str = "power") -> list[float]:
+DEVIG_METHODS = ("power", "shin", "multiplicative")
+
+
+def fair_probabilities_ex(odds: list[float], method: str = "power") -> tuple[list[float], str]:
+    """De-vig and report the method that was actually used. The root finders of the power and Shin
+    methods can fail on extreme books; the fallback is no longer silent: the caller gets the name of
+    the method that produced the numbers and stores it with the selection."""
     if len(odds) < 2:
         raise ValueError("Need all outcomes of a market to de-vig")
+    if any((not isinstance(o, (int, float))) or not math.isfinite(o) or o <= 1.0 for o in odds):
+        raise ValueError("Decimal odds must be finite and > 1.0")
+    if method not in DEVIG_METHODS:
+        raise ValueError(f"Unknown de-vig method {method!r}")
     if method == "multiplicative":
-        return devig_multiplicative(odds)
+        return devig_multiplicative(odds), "multiplicative"
     if method == "shin":
         try:
-            return devig_shin(odds)
+            return devig_shin(odds), "shin"
         except ValueError:
-            return devig_power(odds)
+            pass
     try:
-        return devig_power(odds)
+        return devig_power(odds), "power"
     except ValueError:
-        return devig_multiplicative(odds)
+        return devig_multiplicative(odds), "multiplicative"
+
+
+def fair_probabilities(odds: list[float], method: str = "power") -> list[float]:
+    return fair_probabilities_ex(odds, method)[0]
