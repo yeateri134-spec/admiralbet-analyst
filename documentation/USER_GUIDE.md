@@ -25,7 +25,8 @@ Najčešći ispravan odgovor je **NO BET**.
 3. Na kraju stiže obaveštenje sa rezultatom: broj kvalifikovanih selekcija i tiketa, ili **NO BET**.
 4. **Value Bets** i **AI Ticket Builder**: pregled. Dugme **Why?** objašnjava svaku selekciju: kvota, procena
    modela, EV, razlozi i izvori podataka.
-5. Ako odigrate nešto kod kladionice, upišite to ručno (**Record bet**). Posle utakmice to rešite u
+5. Ako odigrate nešto kod kladionice, upišite to ručno: **Record real bet** na tiketu ili **Record a bet I placed** u
+   Performance Center-u. Posle utakmice to rešite u
    **Performance Center → Real**.
 
 ## Strane (18)
@@ -67,7 +68,7 @@ Najčešći ispravan odgovor je **NO BET**.
 
 ### Tracking
 * **Paper Trading**: svaka kvalifikovana selekcija se pre početka utakmice upisuje u nepromenljiv ledger. Ledger
-  je hash lanac, a dugme *Verify* proverava njegov integritet. Rešava se automatski. Označeno je kao
+  je hash lanac, a pločica *Ledger integrity* prikazuje proveru tog lanca. Rešava se automatski. Označeno je kao
   **Simulated · not money**.
 * **Performance Center**: četiri odvojena dela.
   * **Real**: samo opklade koje ste vi upisali.

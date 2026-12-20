@@ -51,21 +51,23 @@ Tests use simulated data with a known truth, and those numbers are never shown a
 
 ## 4. Windows installer (GitHub Actions, `windows-latest`)
 
-Workflow `.github/workflows/desktop-windows.yml`, run
-[50647056337](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50647056337) on commit `d669654`:
-**success**.
+Workflow `.github/workflows/desktop-windows.yml`. The latest run is
+[50648955698](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50648955698) on commit `cd4609d`:
+**success**. The previous run,
+[50647056337](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50647056337) on `d669654`, the
+same checks without the AI summary, was also a success. Values below are from the latest run.
 
 | Step | Result |
 |---|---|
 | backend tests on Windows | passed |
 | frontend build | passed |
-| PyInstaller freeze + smoke test of the frozen backend | health OK, self-test OK (database, Dixon-Coles, scikit-learn, XGBoost), UI served |
+| PyInstaller freeze + smoke test of the frozen backend | health OK, self-test OK (database, ai_client `anthropic SDK 2.23.0; numeric guard ok`, Dixon-Coles, scikit-learn, XGBoost), UI served |
 | NSIS installer build | `AdmiralBet Analyst_0.2.0_x64-setup.exe` |
 | silent install (`/S`) | installed to `C:\Users\runneradmin\AppData\Local\AdmiralBet Analyst\admiralbet-analyst.exe`, bundled `aba-backend.exe` present |
-| launch installed app | desktop.log: `backend started … port=57231`, `backend healthy after 2.42 s` |
+| launch installed app | desktop.log: `backend healthy after 2.42 s` |
 | API without the per-launch token | refused, as expected |
 | force-kill the app, wait 8 s | **no `aba-backend` process left running** |
-| SHA-256 + artifact | `1656923a4e7796269883e3c7ab52c894349c78eb89a467e7dd1e7d24596eb591` · artifact `AdmiralBet-Analyst-Windows-installer` (≈ 106 MB zip, kept until 2027-03-20) |
+| SHA-256 + artifact | `27d5844a619320350ad125afed4105e235ea00930ca2672a33155fb342a29865` · artifact `AdmiralBet-Analyst-Windows-installer` (≈ 112 MB zip, kept until 2027-03-20) |
 
 ## 5. Linux desktop build (`.deb`), real Tauri window under Xvfb
 
