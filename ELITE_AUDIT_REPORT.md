@@ -778,3 +778,67 @@ nesigurnost kada su opklade iste nedelje zavisne.
 Faza 4 (value/ticket engine): pregled celog toka od kandidata do tiketa sa novim pravilima zavisnosti, granice
 izloženosti po ligi i danu, i jasno prikazivanje zašto je kombinacija odbijena.
 
+## 16. Status posle faze 4 (value and ticket engine), 20.12.2026
+
+Samo lokalni podaci, bez plaćenih servisa. Testovi: `pytest` **230 passed** (+17 u
+`tests/test_phase4_value_tickets.py`, svi na simuliranim podacima); `pyflakes app` i `npm run build` čisti; migracija
+v7 → v8 proverena na kopiji QA baze iz faze 3; browser QA bez grešaka (`documentation/TESTING_REPORT.md`, 0c).
+
+| Stavka | Status | Šta je urađeno | Dokaz (test) |
+|---|---|---|---|
+| Interval nesigurnosti verovatnoće | ✅ | Za svaku selekciju: interval p = w'·model + (1−w')·f preko w' ∈ [w_lo, w_hi] (95% CI težine modela) i f ∈ [najniža, najviša] fer verovatnoća tri produkcione de-vig metode (power, Shin, multiplikativni). **Konzervativna verovatnoća = donji kraj intervala**, EV interval = interval × kvota − 1. Ranije je konzervativna verovatnoća uzimala u obzir samo težinu, ne i izbor de-viga | `test_interval_brackets_the_estimate_and_the_conservative_is_its_lower_end`, `test_conservative_probability_uses_the_lowest_fair_price_across_devig_methods`, `test_probability_interval_and_kelly_growth_helpers` |
+| Sedam kapija (sekcija 5 direktive) | ✅ | Data quality, Model validation, Probability uncertainty, Market comparison, EV threshold, Freshness, Risk. Svaka ima status pass / fail / not evaluated i obrazloženje. Selekcija je kvalifikovana **tačno onda kada nijedna kapija ne padne**. Final Decision agent (cena starija od limita, zastareo dataset, konsenzus drugih kladionica, povrede) može samo da obori kapiju, nikad da je propusti | `test_qualified_exactly_when_no_gate_fails`, `test_each_check_fails_its_own_gate`, `test_final_decision_findings_fail_the_right_gate` |
+| Ocena dokaza umesto „confidence“ | ✅ | NOT VALIDATED / NOT QUALIFIED / LOW / MEDIUM / HIGH. Računa se samo iz postojećih dokaza: validirana težina, sve kapije prošle (LOW); + konzervativni EV ≥ min EV, data quality ≥ 75 i proverena starost AdmiralBet cene (MEDIUM); + konsenzus drugih kladionica koji se slaže i validirana paper strategija (HIGH). **Visina verovatnoće ne utiče na ocenu.** Uz ocenu stoji spisak onoga što nedostaje za višu ocenu | `test_grade_is_never_derived_from_the_size_of_the_probability` |
+| Rangiranje po konzervativnim brojevima | ✅ | Rang = očekivani log-rast pri punom Kelly-ju na konzervativnoj verovatnoći (bp po opkladi). Selekcija čija vrednost nestaje na donjem kraju intervala ima rang 0, koliko god joj je tačkasti EV visok. Value Bets, „best per event“ i API (`/api/value-bets`) sortiraju po konzervativnom EV | `test_ranking_uses_the_conservative_probability_not_the_point_ev` |
+| Tiketi: rangiranje i dodatne noge | ✅ | Kombinacije se rangiraju po log-rastu na konzervativnoj zajedničkoj verovatnoći. Tiket sa k nogu se prihvata samo ako je na tom merilu bolji od svakog (k−1) podskupa: noga se ne dodaje da bi samo podigla kvotu | `test_a_leg_is_added_only_if_it_raises_the_conservative_growth` |
+| Zavisnost: osnova procene | ✅ | Svaki par nogu ima osnovu: `rule` (isti događaj, isti tim → nikad), `measured` (izmereno, studija iz faze 3), `supported_indirectly` (različiti dani; ista vrsta selekcija izmerena za isti dan), `assumed` (nije izmereno) ili `unmeasured` (ista liga i dan bez merenja → odbijeno). **Ako je bar jedan par samo pretpostavljen, tiket se prikazuje, ali bez predloga uloga** | `test_no_stake_when_the_dependence_is_only_assumed` |
+| Limiti izloženosti | ✅ | Zbir predloženih uloga jednog run-a po događaju (`risk.max_stake_pct`, 2%), po ligi (`risk.max_league_exposure_pct`, 4%) i po danu meča (`risk.max_daily_exposure_pct`, 6%); limit postavljen ispod užeg se podiže na uži. Najviše `tickets.max_legs_per_league` (2) noge iste lige po tiketu. Sva tri limita su u Settings | `test_exposure_caps_per_event_league_and_day`, `test_cap_below_a_narrower_cap_is_raised_to_it`, `test_league_concentration_limit` |
+| Objašnjenja i izveštaj odbijanja | ✅ | Svaki tiket: „Why this ticket“ (verovatnoća i konzervativna verovatnoća, EV i konzervativni EV, mesto u rangu, poređenje sa manjim tiketima), osnova uloga, izloženost posle tiketa, rizici i pretpostavke. Ispod tiketa: zašto su ostale kombinacije odbijene, po profilu i razlogu, sa najviše 3 primera i spiskom parova koji se nikad ne kombinuju | `test_tickets_explain_themselves_and_rejections_are_counted`, `test_profile_limits_are_reported_with_examples`, `test_pipeline_stores_ticket_explanations_and_the_rejection_report` |
+| Čuvanje konzervativnih vrednosti | ✅ | Migracija v8: `conservative_prob` i `ev_conservative` u `predictions` i `prediction_history` (istorija i dalje samo dopisivanje). Kapije, ocena i interval su u `reasons_json` svake predikcije | `test_migration_v8_and_the_history_keeps_the_conservative_values` |
+| UI | ✅ | Value Bets: kolone Conservative i „Cons. EV (range)“, Evidence (ocena), dugme „7 gates“ sa svim kapijama. Explain prozor: tačka „Uncertainty“, ocena i kapije. Tiketi: konzervativna verovatnoća, ocena po nozi, „Why this ticket“, osnova uloga, izloženost, izveštaj odbijanja. Kapije i ocena se ne šalju LLM-u | browser QA (TESTING_REPORT 0c) |
+
+### Replay na stvarnim podacima (samo istraživanje)
+
+Dixon-Coles walk-forward, 8 glavnih liga (D1, E0, E1, F1, I1, N1, P1, SP1), **12.881 meč**, 30.07.2022 – 14.12.2026,
+Bet365 pre-match 1X2, power de-vig, prag EV 3%. Dokaz o težini modela: w = 0, CI [0; 0], nije značajno. Yield sa
+95% CI nedeljnim blok-bootstrapom:
+
+| Politika | Opklada | Yield [95% CI] | Prosečna kvota |
+|---|---|---|---|
+| Naivno: model EV ≥ 3% (bez skupljanja ka tržištu) | 10.543 | **−11,15%** [−14,54%; −8,07%] | 4,17 |
+| Tačkasta težina bez dokaza (w = 0,35) | 2.812 | **−13,95%** [−19,81%; −8,04%] | 4,11 |
+| Faza 4 (konzervativna verovatnoća + kapije) | **0** | — | — |
+| Faza 4 bez kapije validacije | 0 | — | — |
+
+* Selekcija sa pozitivnim konzervativnim EV: **0**. Ispravan izlaz je NO BET.
+* Pošteno: gubitak izbegava pre svega kapija validacije iz faze 1 (uz w = 0 konzervativna verovatnoća je najniža
+  fer cena, pa je konzervativni EV uvek negativan, otprilike minus marža). Faza 4 dodaje interval, rangiranje i kontrole
+  tiketa; **ne pokazuje nikakvu prednost** i ne može je pokazati dok model ne prođe kapiju validacije.
+* Raspon fer verovatnoće između power, Shin i multiplikativnog (deo intervala): medijana 0,58 p.p., p95 2,21 p.p.,
+  maks. 6,51 p.p. Po implied verovatnoći: 0–0,2 medijana 1,15 (n = 5.283); 0,2–0,4 0,36; 0,4–0,6 0,68;
+  0,6–0,8 1,91; **0,8–1,0 3,18 p.p.** (p95 4,97, n = 821). Kod velikih favorita samo izbor de-viga može da obriše
+  edge od 3 p.p.; zato interval uključuje i taj raspon.
+
+### Status po pet kategorija posle faze 4 (samo promenjene komponente)
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| Interval i konzervativna verovatnoća | ✅ | ✅ | ✅ replay 12.881 meča; ❌ AdmiralBet cene (nema istorije) | ❌ nema validiranog tržišta, pa nema šta da se meri | ⚠️ |
+| Sedam kapija | ✅ | ✅ | ✅ QA na uzorku ponude (11 selekcija, sve NOT VALIDATED) | — (pravila, ne model) | ⚠️ |
+| Ocena dokaza | ✅ | ✅ | ⚠️ samo NOT VALIDATED je dostižna danas | — | ⚠️ |
+| Rangiranje selekcija i tiketa | ✅ | ✅ | ❌ nema kvalifikovanih selekcija | ❌ | ⚠️ |
+| Limiti izloženosti, osnova zavisnosti | ✅ | ✅ | ❌ nema stvarnih tiketa | — | ⚠️ |
+| Objašnjenja i izveštaj odbijanja | ✅ | ✅ | ⚠️ prikaz proveren na simuliranim tiketima (jasno označeno) | — | ⚠️ |
+
+### Otvoreno posle faze 4
+
+* Nezavisnost nogu različitih dana je samo posredno podržana (merenje istog dana), nije direktno izmerena.
+* Limiti izloženosti važe za predloge jednog run-a; otvorene stvarne opklade pokriva RiskManager (dnevni limit,
+  budžet), ali limit po ligi i danu ne sabira predloge različitih run-ova.
+* MEDIUM i HIGH danas nisu dostižni (nema validiranog tržišta ni validirane paper strategije); to je ispravno.
+* M10, L1, L2, L5, L6 iz ranijih faza.
+
+### Sledeći prioritet
+
+Faza 5 (automatizacija): trajni poslovi i raspored, praćenje kvota, paper automatizacija, settlement, izveštaji i
+obaveštenja, bez automatskog klađenja.

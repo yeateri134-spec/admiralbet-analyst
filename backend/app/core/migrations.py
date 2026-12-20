@@ -269,7 +269,16 @@ def _m7(conn: sqlite3.Connection) -> None:
         conn.execute(trig)
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7)]
+def _m8(conn: sqlite3.Connection) -> None:
+    """Value and ticket engine (audit phase 4): the conservative probability and the conservative EV (lower end of
+    the uncertainty interval) are part of a prediction's record and of its append-only history. Older rows keep
+    NULL: the value was not computed then and is not reconstructed."""
+    for table in ("predictions", "prediction_history"):
+        _add_column(conn, table, "conservative_prob", "REAL")
+        _add_column(conn, table, "ev_conservative", "REAL")
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8)]
 LATEST = MIGRATIONS[-1][0]
 
 

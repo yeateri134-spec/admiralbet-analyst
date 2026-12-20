@@ -63,6 +63,10 @@ DEFAULT_SETTINGS: dict = {
     "risk.daily_loss_limit": 0.0,      # 0 = not set; warning + suggestions stop when reached
     "risk.kelly_fraction": 0.25,       # fractional Kelly for stake *suggestions*
     "risk.system_stopped": False,      # kill switch
+    # exposure caps on stake SUGGESTIONS across all tickets of one analysis run (% of bankroll); the per-event
+    # cap is risk.max_stake_pct. A cap below the narrower one is raised to it (per-event <= league <= day).
+    "risk.max_league_exposure_pct": 4.0,   # summed suggestions on tickets with a leg from one league
+    "risk.max_daily_exposure_pct": 6.0,    # summed suggestions on tickets whose first leg is on one match day
     # --- value filter ----------------------------------------------------
     "filter.min_ev": 0.03,             # minimum EV after uncertainty shrinkage
     "filter.min_edge": 0.02,           # adjusted prob - fair market prob
@@ -88,6 +92,7 @@ DEFAULT_SETTINGS: dict = {
     "tickets.balanced_max_legs": 3,
     "tickets.higher_risk_max_legs": 4,
     "tickets.max_tickets_per_event": 2,   # one event may appear in at most this many tickets (all profiles)
+    "tickets.max_legs_per_league": 2,     # legs from one league in one ticket (concentration control)
     # --- sources ---------------------------------------------------------
     "sources.admiralbet_web_enabled": False,   # must be explicitly enabled after checking ToS
     "sources.admiralbet_base_url": "https://www.admiralbet.rs",
@@ -131,6 +136,8 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "risk.max_stake_pct": (0.0, 10.0),
     "risk.daily_loss_limit": (0.0, 10_000_000.0),
     "risk.kelly_fraction": (0.0, 0.5),
+    "risk.max_league_exposure_pct": (0.0, 20.0),
+    "risk.max_daily_exposure_pct": (0.0, 30.0),
     "filter.min_ev": (0.01, 0.5),
     "filter.min_edge": (0.01, 0.5),
     "filter.min_data_quality": (40, 100),
@@ -144,6 +151,7 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "tickets.balanced_max_legs": (1, 4),
     "tickets.higher_risk_max_legs": (1, 6),
     "tickets.max_tickets_per_event": (1, 5),
+    "tickets.max_legs_per_league": (1, 6),
     "sources.football_seasons_back": (1, 30),
     "sources.tennis_years_back": (1, 30),
     "automation.refresh_minutes": (0, 1440),

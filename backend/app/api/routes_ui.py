@@ -202,16 +202,20 @@ def value_views(limit: int = 10):
     now = datetime.now(timezone.utc).isoformat()
     rows = [_pred(p) for p in get_db().query("SELECT * FROM predictions WHERE qualified=1 AND result IS NULL AND "
                                              "start_time > ? ORDER BY start_time", (now,))]
+    def cons(p):   # conservative ranking (audit phase 4); rows from before phase 4 have no conservative EV
+        return (-9.0 if p.get("ev_conservative") is None else p["ev_conservative"], p["ev"])
+
     by_event: dict[int, dict] = {}
     for p in rows:
         b = by_event.get(p["event_id"])
-        if b is None or (p["value_score"], p["ev"]) > (b["value_score"], b["ev"]):
+        if b is None or cons(p) > cons(b):
             by_event[p["event_id"]] = p
-    singles = sorted(by_event.values(), key=lambda p: (p["value_score"], p["ev"]), reverse=True)[:limit]
-    value = sorted(rows, key=lambda p: p["ev"], reverse=True)[:limit]
+    singles = sorted(by_event.values(), key=cons, reverse=True)[:limit]
+    value = sorted(rows, key=cons, reverse=True)[:limit]
     return {"best_singles": singles, "best_value": value, "qualified_open": len(rows),
-            "note": "Best singles: the strongest qualified selection per event (one per match, ranked by value "
-                    "score). Best value: highest estimated EV. Both are estimates with uncertainty."}
+            "note": "Best singles: the strongest qualified selection per event (one per match). Best value: all "
+                    "qualified selections. Both are ranked by the EV at the conservative probability (lower end of "
+                    "the uncertainty interval), then by the estimated EV; both are estimates with uncertainty."}
 
 
 # ------------------------------------------------------------------------------------------- performance center
@@ -346,8 +350,9 @@ EXPORTS = {
     "predictions": "SELECT id, created_at, sport, league, event_label, start_time, market, selection, line, odds, "
                    "implied_prob, fair_market_prob, model_prob, adjusted_prob, ev, confidence, data_quality, qualified, "
                    "result, closing_odds, model_version FROM predictions ORDER BY start_time DESC",
-    "value_bets": "SELECT id, sport, league, event_label, start_time, market, selection, line, odds, adjusted_prob, ev, "
-                  "confidence, data_quality FROM predictions WHERE qualified=1 ORDER BY start_time DESC",
+    "value_bets": "SELECT id, sport, league, event_label, start_time, market, selection, line, odds, model_prob, "
+                  "adjusted_prob, conservative_prob, ev, ev_conservative, confidence, data_quality FROM predictions "
+                  "WHERE qualified=1 ORDER BY start_time DESC",
     "paper_bets": "SELECT id, created_at, sport, league, event_label, start_time, market, selection, line, odds_taken, "
                   "model_prob, adjusted_prob, ev, status, closing_odds, clv, pnl_flat, hash FROM paper_bets ORDER BY id",
     "tickets": "SELECT id, run_id, created_at, category, total_odds, est_prob, est_ev, suggested_stake, status, result, "
@@ -466,6 +471,13 @@ def explain(p: dict, db) -> dict:
                f"market according to the model's validated evidence, the final estimate is "
                f"{p['adjusted_prob'] * 100:.1f}%.")
     pts.append(f"Estimated EV at these odds: {p['ev'] * 100:+.1f}% per unit staked (an estimate with uncertainty).")
+    u = rs.get("uncertainty") or {}
+    if u.get("prob_interval") and u.get("ev_interval"):
+        lo, hi = u["prob_interval"]
+        elo, ehi = u["ev_interval"]
+        pts.append(f"Uncertainty: over the 95% range of the model weight and the de-vig methods the probability lies "
+                   f"between {lo * 100:.1f}% and {hi * 100:.1f}%, so the EV lies between {elo * 100:+.1f}% and "
+                   f"{ehi * 100:+.1f}%. The conservative EV (lower end) is the one used for ranking and stakes.")
     m = d.get("market") or {}
     if m.get("reference_prob"):
         pts.append(f"The consensus of {m['reference_books']} other bookmaker(s) implies {m['reference_prob'] * 100:.1f}% "
@@ -487,7 +499,8 @@ def explain(p: dict, db) -> dict:
                 if x["kind"] != "reference_odds_batch"]
     return {"id": p["id"], "title": f"{p['event_label']}: {p['selection_label']}", "points": pts, "verdict": verdict,
             "rationale": rs.get("rationale"), "notes": rs.get("notes", []), "sources": sources,
-            "disclaimer": DISCLAIMER}
+            "gates": rs.get("gates"), "evidence_grade": rs.get("evidence_grade"),
+            "grade_notes": rs.get("grade_notes", []), "disclaimer": DISCLAIMER}
 
 
 @router.get("/api/explain/{pid}")

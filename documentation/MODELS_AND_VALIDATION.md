@@ -36,11 +36,17 @@ fer       = de-vig KOMPLETNE ponude (power podrazumevano, potvrđeno studijom iz
             (nema pretpostavljene marže). Dupla šansa se izvodi iz kompletne 1X2 ponude istog događaja.
 w         = težina modela iz walk-forward backtesta × confidence/100
 w_lo      = donja granica 95% CI težine (nedeljni blok-bootstrap) × confidence/100
+w_hi      = gornja granica 95% CI težine × confidence/100 (kad nije validirano: tačkasta težina; uz w = 0 to je 0)
 adjusted  = w·model + (1−w)·fer
-konzerv.  = w_lo·model + (1−w_lo)·fer
+interval  = [min, max] od w'·model + (1−w')·f za w' ∈ [w_lo, w_hi] i f ∈ [najniža, najviša] fer verovatnoća
+            tri produkcione de-vig metode (power, Shin, multiplikativni)          (od faze 4)
+konzerv.  = donji kraj intervala (obično w_lo·model + (1−w_lo)·najniža fer)
 EV        = adjusted × kvota − 1          (primer iz specifikacije: 0.58 × 2.00 − 1 = +16%)
-EV_konz.  = konzerv. × kvota − 1
+EV_konz.  = konzerv. × kvota − 1;  EV interval = interval × kvota − 1
 ```
+Interval pokriva dve nesigurnosti: koliko verujemo modelu (CI težine iz walk-forward backtesta) i kako je uklonjena
+marža (izbor de-viga). Na 12.881 stvarnom meču (Bet365 1X2) raspon fer verovatnoće između tri metode ima medijanu
+0,58 p.p., ali 3,18 p.p. kod favorita sa implied ≥ 0,8, pa sam izbor metode može da obriše edge od 3 p.p.
 Kapija validacije je **uvek uključena** (prekidač `filter.require_backtest` je uklonjen, stara sačuvana vrednost se
 ignoriše). Selekcija se kvalifikuje samo ako važi **sve**:
 * tržište ima dokaz sa statusom `validated`: n ≥ 500, `significant = True` i donja granica CI > 0, w ≥ 0.05;
@@ -48,6 +54,38 @@ ignoriše). Selekcija se kvalifikuje samo ako važi **sve**:
 * EV i **EV na donjoj granici težine** su pozitivni i iznad praga; edge ≥ min;
 * data quality i confidence iznad praga, kvota u opsegu, sirovi model EV > 0, razlika model−tržište ≤ 12 p.p.;
 * kvota se nije značajno skratila od prvog viđenja, događaj ne počinje za < 10 min, sistem nije zaustavljen.
+
+### Sedam kapija i ocena dokaza (faza 4, 20.12.2026)
+Svaka procenjena selekcija prolazi ili pada na sedam imenovanih kapija (status pass / fail / not evaluated, uz
+obrazloženje):
+
+| Kapija | Šta proverava |
+|---|---|
+| Data quality | data quality i confidence iznad praga; povrede iz izveštaja (Final Decision) |
+| Model validation | sport je backtestovan; težina tržišta je validirana van uzorka i w ≥ 0,05 |
+| Probability uncertainty | EV na donjem kraju intervala > 0 (vrednost preživljava nesigurnost) |
+| Market comparison | razlika model − fer ≤ 12 p.p.; kvota se nije skratila; konsenzus drugih kladionica (Final Decision) |
+| EV threshold | sirovi EV > 0, EV ≥ min EV, edge ≥ min edge |
+| Freshness | počinje za ≥ 10 min; starost AdmiralBet cene i dataseta (Final Decision) |
+| Risk | sistem nije zaustavljen; kvota u dozvoljenom opsegu |
+
+Selekcija je kvalifikovana tačno onda kada nijedna kapija ne padne. Kasnije provere mogu samo da obore kapiju.
+
+**Ocena dokaza** zamenjuje „confidence“ kao oznaku preporuke i nikad se ne izvodi iz visine verovatnoće:
+
+| Ocena | Uslov |
+|---|---|
+| NOT VALIDATED | težina modela za to tržište nije validirana van uzorka |
+| NOT QUALIFIED | validirano, ali je bar jedna kapija pala |
+| LOW | sve kapije prošle |
+| MEDIUM | + konzervativni EV ≥ min EV, data quality ≥ 75, starost AdmiralBet cene proverena |
+| HIGH | + konsenzus drugih kladionica proveren i slaže se, paper strategija validirana |
+
+Uz ocenu se čuva šta nedostaje za višu. Danas je dostižna samo NOT VALIDATED (nijedno tržište nije validirano).
+
+**Rangiranje** (od faze 4): rang = očekivani log-rast pri punom Kelly-ju na konzervativnoj verovatnoći, u bp po
+opkladi; zatim konzervativni EV, pa tačkasti EV. Selekcija čija vrednost nestaje na donjem kraju intervala ima rang 0.
+Konzervativna verovatnoća i konzervativni EV se čuvaju u `predictions` i `prediction_history` (migracija v8).
 
 Podešavanja imaju tvrde granice (npr. Kelly ≤ 0.5, max ulog ≤ 10% bankrolla, min EV i min edge ≥ 1%, min data quality i
 confidence ≥ 40, min kvota < max kvota). Nevažeća vrednost se odbija sa HTTP 400, a svaka izmena ide u `audit_log`.
@@ -92,6 +130,8 @@ Od 20.12.2026:
 * Rangiranje po očekivanom log-rastu pri tom robusnom ulogu.
 * **Limit izloženosti po događaju preko svih profila:** događaj je u najviše `tickets.max_tickets_per_event` (2) tiketa,
   a zbir predloženih uloga na tiketima sa tim događajem ≤ `risk.max_stake_pct`.
+* **Od faze 4:** limiti izloženosti važe i po ligi i po danu meča (vidi ispod), rangiranje i dodavanje nogu koriste
+  konzervativnu zajedničku verovatnoću, a svaki tiket nosi objašnjenje.
 * ~~Pretpostavka nezavisnosti je proverena (−0.006 i −0.002 na 18.980 parova)~~ — ta brojka iz istraživanja nije
   imala skriptu u repozitorijumu; zamenjena je studijom iz faze 3 (ispod).
 
@@ -121,6 +161,39 @@ verovatnoćama nogu (rešava P(obe) = p_a·p_b + phi·√(p_a(1−p_a)p_b(1−p_
 zajednička verovatnoća se računaju tačno (Genz, scipy), ne Monte Carlom. Zavisnost zato može samo da smanji
 procenu tiketa. Studija se čuva u tabeli `research_studies` (samo dopisivanje, SHA-256); studija čiji heš ne
 odgovara se ne koristi.
+
+### Rangiranje, izloženost i objašnjenja tiketa (faza 4, 20.12.2026)
+* **Rang tiketa** = očekivani log-rast na konzervativnoj zajedničkoj verovatnoći, pri konzervativnom Kelly ulogu.
+  Tiket sa k nogu mora na tom merilu da bude bolji od svakog (k−1) podskupa. Tiket sa pet nogu zato nije automatski
+  bolji od singla. U proveri prikaza na simuliranim podacima (QA, faza 4) dva tročlana tiketa su odbijena: 18,7 bp
+  prema 22,2 bp najboljeg dubla u njima.
+* **Osnova zavisnosti** za svaki par nogu: `rule` (isti događaj ili isti tim: nikad), `measured` (studija iz faze 3),
+  `supported_indirectly` (različiti dani, a ista vrsta selekcija je izmerena za isti dan), `assumed` (nije izmereno),
+  `unmeasured` (ista liga i dan bez merenja: odbijeno). **Ako je bar jedan par samo `assumed`, tiket se prikazuje bez
+  predloga uloga.**
+* **Limiti izloženosti** (zbir predloženih uloga svih tiketa jednog run-a, % bankrolla):
+
+  | Podešavanje | Podrazumevano | Granice | Na šta se odnosi |
+  |---|---|---|---|
+  | `risk.max_stake_pct` | 2 | 0–10 | jedan događaj |
+  | `risk.max_league_exposure_pct` | 4 | 0–20 | jedna liga |
+  | `risk.max_daily_exposure_pct` | 6 | 0–30 | jedan dan meča (dan prve noge) |
+  | `tickets.max_tickets_per_event` | 2 | 1–5 | broj tiketa sa istim događajem |
+  | `tickets.max_legs_per_league` | 2 | 1–6 | noge iste lige u jednom tiketu |
+
+  Limit postavljen ispod užeg se podiže na uži (liga ≥ događaj, dan ≥ liga). Ulog tiketa se smanjuje na najmanji
+  preostali prostor preko svih njegovih događaja, liga i dana; kad prostora nema, ulog je 0 i to piše na tiketu.
+* **Osnova uloga** na tiketu: frakcioni Kelly na konzervativnoj verovatnoći, uz razlog kad je ulog 0 (pretpostavljena
+  zavisnost, nema konzervativne vrednosti, limit izloženosti, zaustavljen sistem). Dok paper strategija nije
+  validirana, ulog je EXPERIMENTAL.
+* **Objašnjenje** („Why this ticket“): verovatnoća i konzervativna verovatnoća, EV i konzervativni EV, mesto u rangu
+  među kombinacijama koje su prošle limite profila, poređenje sa najboljim manjim tiketom; zatim izloženost posle
+  tiketa i rizici.
+* **Izveštaj odbijanja** (čuva se u koraku Ticket Optimization i vraća u `/api/tickets` kao `report`): po profilu
+  broj prihvatljivih nogu, razmatranih kombinacija, kombinacija koje su prošle limite i napravljenih tiketa; broj
+  odbijenih po razlogu (zavisnost, koncentracija lige, verovatnoća ili kvota van profila, EV ili konzervativni EV
+  ≤ 0, nije bolji od manjeg, događaj već iskorišćen, limit tiketa po događaju, profil pun) sa najviše 3 primera;
+  spisak parova koji se nikad ne kombinuju.
 
 ## De-vig studija (faza 3, 20.12.2026)
 `backend/app/research/devig_study.py` poredi multiplikativni, aditivni, power i Shin de-vig na istorijskim

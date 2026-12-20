@@ -9,6 +9,10 @@ const RISK: Field[] = [
   { key: "risk.max_stake_pct", label: "Max stake per ticket (% of budget)", step: "0.5" },
   { key: "risk.daily_loss_limit", label: "Daily loss limit", hint: "0 = not set. When reached, no more suggestions that day." },
   { key: "risk.kelly_fraction", label: "Kelly fraction for suggestions", step: "0.05", hint: "Fractional Kelly; stakes never increase after a loss." },
+  { key: "risk.max_league_exposure_pct", label: "Max exposure per league (% of budget, all tickets of a run)", step: "0.5", hint: "Summed stake suggestions on tickets with a leg from one league. Must be ≥ the per-ticket cap." },
+  { key: "risk.max_daily_exposure_pct", label: "Max exposure per match day (% of budget, all tickets of a run)", step: "0.5", hint: "Summed stake suggestions on tickets whose first leg is on one day. Must be ≥ the per-league cap." },
+  { key: "tickets.max_legs_per_league", label: "Max legs from one league in a ticket" },
+  { key: "tickets.max_tickets_per_event", label: "Max tickets one event may appear in" },
 ];
 const FILTER: Field[] = [
   { key: "filter.min_ev", label: "Minimum EV (after shrinkage)", step: "0.005", type: "pct" },

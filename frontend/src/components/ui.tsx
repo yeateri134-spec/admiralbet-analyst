@@ -62,6 +62,30 @@ export function QualBadge({ qualified }: { qualified: boolean | number }) {
   return qualified ? <Badge kind="good">✓ Qualified</Badge> : <Badge>✕ Not qualified</Badge>;
 }
 
+/** Evidence grade: counts the evidence behind a selection; never derived from how large its probability is. */
+export function GradeBadge({ grade }: { grade?: string | null }) {
+  if (!grade) return <span className="muted tiny">—</span>;
+  const kind = grade === "HIGH" ? "good" : grade === "MEDIUM" ? "info" : grade === "LOW" ? "warn" : "";
+  return <Badge kind={kind as any}>{grade}</Badge>;
+}
+
+const GATE_TITLES: Record<string, string> = {
+  data_quality: "Data quality", model_validation: "Model validation", uncertainty: "Probability uncertainty",
+  market_comparison: "Market comparison", ev_threshold: "EV threshold", freshness: "Freshness", risk: "Risk",
+};
+
+/** The seven gates every selection must pass (value engine + Final Decision). */
+export function GateList({ gates }: { gates?: Record<string, { status: string; detail: string[] }> | null }) {
+  if (!gates) return <div className="tiny muted">Gate details were not recorded for this selection (analysed before they existed).</div>;
+  const order = ["data_quality", "model_validation", "uncertainty", "market_comparison", "ev_threshold", "freshness", "risk"];
+  return (<ul className="plain tiny">{order.filter((k) => gates[k]).map((k) => {
+    const g = gates[k];
+    const mark = g.status === "pass" ? "✓" : g.status === "fail" ? "✕" : "–";
+    return (<li key={k}><span className={g.status === "pass" ? "pos" : g.status === "fail" ? "neg" : "muted"}>{mark} {GATE_TITLES[k]}</span>
+      {g.detail.length > 0 && <span className="muted"> — {g.detail.join("; ")}</span>}</li>);
+  })}</ul>);
+}
+
 export function Meter({ value, max = 100 }: { value: number | null | undefined; max?: number }) {
   if (value === null || value === undefined) return <span className="muted">—</span>;
   return (
@@ -216,6 +240,10 @@ export function ExplainButton({ id, label = "Why?" }: { id: number; label?: stri
         {!data ? <Loading /> : (<div>
           <ul className="plain">{data.points.map((p: string) => <li key={p}>{p}</li>)}</ul>
           <div className={`banner ${data.verdict.startsWith("Qualified") ? "info" : "warn"}`} style={{ marginTop: 12 }}>{data.verdict}</div>
+          {data.evidence_grade && <div style={{ marginTop: 10 }}><b>Evidence grade</b> <GradeBadge grade={data.evidence_grade} />
+            <span className="tiny muted"> counts the evidence behind the selection; it is never based on how high the probability is.</span>
+            {data.grade_notes?.length > 0 && <ul className="plain tiny muted">{data.grade_notes.map((n: string) => <li key={n}>{n}</li>)}</ul>}</div>}
+          {data.gates && <><h3 style={{ marginTop: 10 }}>Gates</h3><GateList gates={data.gates} /></>}
           {data.notes?.length > 0 && <><h3>Limitations</h3><ul className="plain tiny">{data.notes.map((n: string) => <li key={n}>{n}</li>)}</ul></>}
           <h3 style={{ marginTop: 12 }}>Data sources</h3>
           <ul className="plain tiny muted">{data.sources.map((s: string) => <li key={s}>{s}</li>)}</ul>

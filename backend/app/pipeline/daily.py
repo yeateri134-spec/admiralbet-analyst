@@ -93,7 +93,32 @@ class Mapper:
 
 
 HISTORY_FIELDS = ("odds", "implied_prob", "fair_market_prob", "model_prob", "adjusted_prob", "ev", "confidence",
-                  "data_quality", "qualified", "model_version")
+                  "data_quality", "qualified", "model_version", "conservative_prob", "ev_conservative")
+
+
+def _r(x, n=6):
+    return None if x is None else round(float(x), n)
+
+
+def _explain(c: BetCandidate) -> dict:
+    """The explanation stored with a prediction: rejection reasons, the seven gates, the evidence grade and the
+    uncertainty interval (audit phase 4)."""
+    out = {"reasons": c.reasons, "notes": c.notes, "rationale": c.rationale}
+    if getattr(c, "gates", None):
+        out["gates"] = c.gates
+    if getattr(c, "evidence_grade", None):
+        out["evidence_grade"] = c.evidence_grade
+        out["grade_notes"] = list(getattr(c, "grade_notes", []) or [])
+    if getattr(c, "prob_interval", None):
+        out["uncertainty"] = {
+            "prob_interval": [_r(x) for x in c.prob_interval], "ev_interval": [_r(x) for x in c.ev_interval],
+            "fair_prob_range": [_r(x) for x in c.fair_prob_range] if c.fair_prob_range else None,
+            "model_weight": _r(c.model_weight, 4), "model_weight_lo": _r(c.model_weight_lo, 4),
+            "model_weight_hi": _r(getattr(c, "model_weight_hi", None), 4),
+            "validation_status": c.validation_status, "devig_method": c.devig_method,
+            "fair_odds": _r(c.fair_odds, 4), "market_disagreement": _r(c.market_disagreement),
+            "rank_score": c.rank_score}
+    return out
 
 
 def upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
@@ -107,7 +132,9 @@ def upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
                odds=c.odds, implied_prob=c.implied_prob, fair_market_prob=c.fair_market_prob, model_prob=c.model_prob,
                adjusted_prob=c.adjusted_prob, ev=c.ev, confidence=c.confidence, data_quality=c.data_quality,
                risk_score=c.risk_score, value_score=c.value_score, qualified=int(c.qualified),
-               reasons_json=json.dumps({"reasons": c.reasons, "notes": c.notes, "rationale": c.rationale}),
+               conservative_prob=_r(getattr(c, "conservative_prob", None)),
+               ev_conservative=_r(getattr(c, "ev_conservative", None)),
+               reasons_json=json.dumps(to_jsonable(_explain(c))),
                details_json=json.dumps(to_jsonable(c.details)), model_version=c.model_version, updated_at=now)
     with db.tx():
         if existing:

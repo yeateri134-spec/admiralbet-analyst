@@ -56,14 +56,32 @@ Najčešći ispravan odgovor je **NO BET**.
 * **AI Predictions**: sve procene, sa filterima po sportu, statusu i kvalifikaciji. Ima CSV izvoz i **Why?** po
   redu.
 * **Value Bets**: kartice *Qualified*, *Best singles*, *Best value* i *All evaluated*. Prazna lista *Qualified* je
-  normalna.
+  normalna. Od faze 4:
+  * kolona **Conservative** je donji kraj intervala nesigurnosti verovatnoće (nesigurnost težine modela i izbora
+    de-viga); **Cons. EV (range)** je EV na toj verovatnoći, a ispod je ceo EV interval. Lista je sortirana po
+    konzervativnom EV, ne po tačkastom;
+  * **Evidence** je ocena dokaza: NOT VALIDATED, NOT QUALIFIED, LOW, MEDIUM ili HIGH. Ne zavisi od toga koliko je
+    verovatnoća visoka, nego od toga koji dokazi postoje (validirana težina, vrednost koja preživljava nesigurnost,
+    sveža cena, slaganje drugih kladionica, validirana paper strategija). Danas je svaka selekcija NOT VALIDATED;
+  * dugme **7 gates** otvara red sa svih sedam kapija (Data quality, Model validation, Probability uncertainty,
+    Market comparison, EV threshold, Freshness, Risk), statusom svake i obrazloženjem, i šta nedostaje za višu
+    ocenu. Selekcija je kvalifikovana samo kad nijedna kapija ne padne;
+  * **Why?** prikazuje i tačku *Uncertainty*, ocenu i kapije.
 * **AI Ticket Builder**: profili *Conservative*, *Balanced*, *Higher risk*, *Best singles* i *Best value*.
   Kontrola korelacije dozvoljava najviše jednu selekciju po događaju po tiketu i ograničava izloženost po
   događaju. Od faze 3: dve noge sa istim timom se nikad ne kombinuju; dve noge iz iste lige istog dana samo kada
   postoji izmerena korelacija za taj par (fudbal, 1X2 i O/U 2,5); izmerena korelacija se koristi konzervativno i
   može samo da smanji procenu tiketa. Svaki tiket u *Assumptions* navodi koja je pretpostavka korišćena za svaki par
   nogu. Predlog uloga koristi frakcioni Kelly, ograničen budžetom i limitima. Ulog se nikad ne povećava
-  posle gubitka. Tiket možete prihvatiti ili odbiti, upisati kao odigran, izvesti u CSV ili PDF.
+  posle gubitka. Tiket možete prihvatiti ili odbiti, upisati kao odigran, izvesti u CSV ili PDF. Od faze 4:
+  * tiketi su rangirani po rastu na **konzervativnoj** verovatnoći; tiket sa više nogu postoji samo ako je bolji od
+    svakog manjeg tiketa u sebi. Više nogu ne znači bolji tiket;
+  * svaki tiket ima **Why this ticket** (verovatnoća i konzervativna verovatnoća, EV i konzervativni EV, mesto u
+    rangu, poređenje sa manjim tiketom), **Stake basis** (zašto baš taj ulog ili zašto ga nema) i **Exposure**
+    (koliko % bankrolla je predloženo po događaju, ligi i danu posle tog tiketa);
+  * kada je zavisnost između nogu samo pretpostavljena (nije izmerena), tiket se prikazuje, ali ulog je **none**;
+  * ispod liste je **Why other combinations were rejected**: po profilu, koliko kombinacija je razmatrano i zašto
+    su odbijene, sa primerima, i parovi selekcija koji se nikad ne kombinuju.
 * **Match Research**: pretraga događaja, sačuvani mečevi (☆ Save) i detaljna analiza meča: tržišta,
   objašnjenja i poreklo svakog podatka (izvor, vreme preuzimanja, validacija).
 * **Odds Intelligence**: marže po tržištu, kretanje kvota, upozorenja kada vrednost nestane, **Closing capture**
@@ -107,7 +125,9 @@ Najčešći ispravan odgovor je **NO BET**.
   The Odds API i API-Football.
 * **Settings**:
   * kill switch (**STOP SYSTEM**);
-  * rizik: budžet, % po tiketu, dnevni limit gubitka, Kelly frakcija;
+  * rizik: budžet, % po tiketu (= limit po događaju), dnevni limit gubitka, Kelly frakcija; od faze 4 i limit
+    izloženosti po ligi (4%) i po danu meča (6%), broj tiketa sa istim događajem (2) i broj nogu iste lige u
+    jednom tiketu (2);
   * value filter i završne provere;
   * budžeti agenata (maksimalan broj API poziva i trajanje run-a);
   * AI sažeci;

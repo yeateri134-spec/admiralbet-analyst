@@ -1,8 +1,28 @@
 # Testing report — AdmiralBet Analyst 0.2.0
 
-Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phase 1 on
+Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phases 1–4 on
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0c. Audit phase 4 (value and ticket engine), 2026-12-20
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` | **230 passed** in 66 s (213 after phase 3 + 17 in `test_phase4_value_tickets.py`) |
+| `python -m pyflakes app tests/test_phase4_value_tickets.py`, `npx tsc --noEmit`, `npm run build` | clean |
+| Migration v7 → v8 on a copy of the phase 3 QA database | versions 1–8; `conservative_prob` and `ev_conservative` in `predictions` and `prediction_history`; 22 triggers; the 11 existing predictions and 11 history rows kept |
+| Real-data replay (research script, not part of the app): Dixon-Coles walk-forward, 8 leagues, 12,881 matches, 2022-07-30 – 2026-12-14, Bet365 pre-match 1X2 | model weight 0 [0, 0]. Naive model EV ≥ 3%: 10,543 bets, yield −11.15% [−14.54%, −8.07%]; point weight 0.35 without evidence: 2,812 bets, −13.95% [−19.81%, −8.04%]; phase 4 conservative rule: **0 bets** (with or without the validation gate); selections with positive conservative EV: 0. De-vig spread across power / Shin / multiplicative: median 0.58 pp, p95 2.21 pp, max 6.51 pp; implied 0.8–1.0: median 3.18 pp (n = 821) |
+| Browser QA (Playwright, Chromium) on a copy of the QA database with the real historical datasets and a 4-event **sample** offer (not real AdmiralBet prices) | RUN FULL AI ANALYSIS: 16/16 agents, NO BET; all 18 routes render, no HTTP or console errors. 11 selections evaluated, all graded NOT VALIDATED; failed gates: model validation 11, probability uncertainty 4, market comparison 2, EV threshold 8; `ev_conservative` stored for all 11. Value Bets shows Conservative, Cons. EV (range), Evidence and the "7 gates" row; Explain shows the Uncertainty point, the grade and the gates; Tickets shows "NO QUALIFIED BETS TODAY." with 0 tickets per profile; Settings shows the three exposure fields and the legs-per-league limit |
+| Tickets page rendering with **simulated** tickets (separate throw-away database, events named "SIM …", model version `SIMULATED`, used only to see the layout) | 4 qualified simulated singles → 6 tickets; the 2-leg ticket with legs on different days shows stake "none" and the reason (independence only assumed); singles show the stake basis and exposure; the rejection report lists 6× event already used, 3–4× dependence, 2× probability below the profile minimum, 2× not better than a smaller ticket (18.7 bp vs 22.2 bp); no page errors |
+
+The phase 4 tests use simulated candidates and settings with known answers (for example a selection with a 90%
+model probability and no validated weight must be graded NOT VALIDATED; a third leg that lowers the conservative
+growth must be rejected; summed stakes must stop at each cap). The real-data numbers come from the replay run listed,
+not from tests. Simulated data was never used as evidence that a provider or a strategy works.
+
+Not run in phase 4: any real ticket or real-price evaluation (no historical AdmiralBet prices, no validated market);
+the Windows installer was not rebuilt (backend and frontend changed; the installer is rebuilt and tested in
+phase 6).
 
 ## 0b. Audit phase 3 (quant research), 2026-12-20
 

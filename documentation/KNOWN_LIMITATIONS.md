@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0 + faze 1–3 audita)
+# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0 + faze 1–4 audita)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -74,6 +74,18 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * Merenje koristi closing cene Pinnacle/Bet365 kao „tačnu“ verovatnoću. Zavisnost koju ni tržište ne vidi
       (npr. zajednički sudija, vreme) ulazi u reziduale; zavisnost koju tržište već uračunava ne ulazi.
     * Studija se mora ponovo pokrenuti posle novog preuzimanja istorije (radi se automatski posle treniranja fudbala).
+    * Od faze 4: noge različitih dana su nezavisne samo **posredno podržano** (izmerena je ista vrsta selekcija za
+      isti dan), ne direktno izmereno. Kad ni to ne postoji, zavisnost je samo pretpostavljena i tiket nema predlog
+      uloga.
+13d. **Limiti izloženosti (faza 4) sabiraju predloge jednog run-a.** Limit po događaju, ligi i danu meča se
+    primenjuje na tikete iz istog run-a analize. Otvorene stvarne opklade pokriva RiskManager (budžet, dnevni limit
+    gubitka, kill switch), ali predlozi iz dva različita run-a istog dana se ne sabiraju u limit lige i dana.
+13e. **Ocene MEDIUM i HIGH danas nisu dostižne.** Nijedno tržište nema validiranu težinu modela, pa je svaka
+    selekcija NOT VALIDATED; HIGH traži i validiranu paper strategiju (≥ 500 rešenih opklada i ostali uslovi). To je
+    ispravno stanje, ne greška.
+13f. **Interval nesigurnosti ne pokriva sve.** Uključuje CI težine modela i raspon tri de-vig metode, ali ne i grešku
+    samog modela unutar te težine, pogrešno prepisanu kvotu ili informacije koje model nema (povrede, sastavi).
+    Replay na 12.881 stvarnom meču je urađen na Bet365 cenama, ne AdmiralBet cenama.
 13b. **De-vig izbor je potvrđen na Bet365/Pinnacle cenama, ne na AdmiralBet cenama** (istorija AdmiralBet kvota ne
     postoji). Ako AdmiralBet raspoređuje maržu drugačije, fer cena može biti pristrasna.
 13c. **Isplata tiketa sa push nogom:** sistem je računa iz kvota nogu; za stvarnu opkladu korisnik unosi kvotu koju je

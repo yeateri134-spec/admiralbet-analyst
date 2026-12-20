@@ -22,6 +22,7 @@ from ..learning.reports import INSUFFICIENT, performance
 from ..odds_monitor.monitor import check_value_changes, detect_moves, first_seen_map
 from ..pipeline import context as data_ctx
 from ..pipeline.daily import Mapper, upsert_prediction
+from ..pipeline.training import to_jsonable
 from ..probability_engine.basketball.model import BasketballModel
 from ..probability_engine.football.model import FootballArtifact, FootballModel
 from ..probability_engine.tennis.model import TennisModel
@@ -31,7 +32,8 @@ from ..providers.provenance import latest, record
 from ..research.studies import correlation_studies
 from ..risk_management.risk import RiskManager
 from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_tickets
-from ..value_detection.engine import best_per_event, evaluate_event, rank_candidates
+from ..value_detection.engine import (best_per_event, evaluate_event, evidence_grade, fail_gate, note_gate,
+                                      rank_candidates)
 from .base import Agent, AgentContext, AgentSkip, Contract, StepResult
 
 PIPELINE: list[Agent] = []
@@ -443,26 +445,28 @@ TEAM_OF = {("1X2", "1"): "home", ("1X2", "2"): "away", ("DC", "1X"): "home", ("D
            ("ML", "1"): "home", ("ML", "2"): "away", ("SPREAD", "1"): "home", ("SPREAD", "2"): "away"}
 
 
-def contradictions(c, settings: dict, quality: dict, injuries: dict) -> list[str]:
-    """Reasons a qualified selection must NOT be recommended automatically. Pure function (tested)."""
-    why = []
+def contradiction_items(c, settings: dict, quality: dict, injuries: dict) -> list[tuple[str, str]]:
+    """(gate, reason) pairs for which a qualified selection must NOT be recommended automatically. Pure function."""
+    why: list[tuple[str, str]] = []
     q = (quality.get("events") or {}).get(c.event_id)
     if q and q["stale_odds"]:
         age = "unknown" if q["odds_age_hours"] is None else f"{q['odds_age_hours']}h"
-        why.append(f"AdmiralBet price age {age} exceeds {settings['decision.max_odds_age_hours']}h: "
-                   "re-check the current price")
+        why.append(("freshness", f"AdmiralBet price age {age} exceeds {settings['decision.max_odds_age_hours']}h: "
+                                 "re-check the current price"))
     d = (quality.get("datasets") or {}).get(c.sport)
     if d and d.get("stale"):
-        why.append(f"{c.sport} data last updated {d['age_days']} days ago: refresh data before relying on it")
+        why.append(("freshness", f"{c.sport} data last updated {d['age_days']} days ago: refresh data before "
+                                 "relying on it"))
     m = c.details.get("market") or {}
     if "reference_prob" in m:
         if settings["decision.require_value_vs_reference"] and m["ev_vs_reference"] <= 0:
-            why.append(f"no value against the consensus of {m['reference_books']} other bookmaker(s): their fair "
-                       f"odds {m['reference_fair_odds']:.2f} vs AdmiralBet {c.odds:.2f}")
+            why.append(("market_comparison", f"no value against the consensus of {m['reference_books']} other "
+                                             f"bookmaker(s): their fair odds {m['reference_fair_odds']:.2f} vs "
+                                             f"AdmiralBet {c.odds:.2f}"))
         gap = abs(m["model_minus_reference"])
         if gap > float(settings["decision.max_reference_disagreement"]):
-            why.append(f"model and market consensus differ by {gap * 100:.0f} points: likely information the "
-                       "model does not have")
+            why.append(("market_comparison", f"model and market consensus differ by {gap * 100:.0f} points: likely "
+                                             "information the model does not have"))
     inj = injuries.get(c.event_id)
     if inj and inj.get("status") == "ok":
         side = TEAM_OF.get((c.market, c.selection))
@@ -470,9 +474,37 @@ def contradictions(c, settings: dict, quality: dict, injuries: dict) -> list[str
         names = [n for sd in sides for n in inj.get(f"{sd}_missing", [])]
         worst = max(len(inj.get(f"{sd}_missing", [])) for sd in sides)
         if worst >= int(settings["decision.injury_review_min_missing"]):
-            why.append(f"injury report lists {worst} missing player(s) ({', '.join(names[:4])}); the model does "
-                       "not price absences: review manually")
+            why.append(("data_quality", f"injury report lists {worst} missing player(s) ({', '.join(names[:4])}); "
+                                        "the model does not price absences: review manually"))
     return why
+
+
+def contradictions(c, settings: dict, quality: dict, injuries: dict) -> list[str]:
+    """Reasons a qualified selection must NOT be recommended automatically. Pure function (tested)."""
+    return [t for _, t in contradiction_items(c, settings, quality, injuries)]
+
+
+def _final_checks(c, settings: dict, quality: dict) -> tuple[bool, bool]:
+    """Notes on the gates for the checks that passed; returns (price age checked and fresh, consensus agrees)."""
+    q = (quality.get("events") or {}).get(c.event_id)
+    price_ok = bool(q) and q.get("odds_age_hours") is not None and not q["stale_odds"]
+    if price_ok:
+        note_gate(c, "freshness", f"AdmiralBet price seen {q['odds_age_hours']}h ago (limit "
+                                  f"{settings['decision.max_odds_age_hours']}h)")
+    d = (quality.get("datasets") or {}).get(c.sport)
+    if d and not d.get("stale") and d.get("age_days") is not None:
+        note_gate(c, "freshness", f"{c.sport} data {d['age_days']} days old (limit "
+                                  f"{settings['decision.max_dataset_age_days']})")
+    m = c.details.get("market") or {}
+    agrees = ("reference_prob" in m and m["ev_vs_reference"] > 0
+              and abs(m["model_minus_reference"]) <= float(settings["decision.max_reference_disagreement"]))
+    if agrees:
+        note_gate(c, "market_comparison", f"+EV also against the consensus of {m['reference_books']} other "
+                                          f"bookmaker(s) ({m['ev_vs_reference']:+.1%})")
+    elif "reference_prob" not in m:
+        note_gate(c, "market_comparison", "other bookmakers' consensus not available (reference odds off or "
+                                          "event not matched)")
+    return price_ok, agrees
 
 
 @agent(name="final_decision", title="Final Decision",
@@ -485,17 +517,28 @@ def final_decision(ctx: AgentContext) -> StepResult:
     quality, injuries = ctx.opt("quality", {}) or {}, ctx.opt("injuries", {}) or {}
     before = sum(c.qualified for c in cands)
     demoted = []
+    paper_ok = strategy_validated(ctx.db)
+    grades: Counter = Counter()
     for c in cands:
         if not c.qualified:
+            grades[c.evidence_grade] += 1
             continue
         if c.event_id in injuries:
             c.details["injuries"] = injuries[c.event_id]
-        why = contradictions(c, s, quality, injuries)
-        if why:
+        price_ok, agrees = _final_checks(c, s, quality)
+        items = contradiction_items(c, s, quality, injuries)
+        if items:
+            why = [t for _, t in items]
             c.qualified = False
             c.reasons = [f"Final decision: {x}" for x in why] + c.reasons
+            for gate, text in items:
+                fail_gate(c, gate, f"Final decision: {text}")
             demoted.append({"event": c.event_label, "market": c.market, "selection": c.selection_label,
                             "reasons": why})
+        # the grade counts evidence; it is never derived from how large the model probability is
+        c.evidence_grade, c.grade_notes = evidence_grade(c, s, price_age_checked=price_ok, reference_agrees=agrees,
+                                                         paper_validated=paper_ok)
+        grades[c.evidence_grade] += 1
     final = [c for c in cands if c.qualified]
     run_id = ctx.get("analysis_run_id")
     for c in cands:
@@ -508,7 +551,8 @@ def final_decision(ctx: AgentContext) -> StepResult:
                     "injury_reports": any(v.get("status") == "ok" for v in injuries.values())}}
     return StepResult("ok", output={"final": final, "decision": decision},
                       summary={"passed_value_filter": before, "sent_to_review": len(demoted),
-                               "final_qualified": len(final), "no_bet": not final})
+                               "final_qualified": len(final), "no_bet": not final,
+                               "evidence_grades": dict(grades), "paper_strategy_validated": paper_ok})
 
 
 # ------------------------------------------------------------------------------------------- 11 tickets
@@ -533,14 +577,21 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
                 run_id=ctx.get("analysis_run_id"), created_at=utcnow(), category=cat, legs_json=json.dumps(t.legs),
                 total_odds=t.total_odds, est_prob=t.est_prob, est_ev=t.est_ev,
                 suggested_stake=risk.suggest_stake(t.suggested_stake_fraction),
-                risks_json=json.dumps({"risks": t.risks, "assumptions": t.assumptions,
-                                       "pessimistic_ev": t.pessimistic_ev, "prob_method": t.prob_method,
-                                       "stake_label": t.stake_label})))
+                risks_json=json.dumps(to_jsonable({
+                    "risks": t.risks, "assumptions": t.assumptions, "pessimistic_ev": t.pessimistic_ev,
+                    "pessimistic_prob": t.pessimistic_prob, "growth_conservative": t.growth_conservative,
+                    "prob_method": t.prob_method, "stake_label": t.stake_label, "stake_basis": t.stake_basis,
+                    "why": t.why, "exposure": t.exposure, "dependence": t.dependence}))))
             stored += 1
+    rep = tk.get("report") or {}
+    rejected = {k: sum(p["rejected"].get(k, 0) for p in rep.get("profiles", {}).values())
+                for k in rep.get("reason_text", {})}
     return StepResult("ok", output={"tickets": {"stored": stored, "by_category": by_cat, "message": tk["message"]},
                                     "new_paper_bets": new_paper},
                       summary={"tickets": stored, "by_category": by_cat, "new_paper_bets": new_paper,
-                               "message": tk["message"]})
+                               "message": tk["message"], "pool_size": tk.get("pool_size", 0),
+                               "rejected_combinations": {k: v for k, v in rejected.items() if v},
+                               "report": rep})
 
 
 # ------------------------------------------------------------------------------------------- 12 evaluation

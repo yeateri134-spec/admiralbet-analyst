@@ -352,7 +352,9 @@ def value_bets(qualified_only: bool = True, limit: int = 200):
            "AND p.start_time >= strftime('%Y-%m-%dT%H:%M:%S','now')")
     if qualified_only:
         sql += " AND p.qualified=1"
-    rows = [_pred_row(p) for p in db.query(sql + " ORDER BY p.qualified DESC, p.ev DESC LIMIT ?", (limit,))]
+    # conservative ranking (audit phase 4): the EV at the lower end of the uncertainty interval first
+    rows = [_pred_row(p) for p in db.query(sql + " ORDER BY p.qualified DESC, COALESCE(p.ev_conservative, -9) DESC, "
+                                                 "p.ev DESC LIMIT ?", (limit,))]
     return {"items": rows, "message": None if rows or not qualified_only else "NO QUALIFIED BETS TODAY."}
 
 
@@ -366,11 +368,22 @@ def tickets(run_id: int | None = None):
         msg = (_j(r["summary_json"], {}) or {}).get("message") if r else "No analysis has been run yet."
     else:
         msg = None
-    rows = db.query("SELECT * FROM tickets WHERE run_id=? ORDER BY category, est_ev DESC", (run_id,))
+    rows = db.query("SELECT * FROM tickets WHERE run_id=? ORDER BY category, id", (run_id,))
     out = {"conservative": [], "balanced": [], "higher_risk": []}
     for t in rows:
         out[t["category"]].append({**t, "legs": _j(t.pop("legs_json"), []), "risks": _j(t.pop("risks_json"), {})})
-    return {"run_id": run_id, "message": msg, "tickets": out, "risk": RiskManager(db).status()}
+    return {"run_id": run_id, "message": msg, "tickets": out, "risk": RiskManager(db).status(),
+            "report": _ticket_report(db, run_id)}
+
+
+def _ticket_report(db, run_id: int) -> dict | None:
+    """Why combinations were rejected in that run (ticket optimizer step of the agent run), or None."""
+    r = db.one("SELECT summary_json FROM analysis_runs WHERE id=?", (run_id,))
+    agent_run = (_j(r["summary_json"], {}) or {}).get("agent_run_id") if r else None
+    if agent_run is None:
+        return None
+    st = db.one("SELECT output_json FROM agent_steps WHERE run_id=? AND agent='ticket_optimizer'", (agent_run,))
+    return (_j(st["output_json"], {}) or {}).get("report") if st else None
 
 
 class Decision(BaseModel):
