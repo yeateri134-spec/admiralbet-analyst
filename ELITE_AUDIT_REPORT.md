@@ -1,0 +1,569 @@
+# ELITE AUDIT REPORT: AdmiralBet Analyst
+
+Datum: 20.12.2026 · Grana: `claude/quant-audit-1797775683` (odvojena od `claude/elite-desktop-1797775683`, commit
+`c88b30a`) · Rezervna kopija: tag `backup/pre-quant-audit-20261220`.
+
+Ovaj izveštaj je napisan pre bilo kakve izmene produkcionog koda. Svaki nalaz ima fajl i liniju, objašnjenje,
+ozbiljnost, način reprodukcije, predlog popravke i način da se dokaže da je popravka uspela. Nalazi označeni sa
+**[potvrđeno]** su ponovljeni skriptom nad simuliranim test ulazima (ne nad stvarnim kvotama), ostali su utvrđeni
+čitanjem koda.
+
+## 0. Polazno stanje
+
+| Stavka | Stanje |
+|---|---|
+| Backend testovi | `pytest`: **130 passed** (42,7 s), ponovljeno na ovoj grani |
+| Lokalna baza | 0 događaja, 0 kvota, 0 predikcija, 0 paper opklada, 0 korisničkih opklada |
+| Fudbal backtest (poslednji, 20.12.2026) | 9.918 OOS utakmica, 8 liga; izabran model `lr` |
+| Istorijski podaci | football-data.co.uk i tennis-data.co.uk lokalno (117 MB) |
+
+**Sistem nikad nije radio nad stvarnim AdmiralBet kvotama u ovoj bazi.** Sve što se tiče value betova, tiketa,
+paper tradinga i CLV-a uživo testirano je samo na test podacima.
+
+### Statistička istina o fudbalskom modelu (iz baze, `backtest_runs` id 3)
+
+| Model / tržište | 1X2 log loss (n = 9.918) |
+|---|---|
+| Dixon-Coles | 0,9936 |
+| Dixon-Coles + kalibracija | 0,9950 |
+| Elo logistička regresija | 0,9938 |
+| XGBoost stacker | 0,9931 |
+| **LR stacker (izabran)** | **0,9887** |
+| Bet365 pre-match (de-vig) | **0,9723** |
+| Closing line (Pinnacle, gde postoji, inače Bet365) | **0,9686** |
+
+Težina modela u odnosu na tržište (blok-bootstrap, 300 ponavljanja):
+
+| Tržište | w | 95% CI | Značajno |
+|---|---|---|---|
+| 1X2 | 0,00 | [0,00; 0,00] | ne |
+| Dupla šansa | 0,00 | [0,00; 0,00] | ne |
+| O/U 2,5 | 0,00 | [0,00; 0,15] | ne |
+
+**Zaključak:** model ne dodaje informaciju iznad tržišne cene ni na jednom tržištu. Simulacija klađenja je dala
+0 opklada. Ispravan izlaz sistema za fudbal danas je **NO BET**. To nije greška u kodu, nego stvarno stanje modela.
+
+### Status po pet kategorija
+
+✅ da · ⚠️ delimično · ❌ ne · — ne primenjuje se
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| Fudbal (Dixon-Coles + LR stacker) | ✅ | ✅ | ✅ istorija 2023–2027 | ❌ gubi od tržišta | ❌ |
+| Tenis (surface Elo) | ✅ | ✅ | ⚠️ ranije laboratorijski, nema backtesta u bazi | ❌ | ❌ |
+| Košarka | ✅ | ✅ | ❌ | ❌ | ❌ |
+| De-vig (power, Shin, multiplikativni) | ✅ | ✅ | ✅ na Bet365 istoriji | ⚠️ izbor metode nije validiran | ⚠️ |
+| Value engine i kapije | ✅ | ✅ | ❌ | ❌ | ❌ (C1) |
+| Ticket builder | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Korelacija (Gaussian copula) | ✅ kod | ✅ jedinični test | ❌ nikad se ne poziva sa matricom | ❌ | ❌ |
+| Paper ledger | ✅ | ✅ | ❌ 0 opklada | ❌ | ⚠️ (H6, H7) |
+| CLV | ✅ | ⚠️ | ⚠️ samo u backtestu | ❌ | ❌ (H4) |
+| Risk management | ✅ | ✅ | ❌ | — | ⚠️ (H9, C3) |
+| Model registry | ✅ | ✅ | ✅ | ❌ pogrešna kapija | ❌ (H3) |
+| The Odds API, API-Football | ✅ | ✅ simuliran HTTP | ❌ nema pravog ključa | — | ❌ |
+| AdmiralBet ručni uvoz | ✅ | ✅ | ⚠️ | — | ❌ (C1 pri DC kvotama) |
+| AdmiralBet web | ❌ namerno ugašen | ✅ | ❌ | — | ❌ |
+| Agenti i orkestrator | ✅ | ✅ | ⚠️ samo test podaci | — | ⚠️ |
+| AI sažetak (LLM) | ✅ | ✅ lažni klijent | ❌ nema pravog ključa | — | ❌ |
+| Desktop instaler | ✅ | ✅ CI | ✅ Windows VM u CI-ju | — | ❌ nepotpisan, nije testiran na fizičkom Windows-u |
+| Automatizacija i poslovi | ⚠️ samo u memoriji | ⚠️ | ❌ | — | ❌ |
+
+---
+
+## 1. CRITICAL
+
+### C1. Svako nepotpuno tržište ruši Value Detection, a time i celu analizu [potvrđeno]
+* **Gde:**
+  * `backend/app/value_detection/engine.py:99`: `build_rationale` formatira `c.market_margin`, koji je `None` kad
+    tržište nije kompletno (`engine.py:149-153`);
+  * `backend/app/domain.py:21`: DC (dupla šansa) nikad nije u `COMPLETE_MARKETS`.
+* **Zašto je problem:** `TypeError` izlazi iz `evaluate_event`.
+  * Agent `value_detection` pada, pa kritični agent `final_decision` nema ulaz `candidates`.
+  * Orkestrator prekida run (`agents/orchestrator.py:105-112`) i analiza za **sve** mečeve završava greškom.
+  * Dupla šansa je jedno od najčešćih tržišta kod srpskih kladionica, a uvoz je podržava
+    (`admiralbet/markets.py:49`).
+  * Isto se dešava kad korisnik unese samo deo 1X2 ili samo „3+“.
+* **Ozbiljnost:** kritično. Normalan uvoz ruši ceo proizvod. Ishod je doduše „NO BET“, ali iz pogrešnog razloga.
+* **Reprodukcija:** `evaluate_event(ev, [OfferedOdd("DC","1X",None,1.30)], pred, DEFAULT_SETTINGS)` →
+  `TypeError: unsupported format string passed to NoneType.__format__`. Isto važi za 1X2 bez „X“ i za O/U samo sa „O“.
+* **Popravka:**
+  * `build_rationale` ne sme da formatira `None`;
+  * nepotpuno tržište se nikad ne kvalifikuje (vidi M1);
+  * jedan meč sa lošim podacima ne sme da obori ostale: greška se hvata po meču, beleži kao preskočen meč sa
+    razlogom, a ostali se analiziraju.
+* **Dokaz popravke:**
+  * regresioni testovi za DC, delimičan 1X2 i jednostrani O/U: nema izuzetka, selekcija nije kvalifikovana, razlog
+    je naveden;
+  * test orkestratora: jedan neispravan meč ne prekida run.
+
+### C2. Kapija validacije modela može da se isključi iz podešavanja [potvrđeno]
+* **Gde:**
+  * `value_detection/engine.py:166-175`;
+  * podešavanje `filter.require_backtest` (`config.py`);
+  * prekidač u UI-ju `frontend/src/pages/settings/Settings.tsx:21`.
+* **Zašto je problem:** kad je prekidač isključen, selekcija bez ikakvog out-of-sample dokaza postaje
+  **kvalifikovana**.
+  * Ide u tikete, dobija predlog uloga i upisuje se u paper ledger.
+  * Težina modela je tada proizvoljni prior (`filter.prior_model_weight` = 0,35), ne izmerena vrednost.
+  * Direktiva zahteva obaveznu kapiju validacije modela i zabranjuje da se nevalidiran model prikazuje kao
+    pouzdan.
+* **Ozbiljnost:** kritično.
+* **Reprodukcija:** model 42% na kvoti 3,00 (fer tržište ≈ 31%), bez dokaza.
+  * `require_backtest=True` → 0 kvalifikovanih.
+  * `require_backtest=False` → 1X2 „1“ kvalifikovan, EV +3,9%, težina 0,315.
+* **Popravka:**
+  * kapija se ne može isključiti;
+  * nevalidirana tržišta mogu da se prikažu samo kao „UNVALIDATED · research only“, nikad kao kvalifikovana, bez
+    uloga i bez upisa u ledger.
+* **Dokaz popravke:** test sa `require_backtest=False` u bazi i dalje daje 0 kvalifikovanih, sa razlogom
+  „market not validated“.
+
+### C3. Rizična podešavanja nemaju granice [potvrđeno]
+* **Gde:** `api/main.py:482-502` proverava samo tip i da vrednost nije negativna.
+* **Zašto je problem:** API prihvata, na primer:
+  * `risk.kelly_fraction = 5,0` (5× pun Kelly);
+  * `risk.max_stake_pct = 100` (ceo budžet na jedan tiket);
+  * `filter.min_ev = 0` i `filter.min_edge = 0`;
+  * `filter.prior_model_weight = 1,0` (model bez dokaza dobija punu težinu);
+  * `filter.max_odds = 1000`.
+  
+  Svaka od ovih vrednosti ruši pravila o konzervativnom ulogu i kapije.
+* **Ozbiljnost:** kritično. Postoji zaštita od Martingale-a, ali ne i od jednog klika u podešavanjima.
+* **Reprodukcija:** `PUT /api/settings` sa navedenim vrednostima → 200 i vrednosti se čuvaju.
+* **Popravka:** dozvoljeni opseg za svako numeričko podešavanje; vrednost van opsega daje 400 sa porukom. Primeri:
+  * `kelly_fraction` ≤ 0,5;
+  * `max_stake_pct` ≤ 10;
+  * `min_ev` ≥ 0,01 i `min_edge` ≥ 0,01;
+  * `prior_model_weight` ≤ 0,5.
+* **Dokaz popravke:** API testovi: svaka granica +1 korak daje 400; podrazumevane vrednosti prolaze.
+
+---
+
+## 2. HIGH
+
+### H1. Backtest simulira drugačiju politiku od produkcije
+* **Gde:**
+  * fudbal: `backtesting/football.py:270` i `:279` koriste `blend_evidence(..., n_boot=0)`, odnosno tačkastu
+    procenu w bez provere značajnosti;
+  * tenis: `backtesting/tennis.py:65`, isto;
+  * produkcija (`value_detection/engine.py:80-85`) postavlja w = 0 kad CI uključuje 0.
+* **Zašto je problem:**
+  * simulacija klađenja meri strategiju koju produkcija ne bi izvršila;
+  * ROI iz backtesta zato nije dokaz za produkcijsku politiku;
+  * na šumu je tačkasta procena w > 0 česta, pa backtest može da prikaže „opklade“ koje produkcija nikad ne bi dala.
+* **Ozbiljnost:** visoko (pogrešno merenje performansi).
+* **Reprodukcija:** u backtestu sa slabim modelom w za sezonu S je > 0, iako bootstrap CI istih podataka uključuje 0.
+* **Popravka:** u simulaciji primeniti istu funkciju kao produkcija: w iz prethodnih sezona sa bootstrap CI; ako CI
+  uključuje 0, onda w = 0.
+* **Dokaz popravke:**
+  * test koji poredi odluku backtesta i `model_weight` za iste dokaze;
+  * ponovljen backtest na stvarnim podacima, sa brojem opklada pre i posle.
+
+### H2. Izbor modela se radi na istim sezonama na kojima se meri
+* **Gde:**
+  * `backtesting/football.py:227-232`: izbor `dc` / `dc_cal` / `lr` / `xgb` po log loss-u na svim eval
+    sezonama;
+  * `:238`: kalibracija O/U, isto;
+  * `backtesting/tennis.py:113`: tenis, isto.
+* **Zašto je problem:** look-ahead u izboru modela.
+  * Prijavljeni log loss izabranog modela je optimistički pristrasan, jer je izbor napravljen gledajući rezultat.
+  * Kandidata je malo (4), pa je pristrasnost verovatno mala, ali nije nula.
+  * Direktiva traži nested validaciju.
+* **Ozbiljnost:** visoko.
+* **Reprodukcija:** u kodu: `chosen` zavisi od `model_scores`, koji su izračunati na `ev`, a `ev` je ceo test skup.
+* **Popravka:** nested izbor: model za sezonu S bira se samo na sezonama < S; prijavljuje se performansa tako
+  izabranog niza.
+* **Dokaz popravke:**
+  * test sa veštačkim podacima gde izbor „vidi budućnost“;
+  * ponovljen backtest: prijavljeni log loss se ne poboljšava u odnosu na ne-nested izbor.
+
+### H3. Model registry pušta lošiji model i model koji gubi od tržišta [potvrđeno]
+* **Gde:**
+  * `learning/registry.py:56`: `ll_new <= ll_cur + 0.001` dozvoljava model **lošiji** za do 0,001;
+  * `:52-53`: prvi model postaje `active` bez poređenja sa tržištem;
+  * poređenje nije na istim utakmicama;
+  * ručno unapređenje `api/main.py:467-473` zaobilazi sve.
+* **Zašto je problem:**
+  * aktuelni „active“ model gubi od Bet365 (0,9887 prema 0,9723), a status u UI-ju sugeriše produkcijsku
+    spremnost;
+  * baza pokazuje 3 registracije istog modela, svaka je „unapređena“.
+* **Ozbiljnost:** visoko.
+* **Reprodukcija:** `register(v1, ll=0.9887)` → active; `register(v2, ll=0.9896)` → active, iako je lošiji.
+* **Popravka:**
+  * statusi: `candidate` → `champion` samo ako je model statistički bolji od trenutnog na **istim** utakmicama
+    (upareni bootstrap Δ log loss, CI < 0);
+  * odvojen status validacije prema tržištu: `MARKET_VALIDATED` samo ako model dodaje informaciju (w CI > 0);
+  * ručno unapređenje mora da prikaže dokaze i upiše razlog u audit log.
+* **Dokaz popravke:** testovi za lošiji, jednak i bolji model; status validacije za aktuelni fudbalski model je
+  „NOT MARKET-VALIDATED“.
+
+### H4. CLV meša dve definicije i ne proverava da li je „closing“ stvarno zatvaranje
+* **Gde:**
+  * `learning/paper.py:129`: kad nema kompletne cene na zatvaranju, CLV = `odds_taken/close - 1` (sirov odnos sa
+    maržom); inače CLV = `odds_taken × fer_verovatnoća - 1`. Obe definicije idu u isti prosek;
+  * `learning/reports.py:38`: treća varijanta;
+  * `learning/paper.py:98-115` i `learning/settlement.py:67`: „closing“ je poslednji snimak pre početka, ma koliko
+    star bio. Ako je poslednji uvoz bio pre 2 dana, to nije closing.
+* **Zašto je problem:** CLV je glavni rani dokaz prednosti, a ovako izmerena brojka nema jasno značenje.
+* **Ozbiljnost:** visoko.
+* **Reprodukcija:** paper opklada na DC (nikad kompletno tržište) dobija sirov CLV; 1X2 opklada dobija fer CLV;
+  `paper_stats` ih usrednjava zajedno.
+* **Popravka:**
+  * jedna definicija: CLV = kvota × fer verovatnoća na zatvaranju − 1 (de-vig, cela tržišta); bez fer cene,
+    CLV = nepoznat;
+  * closing važi samo ako je poslednje *viđenje* kvote najviše N minuta pre početka (podešavanje, podrazumevano
+    90). Inače: „no closing line“;
+  * čuvaju se izvor i vreme closing cene.
+* **Dokaz popravke:** testovi za staru closing cenu, nepotpuno tržište i ispravan closing.
+
+### H5. Starost kvote se meri od poslednje *promene*, ne od poslednjeg *viđenja* [potvrđeno]
+* **Gde:** `data_collection/store.py:21-26` preskače nepromenjenu kvotu, a `agents/pipeline.py:140` računa starost
+  kao `MAX(captured_at)`.
+* **Zašto je problem:**
+  * ponovni uvoz iste ponude ne osvežava starost, pa se sveža kvota tretira kao zastarela;
+  * obrnuto, ne postoji zapis da je kvota još bila u ponudi;
+  * kapija svežine i closing cena (H4) zato ne znaju kad je kvota poslednji put potvrđena.
+* **Ozbiljnost:** visoko (kapija svežine i CLV).
+* **Reprodukcija:** uvoz pre 30 h, isti uvoz sada → i dalje 1 snimak sa vremenom od pre 30 h.
+* **Popravka:** posebno se beleži poslednje viđenje svake cene (`odds_observations` ili `last_seen_at`). Starost i
+  closing se računaju od poslednjeg viđenja.
+* **Dokaz popravke:** test ponovnog uvoza (starost ≈ 0, broj snimaka cene isti); test za closing.
+
+### H6. Paper ledger upisuje međusobno zavisne selekcije istog meča kao nezavisne opklade
+* **Gde:** `agents/pipeline.py:507` poziva `record_qualified(ctx.db, final, ...)`. `final` sadrži **sve**
+  kvalifikovane selekcije, na primer 1X2 „1“ i DC „1X“ istog meča. Tiketi koriste `best_per_event`, ledger ne.
+* **Zašto je problem:**
+  * `paper_stats` (`learning/paper.py:148-152`) i bootstrap tretiraju te opklade kao nezavisne, pa je uzorak
+    veštački veći, a CI preuzak;
+  * prag od 500 opklada može da se „dostigne“ duplim brojanjem.
+* **Ozbiljnost:** visoko (pristrasan dokaz).
+* **Reprodukcija:** meč sa kvalifikovanim 1X2 „1“ i DC „1X“ → 2 paper opklade.
+* **Popravka:** najviše jedna paper opklada po meču (najbolja po istom rangu kao tiketi); bootstrap po meču i nedelji.
+* **Dokaz popravke:** test sa dve kvalifikovane selekcije istog meča → 1 opklada.
+
+### H7. Ne postoji status „NOT VALIDATED / VALIDATED“ po pragovima iz direktive
+* **Gde:** `learning/paper.py:178-186` daje tekst presude samo na osnovu yield CI-a.
+* **Zašto je problem:** direktiva zahteva sve sledeće:
+  * najmanje 500 rešenih opklada;
+  * pozitivan CLV;
+  * pozitivan yield sa CI > 0;
+  * nekoncentrisanost na jednu ligu ili kratak period;
+  * stabilnost kroz periode;
+  * poređenje sa benchmarkom.
+  
+  Sistem danas ne proverava CLV, koncentraciju ni stabilnost.
+* **Ozbiljnost:** visoko.
+* **Popravka:** funkcija `validation_status(paper)` vraća `NOT VALIDATED` sa listom neispunjenih uslova ili
+  `PASSED MINIMUM CRITERIA (not a guarantee)`; prikazuje se na Dashboard-u i u Performance Center-u.
+* **Dokaz popravke:** testovi za svaki uslov pojedinačno (svaki može sam da obori status).
+
+### H8. Dashboard predstavlja praćene predikcije kao „stvarne“, a one se prepisuju
+* **Gde:**
+  * `frontend/src/pages/dashboard/Overview.tsx:25-26`: „Historical win rate“ i „Historical ROI (flat stakes)“ sa
+    napomenom „Real tracked predictions only“;
+  * `pipeline/daily.py:95-116`: red u `predictions` se **prepisuje** pri svakom runu do početka meča (kvota,
+    verovatnoća, `qualified`).
+* **Zašto je problem:**
+  * reč „Real“ meša se sa stvarnim novcem;
+  * pošto se redovi prepisuju, „qualified“ i kvota su stanje iz poslednjeg runa, ne iz trenutka odluke;
+  * metrike su pristrasne: kvota iz poslednjeg runa je blizu closing-a, pa je CLV veštački ≈ 0;
+  * jedini zamrznut zapis odluke je paper ledger.
+* **Ozbiljnost:** visoko (obmanjujući prikaz).
+* **Popravka:**
+  * Dashboard prikazuje paper rezultate iz zamrznutog ledgera, sa oznakom PAPER;
+  * praćene predikcije se označavaju „TRACKED (last pre-match state, not money)“;
+  * reč „Real“ koristi se samo za korisnikove stvarne opklade.
+* **Dokaz popravke:** UI provera teksta i API test da Dashboard metrike dolaze iz ledgera.
+
+### H9. Greške u risk engine-u [potvrđeno]
+* **Gde:**
+  * `risk_management/risk.py:30`: dnevni gubitak se računa po datumu **kreiranja** opklade, ne rešavanja.
+    Opklada uneta juče i izgubljena danas ne ulazi u današnji limit;
+  * `risk_management/risk.py:75-80` i `api/main.py:390-395`: već rešena opklada može ponovo da se reši, sa drugim
+    P&L-om, bez traga;
+  * limit gleda UTC dan, a korisnik je u Beogradu.
+* **Zašto je problem:**
+  * dnevni limit gubitka ne štiti;
+  * istorija stvarnog novca može da se prepravi bez traga.
+* **Ozbiljnost:** visoko.
+* **Reprodukcija:**
+  * limit 5, opklada od 10 kreirana juče, izgubljena danas → `daily_limit_reached = False`;
+  * `lost` pa `won` na istoj opkladi → P&L −10 pa +10.
+* **Popravka:**
+  * kolona `settled_at`, a limit se računa po danu rešavanja u zoni Europe/Belgrade;
+  * rešena opklada ne može ponovo da se reši (409); ispravka ide kao poseban zapis u audit logu.
+* **Dokaz popravke:** testovi za oba scenarija.
+
+### H10. Predlog uloga počiva na heurističkoj nesigurnosti i nije označen kao eksperimentalan
+* **Gde:**
+  * `ticket_builder/builder.py:79-81`: `leg_sd = 0,02 + 0,05·(1−conf) + 0,03·(1−dq)` su ručno izabrane
+    konstante, a ne izmerena nesigurnost;
+  * `learning/paper.py:76`: Kelly u paper ledgeru koristi `adjusted_prob`, a ne konzervativnu verovatnoću.
+* **Zašto je problem:** direktiva traži Kelly nad konzervativnom i validiranom verovatnoćom i jasnu oznaku
+  „experimental“ dok model nije validiran.
+* **Ozbiljnost:** visoko.
+* **Popravka:**
+  * konzervativna verovatnoća = donja granica intervala iz bootstrap nesigurnosti težine w (iz dokaza), umesto
+    ručnih konstanti;
+  * Kelly u ledgeru i tiketima nad konzervativnom verovatnoćom;
+  * svaki predlog uloga nosi oznaku „EXPERIMENTAL · model not validated“ dok paper status (H7) nije prošao.
+* **Dokaz popravke:** testovi: konzervativna ≤ prilagođena; uz w = 0 ulog je 0; oznaka je prisutna.
+
+---
+
+## 3. MEDIUM
+
+### M1. Nepotpuno tržište koristi izmišljenu „tipičnu“ maržu od 6%
+* **Gde:** `value_detection/engine.py:23` i `:152`.
+* **Zašto je problem:** fer verovatnoća se *pretpostavlja* (1/kvota ÷ 1,06), a ne meri. Direktiva zabranjuje tiho
+  zamenjivanje nedostajućih vrednosti.
+* **Popravka:** bez kompletnog tržišta nema fer verovatnoće ni kvalifikacije. Selekcija se prikazuje sa razlogom
+  „market incomplete“. Za DC fer cena može da se izvede iz kompletnog 1X2 istog meča (de-vig 1X2 → zbir), što je
+  izmereno, a ne pretpostavljeno.
+* **Dokaz:** testovi: DC sa kompletnim 1X2 ima izvedenu fer cenu; DC bez 1X2 → nije kvalifikovan.
+
+### M2. Korelacija u tiketima se nikad ne računa
+* **Gde:**
+  * `ticket_builder/builder.py:148`: `evaluate_combo(list(combo))` se uvek poziva bez matrice, pa se Gaussian
+    copula nikad ne koristi;
+  * `builder.py:20-25`: tvrdnja o rezidualnoj korelaciji (−0,006 na 18.980 parova) **nema koda u repozitorijumu**
+    koji je reprodukuje.
+* **Zašto je problem:** nema dokaza za pretpostavku nezavisnosti, a direktiva traži da se testiraju korelacije istog
+  tima, iste lige i različitih tržišta.
+* **Popravka:**
+  * skripta i test koji iz OOS podataka računaju korelaciju reziduala istog dana i iste lige, sa CI;
+  * kad CI isključuje 0, ili kad podataka nema, konzervativna kazna ili odbijanje kombinacije;
+  * isti tim u dva meča u prozoru se odbija.
+* **Dokaz:** reproduktivna brojka u `documentation/`, testovi za isti tim i istu ligu.
+
+### M3. Invarijante orkestratora ne pokrivaju nove kandidate i zakasnele niti
+* **Gde:**
+  * `agents/orchestrator.py:52-66` proverava samo kandidate koji su postojali pre koraka. Agent koji ne sme da
+    postavlja verovatnoće može da *doda* kvalifikovanog kandidata;
+  * `:175-179`: nit koja prekorači vreme nastavlja da radi i deli `state` sa ostalima.
+* **Popravka:**
+  * proveravati i nove objekte: novi kvalifikovani kandidat izvan `value_detection` je kršenje ugovora;
+  * agentu davati kopiju stanja; izlaz zakasnele niti se odbacuje.
+* **Dokaz:** test sa „lošim“ agentom koji dodaje kvalifikovanog kandidata → korak pada, kandidat se uklanja.
+
+### M4. Error patterns bez korekcije za višestruko testiranje
+* **Gde:** `learning/reports.py:63-87`: |z| ≥ 2 kroz desetine segmenata, bez korekcije.
+* **Zašto je problem:** očekivano ~5% lažnih „nalaza“.
+* **Popravka:** Benjamini-Hochberg (već postoji u `api/routes_ui.py:257`) ili Holm; prikazati q-vrednost.
+* **Dokaz:** test sa čistim šumom → 0 nalaza.
+
+### M5. Nema CSP-a ni bezbednosnih zaglavlja
+* **Gde:** `desktop/src-tauri/tauri.conf.json:13` ima `"csp": null`; backend ne šalje ni
+  `Content-Security-Policy`, ni `X-Content-Type-Options`, ni `Referrer-Policy`.
+* **Zašto je problem:** nema druge linije odbrane ako se u UI ubaci tuđi sadržaj (nazivi timova iz uvoza, tekst
+  provajdera).
+* **Popravka:**
+  * backend šalje CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`;
+  * Tauri dobija CSP za lokalni ekran za učitavanje;
+  * `nosniff` i `no-referrer`.
+* **Dokaz:** API test zaglavlja; ručna provera UI-ja i desktop smoke test u CI-ju.
+
+### M6. Uvoz AdmiralBet kvota nema pregled, duplikate, proveru nemogućih kvota ni audit trag
+* **Gde:** `data_collection/admiralbet/providers.py:91-134`, `api/main.py:631-639`.
+* **Zašto je problem:**
+  * isti meč sa drugačijim nazivom tima postaje drugi događaj;
+  * zbir inverznih kvota manji od 1 (verovatna greška pri prepisivanju) se prihvata;
+  * nema zapisa ko je šta i kad uvezao.
+* **Popravka:**
+  * režim „preview“ bez upisa;
+  * provere: zbir inverznih kvota po tržištu (< 1,0 ili > 1,25 → greška ili upozorenje), mečevi u prošlosti,
+    duplikati unutar uvoza i prema postojećim događajima (± 2 h, slični nazivi);
+  * tabela `import_log` sa hash-om sadržaja.
+* **Dokaz:** testovi za svaku proveru.
+
+### M7. Poslovi i automatizacija nisu trajni
+* **Gde:** `pipeline/jobs.py`: poslovi su samo u memoriji.
+* **Zašto je problem:** gašenje aplikacije briše status; nema politike ponavljanja ni idempotentnosti na nivou
+  posla. Direktiva, odeljak 9, traži trajni status, retry, timeout, otkazivanje i idempotentnost.
+* **Popravka:** tabela `jobs`, retry sa backoff-om, ključ idempotentnosti. Paper i settlement su već idempotentni na
+  nivou reda.
+* **Dokaz:** test restarta (posao „running“ → „interrupted“, ponovo pokrenut bez duplikata).
+
+### M8. Rezultat paper opklade nije zaštićen hash-om
+* **Gde:** `learning/paper.py:29-31`: `FROZEN` ne sadrži rezultat, closing cenu, CLV ni P&L.
+* **Zašto je problem:** originalna predikcija je zaštićena, ali rezultat može da se izmeni bez traga.
+* **Popravka:** rešavanje se upisuje kao poseban zapis u lanac (`paper_settlements`, sa prethodnim hash-om).
+* **Dokaz:** test: izmena rezultata u bazi → `verify` prijavljuje prekid.
+
+### M9. Paper ledger nema eksplicitnu proveru „pre početka“
+* **Gde:** `learning/paper.py:55-82`.
+* **Zašto je problem:** danas se oslanja na to da `evaluate_event` odbija mečeve koji počinju za manje od 10 min.
+  Druga putanja poziva (npr. budući posao) mogla bi da upiše opkladu posle početka.
+* **Popravka:** `record_qualified` odbija svaki meč koji je već počeo ili počinje za manje od 10 min.
+* **Dokaz:** test.
+
+### M10. Tenis: „CLV“ je zapravo poređenje sa Pinnacle cenom iz istog trenutka
+* **Gde:** `backtesting/tennis.py:76-88`; tennis-data.co.uk ne dokumentuje vreme snimanja kvota.
+* **Popravka:** preimenovati u „edge vs Pinnacle (same source)“, ne CLV; prag dokaza za tenis podići na 500
+  (`tennis.py:119` sada traži 100).
+* **Dokaz:** izveštaj backtesta više ne koristi reč CLV za tenis.
+
+### M11. De-vig: samo power metoda, a tiho se prelazi na multiplikativni
+* **Gde:** `value_detection/devig.py:50-63`; `engine.py:139` uvek koristi podrazumevanu metodu.
+* **Zašto je problem:** izbor metode nije validiran. Shin i tržišni konsenzus postoje, ali se ne porede. Kad se
+  pređe na drugu metodu, to se nigde ne beleži.
+* **Popravka:**
+  * u backtestu uporediti power, Shin i multiplikativni prema ishodima (log loss na istim mečevima) i izabrati
+    dokazano;
+  * metoda se beleži uz svaku selekciju.
+* **Dokaz:** tabela poređenja u izveštaju; test zapisa metode.
+
+---
+
+## 4. LOW
+
+| ID | Gde | Problem | Popravka |
+|---|---|---|---|
+| L1 | `requirements.txt:6`, `probability_engine/calibration.py:33`, `football/model.py:58` | Kod koristi `LogisticRegression(alpha=…)`, a instalirana verzija je 1.10. Nisam proverio od koje verzije taj parametar postoji, a `requirements` dozvoljava ≥ 1.6. | Podići donju granicu na testiranu verziju. |
+| L2 | `learning/registry.py` | Artefakti se čuvaju kao `pickle` u lokalnom folderu. Učitavanje tuđeg fajla izvršava kod. | Uz pickle čuvati SHA-256 u bazi i proveriti ga pre učitavanja. |
+| L3 | `learning/settlement.py:110` | Tiket sa „push“ nogom se označava kao dobijen, ali ukupna kvota ostaje ista. | Isplatna kvota bez push nogu. |
+| L4 | `backtesting/metrics.py:47-54` | Yield CI je iid bootstrap; opklade istog vikenda su zavisne. | Blok bootstrap po nedelji (već postoji u `blend_evidence`). |
+| L5 | `learning/paper.py` | Hash lanac nije usidren izvan baze, pa ga napadač sa pristupom bazi može ponovo izračunati. | Izvoz glave lanca uz svaki backup i prikaz u UI-ju. Dokumentovati ograničenje. |
+| L6 | UI „Live Sports“ | Ime sugeriše podatke uživo, a to je tabla uvezenih mečeva. | Preimenovati u „Event Board“ sa oznakom izvora i vremena uvoza. |
+| L7 | `pipeline/training.py:90`, `probability_engine/tennis/model.py:11,15` | Neiskorišćeni importi (pyflakes). | Ukloniti. |
+
+---
+
+## 5. Statističke slabosti
+
+1. **Nema signala iznad tržišta.** Model gubi 0,0164 log loss-a od Bet365 pre-match-a i 0,0201 od closing-a; w = 0
+   na svim tržištima. Ovo je ključni nalaz i ne sme se sakriti novim algoritmima.
+2. Nested izbor modela nije urađen (H2), a simulacija ne prati produkcijsku politiku (H1).
+3. Nema uparenog testa između verzija modela na istim mečevima u registry-ju (H3). U `research/football_lab.py`
+   postoji upareni bootstrap, ali se ne koristi za unapređenje.
+4. CLV je nekonzistentan (H4); paper uzorak može biti duplo brojan (H6).
+5. Nesigurnost verovatnoće je heuristička (H10).
+6. Korelacija u tiketima nije izmerena (M2).
+7. Nedostaju metrike koje direktiva traži uz svaki rezultat: profit factor, prosečan edge, p-vrednost yield-a,
+   ECE po tržištu na jednom mestu.
+8. Nedostaju objašnjive karakteristike koje bi mogle da nose signal: xG, postave i povrede, motivacija.
+   Bez njih je teško pobediti closing liniju.
+
+## 6. Slabosti izvora podataka
+
+* **Nema istorijskih AdmiralBet kvota.** Backtest koristi Bet365 kao zamenu; marža i brzina AdmiralBet-a nisu
+  poznate.
+* The Odds API i API-Football nisu testirani sa pravim ključem; OddsPapi i Sportmonks nisu implementirani.
+* tennis-data.co.uk ne dokumentuje vreme snimanja kvota (M10).
+* Nedostaju provenance polja koja direktiva traži: vreme snimanja i vreme prikupljanja postoje za provajdere
+  (`providers/provenance.py`), ali ne i za ručni uvoz kvota. Nema statusa validacije, poverenja ni poslednjeg
+  viđenja (H5).
+* Ne postoji prikaz konflikta kad se izvori ne slažu (AdmiralBet prema konsenzusu se samo koristi za degradaciju u
+  `final_decision`).
+
+## 7. Bezbednost
+
+| Oblast | Stanje |
+|---|---|
+| Lokalni API | Samo 127.0.0.1, Host allow-list, odbijanje cross-site upisa, token po pokretanju u desktop režimu. U dev režimu bez tokena svaki lokalni proces može da poziva API (dokumentovano). |
+| Tauri dozvole | Samo `core:default` i `notification:default`; bez pristupa fajlovima i shell-u. ✅ |
+| CSP | ❌ nema (M5) |
+| Tajne | Windows Credential Manager (keyring); nema ključeva u kodu ni u bundle-u (provereno ranije). ✅ |
+| Zavisnosti | npm 0, pip-audit 0, cargo-audit 0 ranjivosti (3 upozorenja „unmaintained“) – mereno 20.12.2026. |
+| Logovi | Token se ne loguje; nije urađena sistematska provera da logovi ne sadrže ključeve provajdera. |
+| Backup | Dnevni; pre vraćanja se proverava `PRAGMA integrity_check` i pravi se sigurnosna kopija (`core/backup.py:44-66`). ✅ Nema SHA-256 zapisa koji bi otkrio izmenu fajla posle pravljenja. |
+| Migracije | Verzionisane (v4); test nadogradnje sa početne šeme postoji (`tests/test_core.py:47`). ✅ |
+| Instaler | Nepotpisan; bez auto-update-a; testiran samo na Windows VM-u u CI-ju. Nije spreman za produkciju. |
+
+## 8. Pregled 16 agenata
+
+| # | Agent | Šta stvarno radi | Ulazi i svežina | Ocena |
+|---|---|---|---|---|
+| 1 | `risk_gate` | kill switch, budžet, limiti | baza, sveže | ✅ (ali vidi H9) |
+| 2 | `odds_ingestion` | čita AdmiralBet ponudu iz baze; web izvor je namerno ugašen | ručni uvoz | ⚠️ svežina meri promenu, ne viđenje (H5) |
+| 3 | `model_loader` | učitava skupove i aktivne artefakte | lokalni CSV | ✅ |
+| 4 | `data_quality` | starost kvota i skupova | odds_snapshots | ⚠️ pogrešna starost (H5); samo upozorava, a degradaciju radi `final_decision` |
+| 5–7 | `football_intel`, `tennis_intel`, `basketball_intel` | isti kod parametrizovan sportom: mapiranje i predikcija | modeli | ✅ podela je opravdana (različiti modeli), nije dupliranje |
+| 8 | `other_sports` | spisak mečeva bez modela → INSUFFICIENT MODEL DATA | događaji | ⚠️ trivijalan; može ostati kao zaseban jer je jasan |
+| 9 | `value_detection` | jedini postavlja verovatnoće i kvalifikuje | predikcije, kvote | ❌ pada na nepotpunom tržištu (C1); kapija se isključuje (C2) |
+| 10 | `reference_odds` | konsenzus drugih kladionica (The Odds API) | samo sa ključem | ⚠️ nikad testiran sa pravim ključem |
+| 11 | `injury_check` | broj odsutnih igrača (API-Football) | samo sa ključem | ⚠️ nikad testiran sa pravim ključem; samo broji odsutne |
+| 12 | `market_intel` | anotacija marže, pomeranja i konsenzusa | kandidati | ✅ nema odluka, samo podaci |
+| 13 | `final_decision` | degradira zbog svežine, konsenzusa i povreda | kvalitet, povrede, tržište | ✅ može samo da degradira |
+| 14 | `ticket_optimizer` | tiketi **i** upis u paper ledger | final | ⚠️ meša dve odgovornosti; ledger dobija zavisne opklade (H6) |
+| 15 | `model_evaluation` | sažetak praćenih predikcija | predictions | ⚠️ čita prepisive redove (H8); duplira Performance Center |
+| 16 | `report` | izveštaj runa | sve | ✅ |
+
+**Kontradikcije:** `value_detection` može da kvalifikuje selekciju koju konsenzus tržišta (agent 10) ne podržava.
+Rešenje je ugrađeno: kasniji agenti mogu samo da degradiraju, nikad da kvalifikuju, a orkestrator to proverava
+(uz rupu M3).
+
+**Preporuka:**
+* ne dodavati agente radi broja;
+* izdvojiti upis u paper ledger iz `ticket_optimizer` u zaseban korak „Paper Trading“, jer je to druga odgovornost
+  sa trajnim efektom;
+* `model_evaluation` preusmeriti na zamrznut ledger.
+
+Kalibracija i korelacija ostaju funkcije u kodu, a ne zasebni agenti: to je deterministička matematika.
+
+## 9. Odgovori na kontrolna pitanja iz direktive
+
+| Pitanje | Odgovor |
+|---|---|
+| Rade li svih 16 agenata ono što im je dodeljeno? | Da, osim `value_detection` pri nepotpunom tržištu (C1). |
+| Dobijaju li validne i sveže podatke? | Svežina se meri pogrešno (H5). |
+| Ima li agenata koji samo ponavljaju informacije? | `model_evaluation` delimično duplira Performance Center. |
+| Mogu li zaključci biti kontradiktorni? | Mogu, ali se razrešavaju pravilom „samo degradacija“ (uz M3). |
+| Koristi li probability engine ono što tvrdi? | Da: Dixon-Coles, Elo, forma i SOT. Nema xG ni postava, i to je jasno navedeno. |
+| Data leakage / look-ahead? | Fitovanje je ispravno (pre prozora). Look-ahead postoji u izboru modela (H2). |
+| Jesu li backtestovi potpuno out-of-sample? | Predikcije jesu, izbor modela nije (H2), politika se razlikuje (H1). |
+| Implied probability? | Ispravno (1/kvota). |
+| De-vig? | Matematički ispravan (power, Shin); izbor metode nije validiran (M11). |
+| EV i edge formule? | Ispravne: EV = p·kvota − 1, edge = p_adj − p_fair. |
+| Korelacija u tiketima? | Ne računa se; nezavisnost je samo pretpostavljena (M2). |
+| Kelly nad konzervativnom verovatnoćom? | U tiketima nad heurističkom pesimističnom (H10), u ledgeru ne. |
+| Integritet paper ledgera? | Predikcije da, rezultati ne (M8). |
+| CLV ispravan? | Ne (H4). |
+| Benchmark? | Bet365 pre-match i closing u backtestu: ispravno. |
+| Skriveni simulirani podaci u produkciji? | Pretpostavljena marža od 6% (M1) i heuristički `leg_sd` (H10). Lažnih kvota i rezultata nema. |
+| Funkcije koje UI prikazuje kao završene, a nisu? | „Historical ROI … Real“ (H8), „Live Sports“ (L6). |
+| Mrtav kod i neiskorišćeni endpointi? | Samo neiskorišćeni importi (L7). |
+
+## 10. Nedostajući testovi
+
+* Regresioni test za nepotpuna tržišta (C1) i orkestrator sa jednim lošim mečem.
+* Test da se kapija validacije ne može isključiti (C2) i granice podešavanja (C3).
+* Ekvivalencija politike backtesta i produkcije (H1); test leakage-a u izboru modela (H2).
+* Registry: lošiji, jednak i bolji model (H3).
+* CLV: zastareo closing, nepotpuno tržište (H4); svežina posle ponovnog uvoza (H5).
+* Paper: jedna opklada po meču (H6), status validacije (H7), lanac rezultata (M8), provera pre početka (M9).
+* Risk: dnevni limit po danu rešavanja, zabrana ponovnog rešavanja (H9).
+* CSP zaglavlja (M5); provere uvoza (M6); trajni poslovi (M7).
+* Frontend: nema nijednog automatskog frontend testa (postoje samo ručne Playwright provere i CI smoke test
+  instalera).
+
+## 11. Šta treba ukloniti ili redizajnirati
+
+**Ukloniti**
+* prekidač `filter.require_backtest` (C2);
+* pretpostavljenu maržu od 6% (M1);
+* oznaku „Real tracked predictions“ (H8).
+
+**Redizajnirati**
+* model registry (H3);
+* CLV (H4);
+* evidenciju svežine kvota (H5);
+* paper validaciju (H7);
+* nesigurnost i konzervativnu verovatnoću (H10);
+* odvajanje paper upisa iz `ticket_optimizer`;
+* Dashboard sa jasnim oznakama LIVE / HISTORICAL / SIMULATED / PAPER / REAL.
+
+## 12. Plan
+
+| Faza | Sadržaj |
+|---|---|
+| 1. Critical correctness | C1, C2, C3, H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, M1, M8, M9; ponoviti fudbalski backtest na stvarnim podacima i prijaviti razliku |
+| 2. Data infrastructure | M6 uvoz, provenance za ručni uvoz, konflikti izvora, provajderi sa pravim ključem (traži potvrdu korisnika za plaćene API-je) |
+| 3. Quantitative research | M11 de-vig, M2 korelacija, istraživanje modela uz kapiju dokaza |
+| 4. Value i tiketi | konzervativne verovatnoće u rangiranju, objašnjenja |
+| 5. Automation | M7 trajni poslovi, raspored, izveštaji |
+| 6. Desktop hardening | M5 CSP, potpisivanje (traži sertifikat), backup verifikacija, M3 |
+| 7. Final audit | ceo test paket, statistički i bezbednosni pregled, provera dokumentacije |
+
+Nijedna faza ne podrazumeva da će model postati isplativ. Cilj faze 1 je da merenje bude ispravno i da sistem ne
+može da preporuči nešto što nije dokazano.
