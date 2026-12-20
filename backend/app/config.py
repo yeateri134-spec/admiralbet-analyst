@@ -88,6 +88,23 @@ DEFAULT_SETTINGS: dict = {
     "sources.football_seasons_back": 4,
     "sources.tennis_years_back": 4,
     "automation.refresh_minutes": 0,   # 0 = periodic refresh disabled
+    # --- agents and external providers -------------------------------------
+    "agents.max_api_calls_per_run": 20,        # hard cap on external calls in one analysis run (all providers)
+    "agents.max_run_seconds": 900,             # wall-clock budget for one run
+    "providers.the_odds_api.enabled": False,   # reference odds of other bookmakers (needs an API key)
+    "providers.the_odds_api.sport_keys": [],   # chosen from the provider's own sport list (Data Providers page)
+    "providers.the_odds_api.regions": "eu",
+    "providers.the_odds_api.markets": "h2h,totals",
+    "providers.the_odds_api.max_calls_per_run": 4,
+    "providers.the_odds_api.min_refresh_minutes": 60,   # reuse stored reference odds younger than this
+    "providers.api_football.enabled": False,   # injury reports (needs an API key)
+    "providers.api_football.max_calls_per_run": 8,
+    # --- final decision: these checks can only make a selection MORE conservative ----------
+    "decision.max_odds_age_hours": 24.0,       # AdmiralBet price older than this -> manual re-check, not qualified
+    "decision.max_dataset_age_days": 21,       # statistical data older than this -> not qualified
+    "decision.require_value_vs_reference": True,   # must also be +EV against the other bookmakers' consensus
+    "decision.max_reference_disagreement": 0.10,   # model vs consensus gap above this -> likely missing info
+    "decision.injury_review_min_missing": 2,   # this many reported absences on a relevant team -> manual review
     # --- desktop -----------------------------------------------------------
     "update.repo": "yeateri134-spec/admiralbet-analyst",   # GitHub repo checked on "Check for updates" (manual only)
 }

@@ -37,12 +37,13 @@ from ..core.backup import auto_backup_if_due
 from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
 from ..core.migrations import current_version
 from ..core.security import LocalOnlyMiddleware, api_token
+from .routes_agents import router as agents_router
 
 automation: Automation | None = None
 
 
 def _refresh(log):
-    return run_daily_analysis(get_db(), log=log)
+    return run_daily_analysis(get_db(), log=log, trigger="scheduled")
 
 
 def _settle(log):
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
 
 APP_VERSION = "0.2.0"
 app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan)
+app.include_router(agents_router)
 app.add_middleware(LocalOnlyMiddleware)
 
 
@@ -467,6 +469,10 @@ def put_settings(values: dict = Body(...)):
         if k not in DEFAULT_SETTINGS:
             raise HTTPException(400, f"unknown setting {k}")
         d = DEFAULT_SETTINGS[k]
+        if isinstance(d, list) and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+            raise HTTPException(400, f"{k} must be a list of strings")
+        if isinstance(d, str) and not isinstance(v, str):
+            raise HTTPException(400, f"{k} must be text")
         try:
             clean[k] = (bool(v) if isinstance(d, bool) else float(v) if isinstance(d, float)
                         else int(v) if isinstance(d, int) else v)

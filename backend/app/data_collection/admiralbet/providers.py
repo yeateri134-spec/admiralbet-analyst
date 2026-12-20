@@ -62,6 +62,13 @@ class ImportReport:
     errors: list[str]
 
 
+# Sports with a statistical model, and sports that can be imported and tracked but are never analysed
+# (shown as INSUFFICIENT MODEL DATA until a model is built and validated for them).
+MODELLED_SPORTS = frozenset({"football", "tennis", "basketball"})
+OTHER_SPORTS = frozenset({"hockey", "handball", "volleyball", "table_tennis", "baseball", "american_football",
+                          "esports", "mma", "darts", "snooker", "rugby", "futsal", "water_polo"})
+
+
 class ManualImportProvider:
     """Odds the user copied from admiralbet.rs (CSV or JSON).
 
@@ -90,8 +97,9 @@ class ManualImportProvider:
                 if r.get(None):
                     raise ValueError("too many columns - use '.' as decimal separator or quote values like \"3,60\"")
                 sport = (r.get("sport") or "football").strip().lower()
-                if sport not in ("football", "tennis", "basketball"):
-                    raise ValueError(f"unsupported sport '{sport}'")
+                if sport not in MODELLED_SPORTS and sport not in OTHER_SPORTS:
+                    raise ValueError(f"unsupported sport '{sport}' (supported: "
+                                     f"{', '.join(sorted(MODELLED_SPORTS | OTHER_SPORTS))})")
                 home, away = str(r["home"]).strip(), str(r["away"]).strip()
                 if not home or not away:
                     raise ValueError("home/away required")
@@ -104,7 +112,7 @@ class ManualImportProvider:
                 market = canonical_market(r.get("market")) if r.get("market") else None
                 if r.get("market") and market is None:
                     raise ValueError(f"unknown market '{r.get('market')}'")
-                if market is None and sport in ("tennis", "basketball"):
+                if market is None and sport != "football":
                     market = "ML"
                 cs = canonical_selection(market, str(r["selection"]), line)
                 if cs is None:

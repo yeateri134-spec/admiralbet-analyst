@@ -26,7 +26,7 @@ def env(tmp_path, monkeypatch):
     shift = (pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None) - pd.Timedelta(days=3)) - df["date"].max()
     df["date"] = df["date"] + pd.Timedelta(days=shift.days)
     data = {"football": df, "tennis": pd.DataFrame(), "basketball": pd.DataFrame()}
-    monkeypatch.setattr(daily, "load_datasets", lambda: data)
+    monkeypatch.setattr(context, "load_datasets", lambda force=False: data)
     res = run_football_backtest(df, ["2122", "2223", "2324", "2425"], kinds=("lr",), log=lambda *a: None)
     save_artifact("football", res.artifact.version, res.artifact)
     register(db, "football", res.artifact.version, {"log_loss": res.artifact.metrics["1x2_log_loss"], "n_eval": 1500})

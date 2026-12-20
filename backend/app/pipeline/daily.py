@@ -1,4 +1,7 @@
-"""Daily Analysis: offers -> mapping -> models -> value -> ranking -> tickets -> report.
+"""Daily Analysis building blocks (event mapping, prediction storage) and its entry point.
+
+The run itself is performed by the agent orchestrator (app.agents): offers -> data quality -> models ->
+value -> market reference -> injuries -> final decision -> tickets -> report.
 
 Every skipped event is reported with its reason. Nothing is invented: an event
 without a statistical mapping, a fitted model or a complete market is skipped.
@@ -6,26 +9,12 @@ without a statistical mapping, a fitted model or a complete market is skipped.
 from __future__ import annotations
 
 import json
-import traceback
-from collections import Counter
-from datetime import datetime, timezone
 
 import pandas as pd
 
-from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, ProviderNotReady
-from ..data_collection.http import SourceError
 from ..data_collection.sports_data.names import NameMatcher, league_code, load_user_aliases
-from ..data_collection.store import latest_odds, store_offers, upcoming_events
 from ..db import Database, utcnow
-from ..odds_monitor.monitor import check_value_changes, detect_moves, first_seen_map
-from ..probability_engine.basketball.model import BasketballModel
-from ..probability_engine.football.model import FootballArtifact, FootballModel
-from ..probability_engine.tennis.model import TennisModel
-from ..risk_management.risk import RiskManager
-from ..learning.paper import record_qualified
-from ..ticket_builder.builder import NO_BET_MESSAGE, build_tickets
-from ..value_detection.engine import BetCandidate, best_per_event, evaluate_event, rank_candidates
-from .context import active_artifacts, load_datasets
+from ..value_detection.engine import BetCandidate
 from .training import to_jsonable
 
 GRAND_SLAMS = ("australian open", "french open", "roland garros", "wimbledon", "us open")
@@ -103,7 +92,7 @@ class Mapper:
         return {"dataset": "basketball-csv", "league": ev.get("league"), "home": h, "away": a}, "ok"
 
 
-def _upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
+def upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
     now = utcnow()
     existing = db.one("SELECT id, first_qualified_at, result FROM predictions WHERE event_id=? AND market=? AND "
                       "selection=? AND IFNULL(line,-999)=IFNULL(?,-999)", (c.event_id, c.market, c.selection, c.line))
@@ -127,135 +116,8 @@ def _upsert_prediction(db: Database, run_id: int, c: BetCandidate) -> None:
         db.insert("predictions", row)
 
 
-def run_daily_analysis(db: Database, hours_ahead: int = 72, log=print) -> dict:
-    settings = db.get_settings()
-    run_id = db.insert("analysis_runs", dict(started_at=utcnow(), status="running"))
-    lines: list[str] = []
-
-    def L(msg: str):
-        lines.append(f"{datetime.now(timezone.utc).strftime('%H:%M:%S')} {msg}")
-        log(msg)
-
-    try:
-        if settings["risk.system_stopped"]:
-            raise RuntimeError("System is stopped (kill switch). Re-enable it in Settings to run analysis.")
-        # 1) offers from automatic providers (manual imports are already stored)
-        web = AdmiralBetWebProvider(settings)
-        if web.enabled:
-            try:
-                r = store_offers(db, web.fetch_offers())
-                L(f"AdmiralBet web: {r}")
-            except (ProviderNotReady, SourceError) as e:
-                L(f"AdmiralBet web source unavailable: {e}")
-        events = upcoming_events(db, hours_ahead)
-        L(f"{len(events)} upcoming AdmiralBet events in the next {hours_ahead}h")
-        # 2) data + models
-        data = load_datasets()
-        arts = active_artifacts(db)
-        now = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
-        models: dict = {}
-        # only leagues the active model was validated on (other downloaded leagues are research data)
-        fb_data = data["football"]
-        fa = arts["football"]["artifact"] if arts["football"] else None
-        val_leagues = (getattr(fa, "metrics", {}) or {}).get("leagues") or list(settings["sources.football_leagues"])
-        if not fb_data.empty:
-            fb_data = fb_data[fb_data["league"].isin(val_leagues)]
-        if not fb_data.empty:
-            models["football"] = FootballModel(fb_data, fa if isinstance(fa, FootballArtifact) else None)
-            models["football"].prepare(now)
-        if not data["tennis"].empty:
-            ta = arts["tennis"]["artifact"] if arts["tennis"] else None
-            models["tennis"] = TennisModel(data["tennis"], calibrator=(ta or {}).get("calibrator"))
-            models["tennis"].prepare(now)
-            models["tennis_evidence"] = (ta or {}).get("evidence")
-        if not data["basketball"].empty:
-            models["basketball"] = BasketballModel(data["basketball"])
-            models["basketball"].prepare(now)
-        L("models ready: " + ", ".join(k for k in ("football", "tennis", "basketball") if k in models)
-          + f" | active versions: { {k: (v or {}).get('version') for k, v in arts.items()} }")
-        mapper = Mapper(data)
-        skipped: list[dict] = []
-        cands: list[BetCandidate] = []
-        analysed = 0
-        for ev in events:
-            sport = ev["sport"]
-            model = models.get(sport)
-            if model is None:
-                skipped.append({"event": ev["label"], "sport": sport, "reason": f"no {sport} dataset/model available"})
-                continue
-            mapping, why = getattr(mapper, sport)(ev)
-            if mapping is None:
-                skipped.append({"event": ev["label"], "sport": sport, "reason": why})
-                continue
-            db.execute("INSERT OR REPLACE INTO event_mapping(event_id, dataset, league, home, away, match_info_json) "
-                       "VALUES (?,?,?,?,?,?)", (ev["id"], mapping["dataset"], mapping.get("league"), mapping["home"],
-                                                mapping["away"], json.dumps(mapping)))
-            kickoff = pd.Timestamp(datetime.fromisoformat(ev["start_time"])).tz_convert(None)
-            offered = latest_odds(db, ev["id"])
-            if sport == "football":
-                pred = model.predict(mapping["league"], mapping["home"], mapping["away"], kickoff)
-                evidence = model.artifact.evidence
-            elif sport == "tennis":
-                pred = model.predict(mapping.get("league"), mapping["home"], mapping["away"], kickoff,
-                                     surface=mapping["surface"], best_of=mapping["best_of"])
-                evidence = models.get("tennis_evidence")
-            else:
-                lines_ = {"TOTAL": sorted({o.line for o in offered if o.market == "TOTAL"}),
-                          "SPREAD": sorted({o.line for o in offered if o.market == "SPREAD"})}
-                pred = model.predict(ev.get("league"), mapping["home"], mapping["away"], kickoff, lines=lines_)
-                evidence = None
-            if pred is None:
-                skipped.append({"event": ev["label"], "sport": sport, "reason": "insufficient historical data for model"})
-                continue
-            analysed += 1
-            pred.details["mapping"] = mapping
-            cs = evaluate_event(ev, offered, pred, settings, evidence=evidence,
-                                first_seen_odds=first_seen_map(db, ev["id"]),
-                                sport_backtested=(sport != "basketball"))
-            if not cs:
-                skipped.append({"event": ev["label"], "sport": sport,
-                                "reason": "no offered market that the model prices"})
-            for c in cs:
-                _upsert_prediction(db, run_id, c)
-            cands += cs
-        ranked = rank_candidates(cands)
-        qualified = [c for c in ranked if c.qualified]
-        new_paper = record_qualified(db, qualified, settings)
-        best = best_per_event(cands)
-        tk = build_tickets(best, settings)
-        risk = RiskManager(db)
-        stored_tickets = 0
-        for cat, tickets in tk["tickets"].items():
-            for t in tickets:
-                stake = risk.suggest_stake(t.suggested_stake_fraction)
-                db.insert("tickets", dict(run_id=run_id, created_at=utcnow(), category=cat,
-                                          legs_json=json.dumps(t.legs), total_odds=t.total_odds, est_prob=t.est_prob,
-                                          est_ev=t.est_ev, suggested_stake=stake,
-                                          risks_json=json.dumps({"risks": t.risks, "assumptions": t.assumptions,
-                                                                 "pessimistic_ev": t.pessimistic_ev,
-                                                                 "prob_method": t.prob_method})))
-                stored_tickets += 1
-        changes = check_value_changes(db, settings["filter.min_ev"])
-        moves = detect_moves(db)
-        rejection_reasons = Counter(r.split(" - ")[0].split(":")[0][:80] for c in ranked if not c.qualified
-                                    for r in c.reasons)
-        summary = {
-            "run_id": run_id, "events_found": len(events), "events_analysed": analysed, "events_skipped": len(skipped),
-            "skipped": skipped, "selections_evaluated": len(cands), "qualified_bets": len(qualified),
-            "qualified_events": len(best), "tickets": stored_tickets, "new_paper_bets": new_paper,
-            "avg_model_confidence": round(sum(c.confidence for c in cands) / len(cands), 1) if cands else None,
-            "message": tk["message"] if not qualified else (tk["message"] or None),
-            "no_bet": not qualified, "top_rejection_reasons": rejection_reasons.most_common(8),
-            "value_changes": changes, "odds_moves": moves[:50], "risk": risk.status(),
-        }
-        if not qualified:
-            summary["message"] = NO_BET_MESSAGE
-        L(f"analysed {analysed}, skipped {len(skipped)}, qualified {len(qualified)}, tickets {stored_tickets}")
-        db.execute("UPDATE analysis_runs SET finished_at=?, status='ok', summary_json=?, log=? WHERE id=?",
-                   (utcnow(), json.dumps(to_jsonable(summary)), "\n".join(lines), run_id))
-        return summary
-    except Exception as e:  # noqa: BLE001 - report every failure in the run record
-        L(f"FAILED: {e}")
-        db.execute("UPDATE analysis_runs SET finished_at=?, status='failed', summary_json=?, log=? WHERE id=?",
-                   (utcnow(), json.dumps({"error": str(e)}), "\n".join(lines) + "\n" + traceback.format_exc(), run_id))
-        return {"run_id": run_id, "error": str(e)}
+def run_daily_analysis(db: Database, hours_ahead: int = 72, log=print, trigger: str = "manual") -> dict:
+    """Runs the full multi-agent analysis (see app.agents). Kept as the single entry point used by the API,
+    the scheduler and the CLI."""
+    from ..agents.orchestrator import Orchestrator
+    return Orchestrator(db).run(hours_ahead=hours_ahead, trigger=trigger, log=log)

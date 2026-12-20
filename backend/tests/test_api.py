@@ -78,3 +78,32 @@ def test_paper_endpoints_empty_ledger(client):
     assert d["stats"]["chain"]["ok"] is True
     v = client.get("/api/paper/verify").json()
     assert v["ok"] is True and v["n"] == 0
+
+
+def test_agents_providers_and_full_run(client):
+    import time
+    a = client.get("/api/agents").json()
+    names = [x["name"] for x in a["agents"]]
+    assert names[0] == "risk_gate" and "final_decision" in names and names[-1] == "report"
+    assert not any(x["uses_llm"] and x["sets_probabilities"] for x in a["agents"])
+    prov = {p["key"]: p for p in client.get("/api/providers").json()}
+    assert prov["admiralbet_manual"]["implemented"] and not prov["admiralbet_web"]["implemented"]
+    assert not prov["oddspapi"]["implemented"]
+    assert prov["the_odds_api"]["supports_admiralbet"] is False
+    job = client.post("/api/agents/run", params={"hours": 48}).json()
+    for _ in range(200):
+        j = client.get(f"/api/jobs/{job['id']}").json()
+        if j["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert j["status"] == "done", j
+    assert j["result"]["no_bet"] is True and j["result"]["events_found"] == 0
+    run = client.get(f"/api/agents/runs/{j['result']['agent_run_id']}").json()
+    st = {s["agent"]: s["status"] for s in run["steps"]}
+    assert st["risk_gate"] in ("ok", "warning") and st["reference_odds"] == "skipped"
+    assert st["final_decision"] == "ok" and st["report"] == "ok"
+    assert run["progress"]["done"] == run["progress"]["total"]
+    assert client.get("/api/agents/runs").json()[0]["id"] == run["id"]
+    assert client.get("/api/data-points").json() == []
+    assert client.put("/api/settings", json={"providers.the_odds_api.sport_keys": "soccer"}).status_code == 400
+    assert client.put("/api/settings", json={"providers.the_odds_api.sport_keys": ["soccer_x"]}).status_code == 200
