@@ -43,3 +43,22 @@ dostupnost) i prikazuje se u Settings. Podržani putevi za kvote:
 Nisu javno dostupne. Backtest zato koristi Bet365 pre-match kvote kao najbližu zamenu za „kvotu u trenutku
 predikcije“, a Pinnacle closing kvote za CLV. Marža AdmiralBet-a je u praksi često veća od Bet365, pa su
 backtest rezultati za AdmiralBet **optimistični** — to je navedeno i u izveštaju.
+
+## Ponovna provera (decembar 2026)
+
+| Opcija | Nalaz |
+|---|---|
+| OddsPapi | Navodi `admiralbet.rs` kao bookmaker u feed-u ([stranica](https://oddspapi.io/sportsbooks/admiralbet.rs)). Ovo je jedina pronađena opcija koja izgleda kao **pre-match kvote AdmiralBet Srbija preko API-ja**. Licenca, cena, pokrivenost i kašnjenje **nisu provereni** (potreban nalog). |
+| The Odds API | AdmiralBet nije na spisku bookmaker-a ([the-odds-api.com](https://the-odds-api.com/)). |
+| Oddin.gg | Partnerstvo sa AdmiralBet BiH, ali samo za esport ([vest](https://oddin.gg/en/news/admiralbet-bosnia-oddin-gg-partnership)) — nije relevantno za Srbiju i fudbal/tenis. |
+| Sajt admiralbet.rs | Sportska ponuda je u iframe-u eksternog provajdera (Digitain). Čitanje tog iframe-a bi značilo zaobilaženje platforme, pa se **ne radi**. |
+
+**Zaključak:** pouzdana i dozvoljena automatska integracija trenutno ne postoji bez ugovora sa agregatorom.
+Preporučeni put je:
+1. Ručni uvoz (radi danas).
+2. OddsPapi probni nalog → provera uslova (da li dozvoljavaju ličnu analitičku upotrebu) → konektor kao nova
+   `OddsProvider` klasa, uz test na snimljenom odgovoru.
+3. Svaki uvezeni snimak se čuva (`odds_snapshots`). Paper trading ledger posle nekoliko meseci daje **prvi pravi
+   backtest na AdmiralBet kvotama** i CLV prema AdmiralBet closing kvoti.
+
+Sistem ostaje read-only: nema prijave, uplata ni postavljanja opklada, ni u jednoj od ovih opcija.

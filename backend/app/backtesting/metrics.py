@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 
 from ..probability_engine.calibration import expected_calibration_error, reliability_table
 
@@ -102,3 +103,48 @@ def optimal_blend_weight(p_model: np.ndarray, p_market: np.ndarray, y: np.ndarra
     i = int(np.argmin(losses))
     return {"w": float(grid[i]), "logloss_at_w": float(losses[i]), "logloss_market": float(losses[0]),
             "logloss_model": float(losses[-1])}
+
+
+def _blend_ll(Pm: np.ndarray, Pk: np.ndarray, y: np.ndarray, w: float) -> float:
+    P = w * Pm + (1 - w) * Pk
+    if P.ndim == 1:
+        return log_loss_binary(P, y)
+    return float(-np.mean(np.log(np.clip(P[np.arange(len(y)), y], 1e-12, 1))))
+
+
+def blend_evidence(p_model: np.ndarray, p_market: np.ndarray, y: np.ndarray, dates=None,
+                   n_boot: int = 300, seed: int = 7) -> dict:
+    """Model-vs-market blend weight with uncertainty.
+
+    * multiclass when p_model is (n, k) and y holds class indices (1X2), binary otherwise
+    * w is chosen on a grid in [0, 1]; its 95% interval comes from a weekly block bootstrap
+      (matches of the same week share information) re-optimising w in every resample
+    * significant = lower bound of w > 0, i.e. the model adds information beyond the de-vigged
+      market price with ~95% confidence. Production only uses w when this holds.
+    """
+    Pm, Pk, y = np.asarray(p_model, float), np.asarray(p_market, float), np.asarray(y)
+    grid = np.linspace(0, 1, 41)
+
+    def best(ix):
+        losses = [_blend_ll(Pm[ix], Pk[ix], y[ix], w) for w in grid]
+        i = int(np.argmin(losses))
+        return grid[i], losses
+
+    allix = np.arange(len(y))
+    w, losses = best(allix)
+    base = {"w": float(w), "logloss_at_w": float(min(losses)), "logloss_market": float(losses[0]),
+            "logloss_model": float(losses[-1]), "method": "multiclass" if Pm.ndim == 2 else "binary"}
+    if n_boot <= 0:
+        return base
+    if dates is not None:
+        wk = pd.to_datetime(pd.Series(dates)).dt.to_period("W").astype(str).to_numpy()
+        groups = [np.flatnonzero(wk == g) for g in np.unique(wk)]
+    else:
+        groups = [np.array([i]) for i in allix]
+    rng = np.random.default_rng(seed)
+    ws = []
+    for _ in range(n_boot):
+        pick = rng.integers(0, len(groups), len(groups))
+        ws.append(best(np.concatenate([groups[g] for g in pick]))[0])
+    lo, hi = np.percentile(ws, [2.5, 97.5])
+    return {**base, "w_ci95": [float(lo), float(hi)], "significant": bool(lo > 0), "n_boot": n_boot}

@@ -52,11 +52,13 @@ function BacktestReport({ id }: { id: number }) {
         </div>
         <div className="card">
           <h2>Evidence used by the value filter</h2>
-          <table><thead><tr><th>Market</th><th className="num">n</th><th className="num">Optimal model weight</th><th className="num">Log loss market → blend</th></tr></thead>
+          <table><thead><tr><th>Market</th><th className="num">n</th><th className="num">Optimal model weight</th><th className="num">95% CI</th><th>Used?</th><th className="num">Log loss market → blend</th></tr></thead>
             <tbody>{Object.entries(r.evidence || {}).map(([k, e]: any) => (
               <tr key={k}><td>{k}</td><td className="num">{e.n}</td><td className="num">{num(e.optimal_blend_weight, 3)}</td>
+                <td className="num tiny">{e.w_ci95 ? `${num(e.w_ci95[0], 2)} … ${num(e.w_ci95[1], 2)}` : "—"}</td>
+                <td>{e.significant === undefined ? <span className="tiny muted">legacy</span> : e.significant ? <Badge kind="good">yes</Badge> : <Badge kind="warn">no (CI includes 0)</Badge>}</td>
                 <td className="num tiny">{num(e.logloss_market, 4)} → {num(e.logloss_at_w, 4)}</td></tr>))}</tbody></table>
-          <div className="tiny muted" style={{ marginTop: 8 }}>Weight ≈ 0 means the model adds nothing beyond the market price for that market → no bets will qualify there.</div>
+          <div className="tiny muted" style={{ marginTop: 8 }}>Weight ≈ 0 means the model adds nothing beyond the market price for that market → no bets will qualify there. The weight is only used when its weekly-block bootstrap 95% CI excludes 0.</div>
         </div>
       </div>
       <div className="card">

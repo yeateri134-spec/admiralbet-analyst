@@ -36,7 +36,13 @@ COLMAP = {
     "B365>2.5": "bk_o25", "B365<2.5": "bk_u25", "B365C>2.5": "bkc_o25", "B365C<2.5": "bkc_u25",
     "P>2.5": "pin_o25", "P<2.5": "pin_u25", "PC>2.5": "pinc_o25", "PC<2.5": "pinc_u25",
     "Avg>2.5": "avg_o25", "Avg<2.5": "avg_u25",
+    # closing averages/maxima (the only odds in the "extra leagues" files)
+    "AvgCH": "avgc_1", "AvgCD": "avgc_x", "AvgCA": "avgc_2", "MaxCH": "maxc_1", "MaxCD": "maxc_x", "MaxCA": "maxc_2",
 }
+# Lower divisions in the standard per-season format (pre-match Bet365 odds available).
+LOWER_LEAGUES = ["E2", "E3", "EC", "SC0", "SC1", "SC2", "SC3", "B1", "G1", "T1", "SP2", "D2", "I2", "F2"]
+# "Extra leagues": one file per country with all seasons, closing odds only (Pinnacle/avg/max/Bet365 closing).
+EXTRA_LEAGUES = ["ARG", "AUT", "BRA", "CHN", "DNK", "FIN", "IRL", "JPN", "MEX", "NOR", "POL", "ROU", "SWE", "SWZ", "USA"]
 NUMERIC = [v for k, v in COLMAP.items() if v not in ("home", "away")]
 
 
@@ -118,6 +124,40 @@ class FootballDataUK:
             df = parse_csv(f.read_bytes(), lg, s)
             if not df.empty:
                 frames.append(df)
+        if not frames:
+            return pd.DataFrame(columns=["league", "season", "date", "home", "away", "hg", "ag"])
+        return pd.concat(frames, ignore_index=True).sort_values(["date", "league"]).reset_index(drop=True)
+
+    # ---------------------------------------------------------------- extra leagues
+    def download_extra(self, codes: list[str], log=print) -> list[str]:
+        d = CONFIG.raw_dir / "football_extra"
+        d.mkdir(parents=True, exist_ok=True)
+        got = []
+        for c in codes:
+            raw = self.http.get(f"{BASE}/new/{c}.csv", max_age_s=12 * 3600)
+            (d / f"{c}.csv").write_bytes(raw)
+            got.append(c)
+            log(f"downloaded extra league {c} ({len(raw)} bytes)")
+        return got
+
+    def load_extra(self, codes: list[str] | None = None, min_season_start: int = 2017) -> pd.DataFrame:
+        """Extra-league files -> same columns as `load`. season = start year of the season label
+        ("2024/2025" -> "2024", "2024" -> "2024")."""
+        d = CONFIG.raw_dir / "football_extra"
+        frames = []
+        for f in sorted(d.glob("*.csv")) if d.exists() else []:
+            if codes and f.stem not in codes:
+                continue
+            raw = read_raw(f.read_bytes())
+            if raw.empty or "Season" not in raw.columns:
+                continue
+            raw["Season"] = raw["Season"].astype(str).str.slice(0, 4)
+            for season, g in raw.groupby("Season"):
+                if not season.isdigit() or int(season) < min_season_start:
+                    continue
+                df = parse_df(g.drop(columns=["Div"], errors="ignore"), f.stem, season)
+                if not df.empty:
+                    frames.append(df)
         if not frames:
             return pd.DataFrame(columns=["league", "season", "date", "home", "away", "hg", "ag"])
         return pd.concat(frames, ignore_index=True).sort_values(["date", "league"]).reset_index(drop=True)

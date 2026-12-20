@@ -77,6 +77,12 @@ def model_weight(settings: dict, evidence: dict | None, market: str, confidence:
     ev = (evidence or {}).get(evidence_key(market, line))
     if ev and ev.get("n", 0) >= MIN_EVIDENCE_N and ev.get("optimal_blend_weight") is not None:
         base, src, ok = float(ev["optimal_blend_weight"]), f"walk-forward backtest (n={ev['n']})", True
+        if ev.get("significant") is False:
+            # the bootstrap interval of w includes 0: the model has not shown information beyond the
+            # market price, so it gets no weight (point estimates of w on noise would create fake edges)
+            lo, hi = ev.get("w_ci95", [0.0, 0.0])
+            base = 0.0
+            src = f"walk-forward backtest (n={ev['n']}): w={ev['optimal_blend_weight']:.2f}, 95% CI [{lo:.2f}, {hi:.2f}] includes 0 -> 0"
     else:
         base, src, ok = float(settings["filter.prior_model_weight"]), "prior (no out-of-sample evidence yet)", False
     return max(0.0, min(1.0, base * confidence / 100.0)), src, ok

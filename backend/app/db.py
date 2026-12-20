@@ -158,6 +158,29 @@ CREATE TABLE IF NOT EXISTS backtest_runs (
     report_json TEXT
 );
 
+-- Paper bets: frozen at decision time, hash-chained, settled from real results. Never placed anywhere.
+CREATE TABLE IF NOT EXISTS paper_bets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    sport TEXT, league TEXT, event_label TEXT, start_time TEXT NOT NULL,
+    market TEXT NOT NULL, selection TEXT NOT NULL, line REAL,
+    odds_taken REAL NOT NULL, model_version TEXT, model_prob REAL, adjusted_prob REAL, fair_market_prob REAL,
+    ev REAL, confidence REAL, data_quality REAL,
+    stake_flat REAL NOT NULL DEFAULT 1.0, kelly_fraction REAL NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'auto_qualified',
+    prev_hash TEXT NOT NULL, hash TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',          -- open | won | lost | void
+    settled_at TEXT, closing_odds REAL, closing_fair_prob REAL, clv REAL, pnl_flat REAL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_paper_sel ON paper_bets(event_id, market, selection, IFNULL(line,-999));
+-- Frozen fields may never change once written (settlement fields may).
+CREATE TRIGGER IF NOT EXISTS paper_bets_immutable BEFORE UPDATE OF created_at, event_id, market, selection, line,
+    odds_taken, model_prob, adjusted_prob, ev, hash, prev_hash ON paper_bets
+BEGIN SELECT RAISE(ABORT, 'paper bets are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS paper_bets_no_delete BEFORE DELETE ON paper_bets
+BEGIN SELECT RAISE(ABORT, 'paper bets cannot be deleted'); END;
+
 CREATE TABLE IF NOT EXISTS user_bets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ticket_id INTEGER REFERENCES tickets(id),

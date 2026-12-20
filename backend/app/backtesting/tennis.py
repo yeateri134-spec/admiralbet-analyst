@@ -15,7 +15,7 @@ from ..probability_engine.calibration import MarketCalibrator
 from ..probability_engine.tennis.model import VERSION, adjust_best_of, run_elo
 from ..value_detection.devig import fair_probabilities
 from ..value_detection.engine import SUSPICIOUS_EDGE
-from .metrics import (betting_summary, brier_binary, calibration_report, log_loss_binary, optimal_blend_weight)
+from .metrics import (betting_summary, blend_evidence, brier_binary, calibration_report, log_loss_binary, optimal_blend_weight)
 
 
 def _devig_pair(a, b):
@@ -33,8 +33,11 @@ def run_tennis_backtest(matches: pd.DataFrame, eval_years: list[int], settings: 
     df["year"] = df["date"].dt.year
     df["p_model"] = [adjust_best_of(p, int(b)) for p, b in zip(df["p_winner_bo3"], df["best_of"])]
     df["p_overall"] = [adjust_best_of(p, int(b)) for p, b in zip(df["p_overall"], df["best_of"])]
-    df["p_bk"] = [_devig_pair(a, b) for a, b in zip(df.get("bk_w"), df.get("bk_l"))]
-    df["p_pin"] = [_devig_pair(a, b) for a, b in zip(df.get("pin_w"), df.get("pin_l"))]
+    for c in ("bk_w", "bk_l", "pin_w", "pin_l"):
+        if c not in df.columns:
+            df[c] = np.nan          # source without odds (e.g. Sackmann): no market comparison possible
+    df["p_bk"] = [_devig_pair(a, b) for a, b in zip(df["bk_w"], df["bk_l"])]
+    df["p_pin"] = [_devig_pair(a, b) for a, b in zip(df["pin_w"], df["pin_l"])]
     df["experienced"] = (df["n_w"] >= min_matches) & (df["n_l"] >= min_matches)
 
     # orientation-free evaluation: each match contributes (p, 1) for the winner side;
@@ -112,8 +115,10 @@ def run_tennis_backtest(matches: pd.DataFrame, eval_years: list[int], settings: 
     emk = ev.dropna(subset=["p_bk"])
     pm_all, y_all = both_sides(emk, col)
     pk_all, _ = both_sides(emk, "p_bk")
-    ob = optimal_blend_weight(pm_all, pk_all, y_all)
-    evidence = {"ML": {"n": int(len(emk)), "optimal_blend_weight": ob["w"], **ob}}
+    evidence = {}
+    if len(emk) >= 100:
+        ob = blend_evidence(pm_all, pk_all, y_all, dates=np.repeat(emk["date"].to_numpy(), 2))
+        evidence = {"ML": {"n": int(len(emk)), "optimal_blend_weight": ob["w"], **ob}}
     final_cal = None
     if use_cal:
         p_all, y_all2 = both_sides(df[df["experienced"]], "p_model")

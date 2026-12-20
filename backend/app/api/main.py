@@ -248,6 +248,21 @@ def perf():
     return performance(get_db())
 
 
+@app.get("/api/paper")
+def paper(limit: int = 500):
+    from ..learning.paper import paper_stats
+    db = get_db()
+    rows = db.query("SELECT * FROM paper_bets ORDER BY id DESC LIMIT ?", (limit,))
+    return {"stats": paper_stats(db), "bets": rows,
+            "note": "Paper bets are simulated, recorded before kick-off and never placed with any bookmaker."}
+
+
+@app.get("/api/paper/verify")
+def paper_verify():
+    from ..learning.paper import verify_chain
+    return verify_chain(get_db())
+
+
 @app.get("/api/backtests")
 def backtests():
     rows = get_db().query("SELECT id, created_at, sport, model_version, metrics_json FROM backtest_runs ORDER BY id DESC")

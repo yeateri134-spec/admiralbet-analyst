@@ -10,11 +10,13 @@ import Tickets from "./pages/tickets/Tickets";
 import OddsMonitor from "./pages/matches/OddsMonitor";
 import History from "./pages/analytics/History";
 import Performance from "./pages/analytics/Performance";
+import PaperTrading from "./pages/analytics/PaperTrading";
 import Settings from "./pages/settings/Settings";
 
 const NAV = [
   ["/", "Overview"], ["/matches", "Today's Matches"], ["/value-bets", "Value Bets"], ["/tickets", "Ticket Builder"],
   ["/odds", "Odds Monitor"], ["/history", "Prediction History"], ["/performance", "Performance Analytics"],
+  ["/paper", "Paper Trading"],
   ["/settings", "Settings"],
 ];
 
@@ -44,6 +46,7 @@ function App() {
           <Route path="/odds" element={<OddsMonitor />} />
           <Route path="/history" element={<History />} />
           <Route path="/performance" element={<Performance />} />
+          <Route path="/paper" element={<PaperTrading />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
       </main>

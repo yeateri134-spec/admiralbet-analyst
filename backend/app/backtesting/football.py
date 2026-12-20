@@ -20,14 +20,15 @@ import pandas as pd
 
 from ..config import DEFAULT_SETTINGS
 from ..probability_engine.calibration import MarketCalibrator
-from ..probability_engine.football.dixon_coles import fit_dixon_coles, markets_from_matrix
+from ..probability_engine.football.dixon_coles import (SOT_BETA, blend_rates, fit_dixon_coles, markets_from_matrix,
+                                                       score_matrix, sot_conversion)
 from ..probability_engine.football.features import build_features
 from ..probability_engine.football.model import (BASE_VERSION, FootballArtifact, Stacker, confidence_from,
                                                  data_quality_from)
 from ..value_detection.devig import fair_probabilities
 from ..value_detection.engine import SUSPICIOUS_EDGE
-from .metrics import (betting_summary, brier_binary, brier_multi, calibration_report, log_loss_binary,
-                      log_loss_multi, optimal_blend_weight)
+from .metrics import (betting_summary, blend_evidence, brier_binary, brier_multi, calibration_report, log_loss_binary,
+                      log_loss_multi)
 
 SEL_1X2 = ["1", "X", "2"]
 
@@ -43,8 +44,10 @@ def _devig_cols(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
     return out
 
 
-def generate_oos(matches: pd.DataFrame, test_seasons: list[str], step_days: int = 7, log=print) -> pd.DataFrame:
-    """Out-of-sample Dixon-Coles predictions for every match of the test seasons."""
+def generate_oos(matches: pd.DataFrame, test_seasons: list[str], step_days: int = 7, log=print,
+                 goal_sot_beta: float = SOT_BETA) -> pd.DataFrame:
+    """Out-of-sample Dixon-Coles predictions for every match of the test seasons.
+    O/U and BTTS use the goals+shots-on-target blend exactly as production does (goal_sot_beta)."""
     feats, _ = build_features(matches)
     out = []
     step = pd.Timedelta(days=step_days)
@@ -53,13 +56,17 @@ def generate_oos(matches: pd.DataFrame, test_seasons: list[str], step_days: int 
         test = g[g["season"].isin(test_seasons)].sort_values("date")
         if test.empty:
             continue
-        t, end, prev = test["date"].min(), test["date"].max(), None
+        t, end, prev, prev_s = test["date"].min(), test["date"].max(), None, None
         n_fits = 0
         while t <= end:
             wnd = test[(test["date"] >= t) & (test["date"] < t + step)]
             if len(wnd):
                 fit = fit_dixon_coles(lg, t, init=prev)
                 n_fits += 1
+                conv = sot_conversion(lg, t) if goal_sot_beta > 0 else None
+                sfit = (fit_dixon_coles(lg, t, init=prev_s, goal_cols=("hst", "ast"))
+                        if conv is not None and fit is not None else None)
+                prev_s = sfit or prev_s
                 if fit is not None:
                     prev = fit
                     for idx, r in wnd.iterrows():
@@ -67,9 +74,15 @@ def generate_oos(matches: pd.DataFrame, test_seasons: list[str], step_days: int 
                         if m is None:
                             continue
                         p = markets_from_matrix(m)
+                        pg = p
+                        es = sfit.expected_goals(r["home"], r["away"]) if sfit is not None else None
+                        if es is not None:
+                            lam_b, mu_b = blend_rates(*fit.expected_goals(r["home"], r["away"]), *es, conv,
+                                                      goal_sot_beta)
+                            pg = markets_from_matrix(score_matrix(lam_b, mu_b, fit.rho))
                         out.append({"idx": idx, "dc_h": p[("1X2", "1", None)], "dc_d": p[("1X2", "X", None)],
-                                    "dc_a": p[("1X2", "2", None)], "dc_o25": p[("OU", "O", 2.5)],
-                                    "dc_btts": p[("BTTS", "Y", None)],
+                                    "dc_a": p[("1X2", "2", None)], "dc_o25": pg[("OU", "O", 2.5)],
+                                    "dc_btts": pg[("BTTS", "Y", None)], "dc_o25_goals_only": p[("OU", "O", 2.5)],
                                     "tw_min": min(fit.team_weight.get(r["home"], 0), fit.team_weight.get(r["away"], 0))})
             t += step
         log(f"  {league}: {n_fits} walk-forward refits")
@@ -179,19 +192,7 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
         for i, idx in enumerate(test.index):
             ou_preds["dc"].append((idx, o_dc[i]))
             ou_preds["dc_cal"].append((idx, o_cal[i]))
-        # model-vs-market blend weights learned on prior seasons only (for this season's betting sim)
-        bw = {}
-        tr_ok = train.dropna(subset=["mbk_h"])
-        if len(tr_ok) > 300:
-            Pm = tr_ok[["dc_h", "dc_d", "dc_a"]].to_numpy()
-            Pk = tr_ok[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()
-            Y = np.eye(3)[tr_ok["y1x2"].to_numpy()]
-            bw["1X2"] = optimal_blend_weight(Pm.ravel(), Pk.ravel(), Y.ravel())["w"]
-        tr_ou = train.dropna(subset=["mbk_o25"])
-        if len(tr_ou) > 300:
-            bw["OU:2.5"] = optimal_blend_weight(tr_ou["dc_o25"].to_numpy(), tr_ou["mbk_o25"].to_numpy(),
-                                                tr_ou["yo25"].to_numpy())["w"]
-        blend_w_by_season[S] = {"weights": bw, "calibrator": cal}
+        blend_w_by_season[S] = {"calibrator": cal}
         eval_parts.append(test)
         log(f"  season {S}: trained on {len(train)} prior OOS matches, evaluated {len(test)}")
 
@@ -244,6 +245,39 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
     btts_scores = {"dc": {"log_loss": log_loss_binary(ev["dc_btts"], ev["ybtts"]),
                           "brier": brier_binary(ev["dc_btts"], ev["ybtts"])},
                    "note": "No historical BTTS odds in source: cannot compare with market -> BTTS not validated."}
+
+    # --- model-vs-market blend weights for each season's betting simulation -----------------------------
+    # Learned only from seasons before S, using the SAME probabilities that are bet on (the chosen model).
+    # Earlier eval seasons provide OOS predictions of the chosen model; the warm-up season has none for
+    # stackers/calibrators, so for the first eval season the raw Dixon-Coles OOS probabilities stand in.
+    ev_idx = {S: np.flatnonzero(ev["season"].to_numpy() == S) for S in eval_seasons}
+    for S in eval_seasons:
+        if S not in blend_w_by_season:
+            continue
+        prior = np.concatenate([ev_idx[T] for T in eval_seasons if T < S] or [np.array([], int)])
+        bw, src = {}, {}
+        if chosen == "dc" or len(prior) < 300:
+            tr = oos[oos["season"] < S].dropna(subset=["mbk_h"])
+            Pm, Pk, yy = (tr[["dc_h", "dc_d", "dc_a"]].to_numpy(), tr[["mbk_h", "mbk_d", "mbk_a"]].to_numpy(),
+                          tr["y1x2"].to_numpy())
+            src["1X2"] = "dixon_coles_oos"
+        else:
+            sub = ev.iloc[prior]
+            ok = sub["mbk_h"].notna().to_numpy()
+            Pm, Pk, yy = (P_ch[prior][ok], sub[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()[ok], sub["y1x2"].to_numpy()[ok])
+            src["1X2"] = f"{chosen}_oos"
+        if len(yy) > 300:
+            bw["1X2"] = blend_evidence(Pm, Pk, yy, n_boot=0)["w"]
+        if ou_use_cal and len(prior) >= 300:
+            sub = ev.iloc[prior]
+            ok = sub["mbk_o25"].notna().to_numpy()
+            po, pk, yy = ou[prior][ok], sub["mbk_o25"].to_numpy()[ok], sub["yo25"].to_numpy()[ok]
+        else:
+            tr = oos[oos["season"] < S].dropna(subset=["mbk_o25"])
+            po, pk, yy = tr["dc_o25"].to_numpy(), tr["mbk_o25"].to_numpy(), tr["yo25"].to_numpy()
+        if len(yy) > 300:
+            bw["OU:2.5"] = blend_evidence(po, pk, yy, n_boot=0)["w"]
+        blend_w_by_season[S]["weights"], blend_w_by_season[S]["source"] = bw, src
 
     calib = {"1X2_home": calibration_report(P_ch[:, 0], (y == 0).astype(int)),
              "1X2_draw": calibration_report(P_ch[:, 1], (y == 1).astype(int)),
@@ -301,18 +335,19 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
     pos1 = ev.index.get_indexer(e1.index)
     if len(e1):
         Y = np.eye(3)[e1["y1x2"].to_numpy()]
-        ob = optimal_blend_weight(P_ch[pos1].ravel(), e1[["mbk_h", "mbk_d", "mbk_a"]].to_numpy().ravel(), Y.ravel())
+        ob = blend_evidence(P_ch[pos1], e1[["mbk_h", "mbk_d", "mbk_a"]].to_numpy(), e1["y1x2"].to_numpy(),
+                            dates=e1["date"])
         evidence["1X2"] = {"n": int(len(e1)), "optimal_blend_weight": ob["w"], **ob}
         # double chance = sums of 1X2 probabilities; validated against de-vigged market sums
         pdc = np.stack([P_ch[pos1, 0] + P_ch[pos1, 1], P_ch[pos1, 1] + P_ch[pos1, 2], P_ch[pos1, 0] + P_ch[pos1, 2]], 1)
         mk3 = e1[["mbk_h", "mbk_d", "mbk_a"]].to_numpy()
         mdc = np.stack([mk3[:, 0] + mk3[:, 1], mk3[:, 1] + mk3[:, 2], mk3[:, 0] + mk3[:, 2]], 1)
         ydc = np.stack([Y[:, 0] + Y[:, 1], Y[:, 1] + Y[:, 2], Y[:, 0] + Y[:, 2]], 1)
-        od = optimal_blend_weight(pdc.ravel(), mdc.ravel(), ydc.ravel())
+        od = blend_evidence(pdc.ravel(), mdc.ravel(), ydc.ravel().astype(int), dates=np.repeat(e1["date"].to_numpy(), 3))
         evidence["DC"] = {"n": int(len(e1)), "optimal_blend_weight": od["w"], **od,
                           "note": "validated via 1X2 sums vs de-vigged market sums; no historical DC odds"}
     if mko.any():
-        oo = optimal_blend_weight(ou[mko], ev.loc[mko, "mbk_o25"].to_numpy(), yo[mko])
+        oo = blend_evidence(ou[mko], ev.loc[mko, "mbk_o25"].to_numpy(), yo[mko], dates=ev.loc[mko, "date"])
         evidence["OU:2.5"] = {"n": int(mko.sum()), "optimal_blend_weight": oo["w"], **oo}
 
     # --- final artifact: trained on everything out-of-sample ----------------------------------------------
@@ -329,7 +364,8 @@ def run_football_backtest(matches: pd.DataFrame, test_seasons: list[str], settin
     artifact = FootballArtifact(version=version, use_stacker=chosen if chosen in kinds else None, stacker=stacker,
                                 calibrator=final_cal, evidence=evidence,
                                 metrics={"1x2_log_loss": model_scores[chosen]["log_loss"],
-                                         "n_eval": int(len(y)), "eval_seasons": eval_seasons})
+                                         "n_eval": int(len(y)), "eval_seasons": eval_seasons,
+                                         "leagues": sorted(ev["league"].unique().tolist())})
     report = {
         "sport": "football", "model_version": version, "test_seasons": test_seasons, "eval_seasons": eval_seasons,
         "leagues": sorted(ev["league"].unique().tolist()), "n_eval_matches": int(len(ev)),

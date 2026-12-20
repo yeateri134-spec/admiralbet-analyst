@@ -9,6 +9,7 @@ import pandas as pd
 from ..config import CONFIG
 from ..data_collection.sports_data.football_data_uk import FootballDataUK
 from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
+from ..data_collection.sports_data.tennis_sackmann import TennisSackmann
 from ..db import Database
 from ..learning.registry import active_version, load_artifact
 
@@ -26,6 +27,10 @@ def load_datasets(force: bool = False) -> dict:
             return _cache["datasets"]
         fb = FootballDataUK().load()
         tn = TennisDataUK().load()
+        if tn.empty:
+            # tennis-data.co.uk (has odds) is blocked from some networks; fall back to the Sackmann
+            # results archive (no odds -> model-only evaluation, recommendations stay unvalidated)
+            tn = TennisSackmann().load()
         bp = basketball_games_path()
         bb = pd.read_csv(bp, parse_dates=["date"]) if bp.exists() else pd.DataFrame()
         _cache["datasets"] = {"football": fb, "tennis": tn, "basketball": bb}

@@ -4,6 +4,9 @@
 |---|---|---|---|
 | football-data.co.uk (`mmz4281/{sezona}/{liga}.csv`, `fixtures.csv`) | Rezultati, šutevi, šutevi u okvir, kvote (Bet365 pre-match i closing, Pinnacle pre-match i closing, prosek/max) za 8 glavnih evropskih liga | Trening, backtest, CLV, settlement | Nema xG, sastava, povreda; rezultati se ažuriraju par puta nedeljno |
 | tennis-data.co.uk (`{godina}/{godina}.xlsx`, WTA `{godina}w/`) | ATP/WTA mečevi, podloga, rang, Bet365 i Pinnacle kvote | Tenis Elo, backtest, settlement | Nema serve/return statistika. Cloudflare može da odbije automatski pristup (vidi niže) |
+| Jeff Sackmann tennis_atp / tennis_wta (preko Hugging Face arhive `Aneeshers/tennis-sackmann-archive`) | ATP/WTA mečevi 2010–jun 2026, podloga, rang, serve statistike, ishod (W/O, RET, DEF) | Tenis Elo trening i backtest kad tennis-data.co.uk nije dostupan (`data_collection/sports_data/tennis_sackmann.py`) | **Nema kvota** → nema poređenja sa tržištem, tenis ne daje preporuke. Licenca **CC BY-NC-SA 4.0** (samo nekomercijalno, uz navođenje autora). Arhiva se završava u junu 2026 → nije sveža za tekuće mečeve |
+| football-data.co.uk niže lige (E2, E3, EC, SC0–SC3, B1, G1, T1, SP2, D2, I2, F2) | Isto kao glavne lige (rezultati, šutevi gde postoje, Bet365 pre-match i closing) | Istraživanje manje efikasnih liga (`app/research/football_lab.py`) | Ne koristi se u produkciji dok liga ne prođe validaciju |
+| football-data.co.uk „extra“ lige (`new/{KOD}.csv`: ARG, AUT, BRA, CHN, DNK, FIN, IRL, JPN, MEX, NOR, POL, ROU, SWE, SWZ, USA) | Rezultati + **samo closing** kvote (Pinnacle, Bet365, prosek, max) | Istraživanje | Nema šuteva ni pre-match kvota → poređenje samo sa closing tržištem |
 | AdmiralBet (ručni uvoz) | Aktuelne kvote koje korisnik prepiše | Value detekcija, monitoring | Tačnost zavisi od prepisa |
 | AdmiralBet (web) | — | Isključeno dok se ne verifikuje (vidi ADMIRALBET_INTEGRATION.md) | — |
 | Košarka (CSV `data/raw/basketball/games.csv`) | date, league, home, away, home_pts, away_pts | Eksperimentalni model | Nema ugrađenog besplatnog izvora |
@@ -16,9 +19,9 @@ Aliasi imena: `data/aliases.json` → `{"teams": {"ime na AdmiralBet-u": "ime u 
 ## Ručno preuzimanje (kada izvor odbije automatski pristup)
 
 Sistem ne zaobilazi Cloudflare, CAPTCHA ni 401/403/429. Na takav odgovor prijavljuje `SOURCE BLOCKED` i staje.
-Tokom razvoja tennis-data.co.uk je cloud IP adresi vraćao Cloudflare „Attention Required“, pa je tenis model
-**istreniran samo na simuliranim podacima u testovima**, ne na stvarnim. Sa kućne mreže sajt obično radi normalno.
-Ako ne radi:
+Tokom razvoja tennis-data.co.uk je cloud IP adresi vraćao Cloudflare „Attention Required“. Tenis je zato
+treniran na Sackmann arhivi (stvarni rezultati, bez kvota). Sa kućne mreže tennis-data.co.uk obično radi;
+tada `train tennis` automatski koristi njega i dobija poređenje sa tržištem. Ako ne radi:
 
 1. U pregledaču preuzmite `https://www.tennis-data.co.uk/2025/2025.xlsx` (ATP) i `.../2025w/2025.xlsx` (WTA),
    za svaku godinu koju želite.
@@ -26,3 +29,22 @@ Ako ne radi:
 3. `python -m app.cli train tennis --no-download`.
 
 Isto važi za fudbal: `data/raw/football/{LIGA}_{SEZONA}.csv`, npr. `E0_2526.csv`.
+
+## Istraživanje kvalitetnijih izvora (decembar 2026)
+
+Ništa od ovoga **nije** integrisano: nijedan izvor nije istovremeno besplatan, dozvoljen za ovu upotrebu i
+proveren. Konektor se piše tek kada se uslovi i šema mogu proveriti na stvarnom odgovoru.
+
+| Potreba | Izvor | Nalaz |
+|---|---|---|
+| xG | FBref | Od januara 2026 više nema Opta naprednih statistika ni xG ([Awful Announcing](https://awfulannouncing.com/soccer/sports-reference-pulls-advanced-data-agreement-violation-dispute.html)) |
+| xG | Understat | Nema zvaničnog API-ja; postoje samo scraperi trećih strana; uslovi korišćenja nisu potvrđeni → ne koristi se |
+| xG | Sportmonks | xG je plaćeni dodatak (od ~29 €/mesec, [cenovnik](https://www.sportmonks.com/football-api/plans-pricing)) — najrealnija licencirana opcija |
+| Sastavi, povrede | API-Football (api-sports) | Besplatno 100 zahteva/dan, endpointi za sastave i povrede ([api-football.com](https://api-football.com)); xG nije potvrđen |
+| Sastavi, povrede | football-data.org | Besplatno za 12 takmičenja; povrede/sastavi samo u plaćenim paketima |
+| Statistika igrača | KickoffAPI, OpenFoot ([sportsapis.dev](https://sportsapis.dev)) | Mlađi servisi, pokrivenost i licenca neprovereni |
+| Tenis sa kvotama | tennis-data.co.uk | Najbolji besplatni izvor (Bet365 + Pinnacle), ali iz cloud okruženja vraća Cloudflare 403 — ne zaobilazi se |
+
+**Preporuka:** jedan plaćeni licencirani izvor (npr. Sportmonks sa xG ili API-Football za sastave/povrede),
+pa test istom paired walk-forward procedurom kao SoT blend. Uvodi se samo ako out-of-sample poboljšanje
+ima CI koji isključuje nulu.

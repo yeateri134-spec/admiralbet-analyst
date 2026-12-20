@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -32,6 +33,7 @@ class DixonColesFit:
     team_weight: dict[str, float] = field(default_factory=dict)   # effective (decayed) match count per team
     team_last_match: dict[str, pd.Timestamp] = field(default_factory=dict)
     converged: bool = True
+    newcomer_prior: tuple[float, float] | None = None   # (attack, defence) prior mean for newly promoted teams
 
     def index(self, team: str) -> int | None:
         if not hasattr(self, "_idx"):
@@ -91,15 +93,59 @@ def markets_from_matrix(m: np.ndarray) -> dict[tuple, float]:
     return out
 
 
+# Shots-on-target blend for goal-total markets (O/U, BTTS).
+# Validated out of sample (8 leagues, 2023/24-2026/27, 9,918 matches; beta tuned on 2022/23 only):
+# paired log-loss change vs goals-only Dixon-Coles O/U2.5 -0.0052 [95% CI -0.0073,-0.0031],
+# O/U1.5 -0.0038, O/U3.5 -0.0053, BTTS -0.0035 (all CIs exclude 0). No significant change for 1X2,
+# so 1X2/double chance keep the goals-only rates. See app/research/football_lab.py.
+SOT_BETA = 0.5
+
+
+def sot_conversion(matches: pd.DataFrame, as_of: pd.Timestamp, days: int = 365) -> float | None:
+    """League goals per shot on target over the trailing window (None if shots are not available)."""
+    if "hst" not in matches or "ast" not in matches:
+        return None
+    h = matches[(matches["date"] < as_of) & (matches["date"] >= as_of - pd.Timedelta(days=days))]
+    h = h.dropna(subset=["hst", "ast", "hg", "ag"])
+    sot = float((h["hst"] + h["ast"]).sum())
+    if len(h) < 100 or sot <= 0:
+        return None
+    return float((h["hg"] + h["ag"]).sum()) / sot
+
+
+def blend_rates(lam: float, mu: float, lam_s: float, mu_s: float, conv: float, beta: float = SOT_BETA
+                ) -> tuple[float, float]:
+    """Geometric blend of goal-based and (shots-on-target x conversion) expected goals."""
+    return (math.exp((1 - beta) * math.log(lam) + beta * math.log(conv * lam_s)),
+            math.exp((1 - beta) * math.log(mu) + beta * math.log(conv * mu_s)))
+
+
+def newcomer_flags(df: pd.DataFrame, teams: list[str]) -> np.ndarray:
+    """1 for teams that did not play in this league in the previous season present in `df`
+    (i.e. promoted sides, or teams with no earlier history in the window), else 0."""
+    if "season" not in df.columns or df["season"].nunique() < 2:
+        return np.zeros(len(teams))
+    seasons = sorted(df["season"].unique())
+    cur, prev = seasons[-1], seasons[-2]
+    in_prev = set(df.loc[df["season"] == prev, "home"]) | set(df.loc[df["season"] == prev, "away"])
+    in_cur = set(df.loc[df["season"] == cur, "home"]) | set(df.loc[df["season"] == cur, "away"])
+    return np.array([1.0 if (t in in_cur and t not in in_prev) else 0.0 for t in teams])
+
+
 def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.0019,
                     ridge: float = 2.0, lookback_days: int = 3 * 365,
-                    init: DixonColesFit | None = None) -> DixonColesFit | None:
+                    init: DixonColesFit | None = None, newcomer_prior: bool = False,
+                    goal_cols: tuple[str, str] = ("hg", "ag")) -> DixonColesFit | None:
     """Fit on matches strictly before `as_of`.
 
-    matches: columns date, home, away, hg, ag.
+    matches: columns date, home, away, hg, ag (and season when newcomer_prior is used).
+    newcomer_prior: shrink promoted teams towards a jointly estimated "newcomer" mean
+      instead of the league average (promoted sides are usually weaker than average).
+    goal_cols: columns used as the scoring counts (e.g. ("hst", "ast") for a shots-on-target model).
     """
     df = matches[(matches["date"] < as_of) & (matches["date"] >= as_of - pd.Timedelta(days=lookback_days))]
-    df = df.dropna(subset=["hg", "ag"])
+    gh, ga = goal_cols
+    df = df.dropna(subset=[gh, ga])
     if len(df) < 60:
         return None
     teams = sorted(set(df["home"]) | set(df["away"]))
@@ -107,8 +153,10 @@ def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.00
     n = len(teams)
     hi = df["home"].map(idx).to_numpy()
     ai = df["away"].map(idx).to_numpy()
-    hg = df["hg"].to_numpy(dtype=float)
-    ag = df["ag"].to_numpy(dtype=float)
+    hg = df[gh].to_numpy(dtype=float)
+    ag = df[ga].to_numpy(dtype=float)
+    new = newcomer_flags(df, teams) if newcomer_prior else np.zeros(n)
+    use_new = bool(new.any())
     days = (as_of - df["date"]).dt.days.to_numpy(dtype=float)
     w = np.exp(-xi * days)
     w = w / w.mean()  # keeps the ridge strength comparable across sample sizes
@@ -122,6 +170,8 @@ def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.00
     def nll(theta: np.ndarray):
         att, dfn = theta[:n], theta[n:2 * n]
         home, rho, c = theta[2 * n], theta[2 * n + 1], theta[2 * n + 2]
+        na, nd = theta[2 * n + 3], theta[2 * n + 4]
+        ra, rd = att - na * new, dfn - nd * new          # deviations from the prior mean
         log_lam = c + att[hi] + dfn[ai] + home
         log_mu = c + att[ai] + dfn[hi]
         lam, mu = np.exp(log_lam), np.exp(log_mu)
@@ -132,7 +182,7 @@ def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.00
         tau[m11] = 1 - rho
         tau = np.maximum(tau, 1e-10)
         ll = np.log(tau) + hg * log_lam - lam + ag * log_mu - mu - const
-        obj = -(w * ll).sum() + 0.5 * ridge * (att @ att + dfn @ dfn)
+        obj = -(w * ll).sum() + 0.5 * ridge * (ra @ ra + rd @ rd)
 
         g_ll = hg - lam
         g_lm = ag - mu
@@ -150,11 +200,12 @@ def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.00
         g_lm *= w
         g_att = np.bincount(hi, g_ll, n) + np.bincount(ai, g_lm, n)
         g_def = np.bincount(ai, g_ll, n) + np.bincount(hi, g_lm, n)
-        grad = np.concatenate([-g_att + ridge * att, -g_def + ridge * dfn,
-                               [-g_ll.sum(), -(g_rho * w).sum(), -(g_ll.sum() + g_lm.sum())]])
+        grad = np.concatenate([-g_att + ridge * ra, -g_def + ridge * rd,
+                               [-g_ll.sum(), -(g_rho * w).sum(), -(g_ll.sum() + g_lm.sum()),
+                                -ridge * (ra @ new), -ridge * (rd @ new)]])
         return obj, grad
 
-    theta0 = np.zeros(2 * n + 3)
+    theta0 = np.zeros(2 * n + 5)
     theta0[2 * n] = 0.25
     theta0[2 * n + 1] = -0.05
     theta0[2 * n + 2] = np.log(max((hg.mean() + ag.mean()) / 2, 0.3))
@@ -165,7 +216,8 @@ def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.00
                 theta0[i] = init.attack[j]
                 theta0[n + i] = init.defence[j]
         theta0[2 * n], theta0[2 * n + 1], theta0[2 * n + 2] = init.home, init.rho, init.intercept
-    bounds = [(-3, 3)] * (2 * n) + [(-1, 1), (-0.25, 0.25), (-3, 3)]
+    bounds = [(-3, 3)] * (2 * n) + [(-1, 1), (-0.25, 0.25), (-3, 3)] + \
+             ([(-1.5, 1.5), (-1.5, 1.5)] if use_new else [(0, 0), (0, 0)])
     res = minimize(nll, theta0, jac=True, method="L-BFGS-B", bounds=bounds,
                    options={"maxiter": 500})
     th = res.x
@@ -176,4 +228,5 @@ def fit_dixon_coles(matches: pd.DataFrame, as_of: pd.Timestamp, xi: float = 0.00
     return DixonColesFit(teams=teams, attack=th[:n].copy(), defence=th[n:2 * n].copy(),
                          intercept=float(th[2 * n + 2]), home=float(th[2 * n]), rho=float(th[2 * n + 1]), as_of=as_of,
                          n_matches=len(df), team_weight=tw, team_last_match=last,
-                         converged=bool(res.success))
+                         converged=bool(res.success),
+                         newcomer_prior=(float(th[2 * n + 3]), float(th[2 * n + 4])) if use_new else None)

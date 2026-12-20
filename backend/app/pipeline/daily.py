@@ -22,6 +22,7 @@ from ..probability_engine.basketball.model import BasketballModel
 from ..probability_engine.football.model import FootballArtifact, FootballModel
 from ..probability_engine.tennis.model import TennisModel
 from ..risk_management.risk import RiskManager
+from ..learning.paper import record_qualified
 from ..ticket_builder.builder import NO_BET_MESSAGE, build_tickets
 from ..value_detection.engine import BetCandidate, best_per_event, evaluate_event, rank_candidates
 from .context import active_artifacts, load_datasets
@@ -153,9 +154,14 @@ def run_daily_analysis(db: Database, hours_ahead: int = 72, log=print) -> dict:
         arts = active_artifacts(db)
         now = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
         models: dict = {}
-        if not data["football"].empty:
-            fa = arts["football"]["artifact"] if arts["football"] else None
-            models["football"] = FootballModel(data["football"], fa if isinstance(fa, FootballArtifact) else None)
+        # only leagues the active model was validated on (other downloaded leagues are research data)
+        fb_data = data["football"]
+        fa = arts["football"]["artifact"] if arts["football"] else None
+        val_leagues = (getattr(fa, "metrics", {}) or {}).get("leagues") or list(settings["sources.football_leagues"])
+        if not fb_data.empty:
+            fb_data = fb_data[fb_data["league"].isin(val_leagues)]
+        if not fb_data.empty:
+            models["football"] = FootballModel(fb_data, fa if isinstance(fa, FootballArtifact) else None)
             models["football"].prepare(now)
         if not data["tennis"].empty:
             ta = arts["tennis"]["artifact"] if arts["tennis"] else None
@@ -214,6 +220,7 @@ def run_daily_analysis(db: Database, hours_ahead: int = 72, log=print) -> dict:
             cands += cs
         ranked = rank_candidates(cands)
         qualified = [c for c in ranked if c.qualified]
+        new_paper = record_qualified(db, qualified, settings)
         best = best_per_event(cands)
         tk = build_tickets(best, settings)
         risk = RiskManager(db)
@@ -235,7 +242,7 @@ def run_daily_analysis(db: Database, hours_ahead: int = 72, log=print) -> dict:
         summary = {
             "run_id": run_id, "events_found": len(events), "events_analysed": analysed, "events_skipped": len(skipped),
             "skipped": skipped, "selections_evaluated": len(cands), "qualified_bets": len(qualified),
-            "qualified_events": len(best), "tickets": stored_tickets,
+            "qualified_events": len(best), "tickets": stored_tickets, "new_paper_bets": new_paper,
             "avg_model_confidence": round(sum(c.confidence for c in cands) / len(cands), 1) if cands else None,
             "message": tk["message"] if not qualified else (tk["message"] or None),
             "no_bet": not qualified, "top_rejection_reasons": rejection_reasons.most_common(8),

@@ -18,4 +18,10 @@
    preporuke bez dokaza. To je moguće, ali se ne preporučuje i UI to jasno označava.
 10. **Promene izvora.** football-data.co.uk više ne objavljuje Pinnacle kvote (od sredine 2025/26). CLV koristi
     Bet365 closing kao zamenu, što je slabija referenca. tennis-data.co.uk može da blokira automatski pristup.
-11. **Tenis nije treniran na stvarnim podacima** u razvojnom okruženju. Potrebno je pokrenuti `train tennis` lokalno.
+11. **Tenis nema tržišni dokaz.** Treniran je na stvarnim rezultatima (Sackmann, CC BY-NC-SA, samo nekomercijalno),
+    ali bez kvota. Arhiva se završava u junu 2026, pa za tekuće mečeve treba svež izvor.
+12. **Nijedna liga nema dokazanu prednost** (29 testiranih liga, Holm korekcija). Pozitivni tačkasti yield-ovi
+    u pojedinim ligama su u granicama slučajnosti. Ne smeju se tumačiti kao prednost.
+13. **Paper trading meri sistem tek posle dovoljno uzorka.** Ispod 30 rešenih opklada prikazuje „Insufficient Data“,
+    ispod 500 „INSUFFICIENT SAMPLE“. Hash-chain štiti od naknadne izmene zapisa, ali ne od brisanja cele baze:
+    za produkciju je potreban spoljni backup/potpis glave lanca.

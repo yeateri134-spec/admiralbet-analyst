@@ -24,7 +24,8 @@ from sklearn.preprocessing import StandardScaler
 from ...domain import ModelPrediction
 from ..calibration import MarketCalibrator
 from ..elo import expected_score
-from .dixon_coles import DixonColesFit, fit_dixon_coles, markets_from_matrix
+from .dixon_coles import (SOT_BETA, DixonColesFit, blend_rates, fit_dixon_coles, markets_from_matrix, score_matrix,
+                          sot_conversion)
 from .features import FeatureState, build_features
 
 BASE_VERSION = "football-dc"
@@ -79,6 +80,13 @@ class FootballArtifact:
     # Evidence from out-of-sample testing used to weight model vs market.
     evidence: dict = field(default_factory=dict)
     metrics: dict = field(default_factory=dict)
+    # Weight of the shots-on-target model in O/U and BTTS expected goals (0 = goals only).
+    # Artifacts trained before this field existed load with 0.0 so their calibrators stay consistent.
+    goal_sot_beta: float = SOT_BETA
+
+    def __setstate__(self, state):
+        state.setdefault("goal_sot_beta", 0.0)
+        self.__dict__.update(state)
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +139,7 @@ class FootballModel:
         self.matches = matches
         self.artifact = artifact or FootballArtifact()
         self.fits: dict[str, DixonColesFit] = {}
+        self.sot_fits: dict[str, tuple[DixonColesFit, float]] = {}
         self.state: FeatureState | None = None
         self.as_of: pd.Timestamp | None = None
         self.has_shots = bool("hst" in matches and matches["hst"].notna().mean() > 0.8)
@@ -142,11 +151,18 @@ class FootballModel:
     def prepare(self, as_of: pd.Timestamp) -> None:
         self.as_of = as_of
         hist = self.matches[self.matches["date"] < as_of]
-        self.fits = {}
+        self.fits, self.sot_fits = {}, {}
+        beta = self.artifact.goal_sot_beta
         for league, g in hist.groupby("league"):
             fit = fit_dixon_coles(g, as_of)
             if fit is not None:
                 self.fits[league] = fit
+            if beta > 0 and fit is not None:
+                conv = sot_conversion(g, as_of)
+                gs = g.dropna(subset=["hst", "ast"]) if conv is not None else None
+                sfit = fit_dixon_coles(gs, as_of, goal_cols=("hst", "ast")) if gs is not None and len(gs) else None
+                if sfit is not None:
+                    self.sot_fits[league] = (sfit, conv)
         _, self.state = build_features(hist)
 
     def predict(self, league: str, home: str, away: str, kickoff: pd.Timestamp) -> ModelPrediction | None:
@@ -157,6 +173,17 @@ class FootballModel:
         if m is None:
             return None
         probs = markets_from_matrix(m)
+        goal_model = "dixon_coles_goals"
+        sot = self.sot_fits.get(league)
+        if sot is not None and self.artifact.goal_sot_beta > 0:
+            es = sot[0].expected_goals(home, away)
+            if es is not None:
+                lam_b, mu_b = blend_rates(*dc.expected_goals(home, away), *es, sot[1], self.artifact.goal_sot_beta)
+                pb = markets_from_matrix(score_matrix(lam_b, mu_b, dc.rho))
+                for k, v in pb.items():
+                    if k[0] in ("OU", "BTTS"):
+                        probs[k] = v
+                goal_model = f"dixon_coles_goals+sot_blend(beta={self.artifact.goal_sot_beta})"
         feats = self.state.snapshot(home, away, kickoff)
         dc_1x2 = (probs[("1X2", "1", None)], probs[("1X2", "X", None)], probs[("1X2", "2", None)])
         warnings: list[str] = []
@@ -198,6 +225,7 @@ class FootballModel:
             "confidence_components": conf_comp,
             "dc_fit": {"as_of": str(dc.as_of.date()), "n_matches": dc.n_matches, "home_adv": round(dc.home, 3),
                        "rho": round(dc.rho, 3)},
+            "goal_markets_model": goal_model,
             "components": ["dixon_coles"] + ([f"stacker_{self.artifact.use_stacker}"] if self.artifact.use_stacker else [])
                           + (["calibrated"] if self.artifact.calibrator else []),
         }

@@ -23,8 +23,8 @@ VERSION = "tennis-surface-elo-v1"
 SURFACES = ("Hard", "Clay", "Grass", "Carpet")
 
 
-def k_factor(n: int) -> float:
-    return 250.0 / ((n + 5) ** 0.4)
+def k_factor(n: int, num: float = 200.0, off: float = 5.0, exp: float = 0.4) -> float:
+    return num / ((n + off) ** exp)
 
 
 def bo3_to_set_prob(p: float) -> float:
@@ -44,6 +44,12 @@ class TennisState:
     n_surface: dict[tuple, int] = field(default_factory=lambda: defaultdict(int))
     history: dict[str, deque] = field(default_factory=lambda: defaultdict(lambda: deque(maxlen=120)))
     surface_weight: float = 0.5
+    k_num: float = 200.0
+    k_off: float = 5.0
+    k_exp: float = 0.4
+
+    def k(self, n: int) -> float:
+        return k_factor(n, self.k_num, self.k_off, self.k_exp)
 
     def prob(self, a: str, b: str, surface: str) -> tuple[float, float, float]:
         """(blended, overall-only, surface-only) probability that a beats b in a best-of-3."""
@@ -55,12 +61,12 @@ class TennisState:
 
     def update(self, winner: str, loser: str, surface: str, date: pd.Timestamp, k_mult: float = 1.0) -> None:
         e_o = expected_score(self.overall[winner], self.overall[loser])
-        kw, kl = k_factor(self.n_overall[winner]) * k_mult, k_factor(self.n_overall[loser]) * k_mult
+        kw, kl = self.k(self.n_overall[winner]) * k_mult, self.k(self.n_overall[loser]) * k_mult
         self.overall[winner] += kw * (1 - e_o)
         self.overall[loser] -= kl * (1 - e_o)
         e_s = expected_score(self.surface[(winner, surface)], self.surface[(loser, surface)])
-        kws = k_factor(self.n_surface[(winner, surface)]) * k_mult
-        kls = k_factor(self.n_surface[(loser, surface)]) * k_mult
+        kws = self.k(self.n_surface[(winner, surface)]) * k_mult
+        kls = self.k(self.n_surface[(loser, surface)]) * k_mult
         self.surface[(winner, surface)] += kws * (1 - e_s)
         self.surface[(loser, surface)] -= kls * (1 - e_s)
         self.n_overall[winner] += 1
@@ -99,11 +105,11 @@ def run_elo(matches: pd.DataFrame, state: TennisState | None = None, record: boo
                 out.append({"p_winner_bo3": p, "p_overall": p_o, "p_surface": p_s,
                             "n_w": state.n_overall[r["winner"]], "n_l": state.n_overall[r["loser"]]})
         for r in rows:
-            comment = str(r.get("comment") or "")
-            if comment.lower().startswith("walkover") or comment.lower().startswith("w/o"):
+            comment = str(r.get("comment") or "").lower()
+            if comment.startswith("walkover") or comment.startswith("w/o"):
                 continue
             state.update(r["winner"], r["loser"], r["surface"], r["date"],
-                         k_mult=0.5 if comment.lower().startswith("retired") else 1.0)
+                         k_mult=0.5 if comment.startswith(("retired", "disqualified")) else 1.0)
     return state, (pd.DataFrame(out, index=df.index) if record else None)
 
 
@@ -111,6 +117,9 @@ def adjust_best_of(p_bo3: float, best_of: int) -> float:
     if best_of == 5:
         return bo5_from_set_prob(bo3_to_set_prob(p_bo3))
     return p_bo3
+
+
+MIN_MATCHES = 20
 
 
 class TennisModel:
@@ -129,7 +138,9 @@ class TennisModel:
         self.state, _ = run_elo(self.matches[self.matches["date"] < as_of])
 
     def known(self, player: str) -> bool:
-        return self.state is not None and self.state.n_overall.get(player, 0) > 0
+        """Only players with enough rated matches: the out-of-sample validation covers matches where both
+        players have >= MIN_MATCHES prior matches, so predictions outside that population are unvalidated."""
+        return self.state is not None and self.state.n_overall.get(player, 0) >= MIN_MATCHES
 
     def predict(self, league: str | None, p1: str, p2: str, kickoff: pd.Timestamp,
                 surface: str | None = None, best_of: int = 3) -> ModelPrediction | None:

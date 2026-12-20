@@ -115,5 +115,9 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
             continue
         db.execute("UPDATE tickets SET result=?, settled_at=? WHERE id=?", (result, utcnow(), t["id"]))
         settled_tickets += 1
-    log(f"settled {settled_events} events, {settled_preds} predictions, {settled_tickets} tickets")
-    return {"events": settled_events, "predictions": settled_preds, "tickets": settled_tickets}
+    from .paper import settle_paper
+    settled_paper = settle_paper(db)
+    log(f"settled {settled_events} events, {settled_preds} predictions, {settled_tickets} tickets, "
+        f"{settled_paper} paper bets")
+    return {"events": settled_events, "predictions": settled_preds, "tickets": settled_tickets,
+            "paper_bets": settled_paper}

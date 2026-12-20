@@ -81,7 +81,7 @@ def test_settlement_flow(env):
     results = pd.DataFrame([{"league": "SIM", "home": "T0", "away": "T1", "hg": 2.0, "ag": 1.0,
                              "date": pd.Timestamp((datetime.now(timezone.utc) - timedelta(days=1)).date())}])
     out = settlement.settle(db, results, None, log=lambda *a: None)
-    assert out == {"events": 1, "predictions": 1, "tickets": 1}
+    assert out == {"events": 1, "predictions": 1, "tickets": 1, "paper_bets": 0}
     p = db.one("SELECT * FROM predictions WHERE event_id=?", (eid,))
     assert p["result"] == "won" and p["closing_odds"] == 1.9
     assert db.one("SELECT result FROM tickets")["result"] == "won"

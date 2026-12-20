@@ -11,6 +11,7 @@ from ..backtesting.football import run_football_backtest
 from ..backtesting.tennis import run_tennis_backtest
 from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
 from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
+from ..data_collection.sports_data.tennis_sackmann import TennisSackmann
 from ..db import Database, utcnow
 from ..learning.registry import register, save_artifact
 from .context import invalidate, load_datasets
@@ -73,6 +74,10 @@ def train_tennis(db: Database, download: bool = True, log=print) -> dict:
     if download:
         TennisDataUK().download(years, log=log)
         invalidate()
+        if load_datasets()["tennis"].empty:
+            log("tennis-data.co.uk unavailable - downloading the Sackmann results archive (no odds)")
+            TennisSackmann().download(years, log=log)
+            invalidate()
     df = load_datasets()["tennis"]
     if df.empty:
         raise RuntimeError("No tennis data available. Download failed or source not reachable.")

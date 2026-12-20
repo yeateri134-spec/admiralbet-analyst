@@ -13,7 +13,7 @@ AdmiralBet kvotama → value bets → tiketi po profilu rizika → praćenje rez
 # backend
 cd backend
 pip install -r requirements.txt
-python -m pytest -q                       # 70+ testova
+python -m pytest -q                       # 90+ testova
 
 # frontend (jednom)
 cd ../frontend && npm install && npm run build
@@ -34,6 +34,9 @@ ili `docker compose up --build` (podaci u `./data`).
 5. Pregled: Today's Matches → Match Analysis → Value Bets → Ticket Builder.
 6. Posle utakmica: **Settle finished events** (ili automatski na 6 h kada je automatizacija uključena).
 7. **Performance Analytics**: live praćenje + izveštaji backtesta (log loss vs tržište, kalibracija, CLV, ROI/yield sa CI).
+8. **Paper Trading**: svaka kvalifikovana selekcija se pre početka utakmice upisuje u nepromenljiv ledger
+   (hash-chain + SQLite trigeri) i automatski rešava. Prati flat i frakcioni Kelly ulog i CLV prema
+   poslednjoj AdmiralBet kvoti. Ništa se ne igra kod kladionice.
 
 CLI: `python -m app.cli {download,train,import-odds,analyze,settle,serve}`.
 
@@ -48,7 +51,8 @@ backend/app/
   risk_management/   budžet, limiti, kill switch
   odds_monitor/      kretanje kvota, nestanak vrednosti
   backtesting/       walk-forward fudbal/tenis, metrike
-  learning/          model registry, settlement, izveštaji i obrasci grešaka
+  learning/          model registry, settlement, paper trading ledger, izveštaji i obrasci grešaka
+  research/          istraživanja na istim OOS redovima (football_lab, tennis_lab) — ne menja produkciju
   pipeline/          daily analysis, training, poslovi i scheduler
   api/               FastAPI
 backend/tests/       testovi (simulirani podaci poznate istine — nikad se ne prikazuju kao stvarni)
@@ -61,10 +65,11 @@ documentation/       ARCHITECTURE, DEVELOPMENT_PLAN, ADMIRALBET_INTEGRATION, DAT
 Vidi `documentation/DEVELOPMENT_PLAN.md`. Ukratko:
 
 * **Stvarni backtest fudbala** (8 liga, 9.918 OOS utakmica): model je dobro kalibrisan, ali **ne pobeđuje tržište**
-  (1X2 log loss 0.9887 prema Bet365 0.9723). Zato sistem sa podrazumevanim podešavanjima trenutno **ne preporučuje
-  fudbalske opklade**. To je pošten rezultat, ne greška.
+  (1X2 log loss 0.9887 prema Bet365 0.9723; O/U 2.5 0.6774 prema 0.6688). Zato sistem sa podrazumevanim
+  podešavanjima trenutno **ne preporučuje fudbalske opklade**. To je pošten rezultat, ne greška.
+* Testirane su i 29 manje efikasnih liga (niže evropske + vanevropske): **ni u jednoj nije dokazana prednost**.
 * AdmiralBet ponuda se prikazuje u iframe-u eksternog provajdera, pa automatsko čitanje **nije implementirano**.
   Ručni uvoz radi.
-* Tenis nije treniran na stvarnim podacima jer je tennis-data.co.uk blokirao cloud IP. Pokrenite `train tennis`
-  lokalno.
+* Tenis je validiran na stvarnim rezultatima (Sackmann arhiva, 2010–jun 2026), ali ta arhiva **nema kvote**,
+  pa tenis ne daje preporuke dok ne postoji tržišni dokaz (tennis-data.co.uk sa mreže koja nije blokirana).
 * xG, povrede i sastavi **nisu** modelovani. Košarka je eksperimentalna i ne daje preporuke.

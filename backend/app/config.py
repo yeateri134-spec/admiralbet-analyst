@@ -68,6 +68,7 @@ DEFAULT_SETTINGS: dict = {
     "tickets.conservative_max_legs": 2,
     "tickets.balanced_max_legs": 3,
     "tickets.higher_risk_max_legs": 4,
+    "tickets.max_tickets_per_event": 2,   # one event may appear in at most this many tickets (all profiles)
     # --- sources ---------------------------------------------------------
     "sources.admiralbet_web_enabled": False,   # must be explicitly enabled after checking ToS
     "sources.admiralbet_base_url": "https://www.admiralbet.rs",

@@ -192,3 +192,32 @@ def test_odds_monitor_moves_and_value_gone(db):
     assert ch and ch[0]["status"] == "value_gone"
     check_value_changes(db, 0.03)
     assert len(db.query("SELECT * FROM alerts WHERE kind='value_gone'")) == 1   # deduplicated
+
+
+def test_stake_uses_pessimistic_kelly():
+    cands = make_cands(2)
+    e = evaluate_combo(cands[:1])
+    assert e["kelly_pess"] < e["kelly"]
+    r = build_tickets(cands, dict(DEFAULT_SETTINGS))
+    for prof, tickets in r["tickets"].items():
+        for t in tickets:
+            assert t.suggested_stake_fraction <= 0.25 + 1e-9
+            assert any("pessimistic" in a for a in t.assumptions)
+
+
+def test_event_exposure_capped_across_profiles():
+    cands = make_cands(5)
+    s = dict(DEFAULT_SETTINGS)
+    s["tickets.max_tickets_per_event"] = 1
+    r = build_tickets(cands, s)
+    seen = [l["event_id"] for ts in r["tickets"].values() for t in ts for l in t.legs]
+    assert len(seen) == len(set(seen))
+    s = dict(DEFAULT_SETTINGS)
+    s["risk.max_stake_pct"] = 0.5          # 0.5% of budget per event across all tickets
+    r = build_tickets(cands, s)
+    exposure: dict = {}
+    for ts in r["tickets"].values():
+        for t in ts:
+            for l in t.legs:
+                exposure[l["event_id"]] = exposure.get(l["event_id"], 0) + t.suggested_stake_fraction
+    assert all(v <= 0.005 + 1e-6 for v in exposure.values())

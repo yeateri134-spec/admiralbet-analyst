@@ -9,11 +9,13 @@ Legenda: ✅ radi i testirano · 🟡 radi uz navedeno ograničenje · ⛔ nije 
 | Arhitektura, SQLite šema, podešavanja | ✅ | `backend/app/db.py`, `config.py` |
 | Fudbal: Dixon-Coles + Elo + forma + stacking (LR/XGB) | ✅ | Trenirano na **stvarnim** podacima, 9.918 OOS utakmica |
 | Fudbal: kalibracija (Platt/izotonična), reliability, ECE | ✅ | Kalibracija se uključuje samo ako smanji log loss |
-| Tenis: surface Elo, best-of-5 | 🟡 | Testirano na simulaciji; stvarni podaci blokirani (Cloudflare) u razvojnom okruženju |
+| Tenis: surface Elo, best-of-5 | 🟡 | Validiran na **stvarnim** podacima (Sackmann, 57.564 OOS meča); nema kvota → nema preporuka |
 | Košarka: Elo MOV | 🟡 | Eksperimentalno, nikad ne daje preporuke |
 | De-vig (power/Shin/multiplikativno), EV, edge, skorovi | ✅ | |
 | Filter + „NO QUALIFIED BETS TODAY.“ | ✅ | Preporuka samo uz backtest dokaz po tržištu |
-| Ticket builder (3 profila, pesimistični EV, korelacija) | ✅ | |
+| Ticket builder (3 profila, pesimistični EV, korelacija) | ✅ | Kelly na pesimističnoj verovatnoći, limit izloženosti po događaju, nezavisnost empirijski proverena |
+| Paper trading (nepromenljiv hash-chain ledger, CLV, flat + Kelly) | ✅ | Strana „Paper Trading“, `/api/paper`, `/api/paper/verify` |
+| Istraživački modul (`app/research`) | ✅ | Paired OOS poređenja, log-pool test, studija 29 liga sa Holm korekcijom |
 | Risk management (budžet, % po tiketu, dnevni limit, kill switch) | ✅ | Bez Martingale, bez jurenja gubitaka |
 | Odds monitor (kretanje, nestanak vrednosti, alarmi) | ✅ | Radi nad uvezenim snimcima kvota |
 | Walk-forward backtest (log loss, Brier, ECE, ROI, yield+CI, drawdown, CLV) | ✅ | |
@@ -30,14 +32,23 @@ Legenda: ✅ radi i testirano · 🟡 radi uz navedeno ograničenje · ⛔ nije 
 Fudbal 1X2 log loss: model 0.9887, Bet365 0.9723, closing 0.9686. Težina modela = 0 → nema preporuka.
 Detalji: MODELS_AND_VALIDATION.md.
 
+## Stanje 20.12.2026
+* Urađeno: SoT blend za O/U/BTTS (značajno bolje OOS), CI za težinu modela, ispravke backtesta, tenis na stvarnim
+  podacima, paper trading, studija 29 manje efikasnih liga (bez dokazane prednosti), ticket builder sa robusnim ulogom.
+* I dalje: **nijedan model ne pobeđuje tržište**; sistem ispravno prikazuje „NO QUALIFIED BETS TODAY.“
+
 ## Faza 2 — sledeći koraci (po prioritetu)
-1. **Licencirani izvor AdmiralBet kvota** (agregator koji navodi AdmiralBet RS), posle provere licence i šeme.
-2. **Tenis na stvarnim podacima**: pokrenuti `train tennis` sa mreže gde tennis-data.co.uk nije blokiran.
-3. **Dodatne informacije za fudbal**: xG (licencirani izvor), potvrđeni sastavi pred utakmicu. Tek uz njih
-   je realno da model doda nešto tržištu.
-4. **Manje efikasne lige** (npr. E2/E3, SC1, B1, T1 iz istog izvora): ista validacija, posebna evidencija po ligi.
-5. Košarka: izvor istorijskih rezultata i kvota, pa backtest; do tada ostaje eksperimentalna.
-6. Live prikupljanje sopstvenih AdmiralBet snimaka kvota → backtest na stvarnim AdmiralBet kvotama i CLV.
+1. **Licencirani izvor AdmiralBet kvota** (OddsPapi navodi admiralbet.rs), posle provere licence i šeme.
+   Bez toga nema backtesta na stvarnim AdmiralBet kvotama.
+2. **Paper trading 3–6 meseci** na ručno uvezenim AdmiralBet kvotama. Tvrdnja tek posle ≥ 500 rešenih opklada,
+   uz CI yield-a iznad 0 i pozitivan CLV.
+3. **Informacije koje tržište ima a model nema**: potvrđeni sastavi i povrede (API-Football), xG (Sportmonks).
+   Ista paired OOS procedura; uvodi se samo uz CI koji isključuje 0.
+4. **Tenis sa kvotama**: tennis-data.co.uk sa mreže gde nije blokiran (tada `train tennis` dobija tržišni dokaz),
+   plus svež izvor rezultata posle juna 2026.
+5. Uvođenje serve/return statistika u tenis model (postoje u Sackmann arhivi).
+6. Košarka: izvor istorijskih rezultata i kvota, pa backtest; do tada ostaje eksperimentalna.
+7. Produkcija: autentifikacija API-ja, backup SQLite baze, monitoring zakazanih poslova, CI pipeline.
 
 ## Pravila koja ostaju i u fazi 2
 Read-only; nema lozinki u kodu; nema zaobilaženja CAPTCHA, prijave ili blokada; retrening samo kroz

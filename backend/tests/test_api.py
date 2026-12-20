@@ -67,3 +67,14 @@ def test_user_bet_bookkeeping(client):
     assert "Stake exceeds" in r["warnings"][0]
     st = client.post(f"/api/bets/{r['id']}/settle", json={"status": "lost"}).json()
     assert st["realised_pnl"] == -10
+
+
+def test_paper_endpoints_empty_ledger(client):
+    r = client.get("/api/paper")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["bets"] == [] and d["stats"]["n_total"] == 0
+    assert d["stats"]["verdict"].startswith("Insufficient Data")
+    assert d["stats"]["chain"]["ok"] is True
+    v = client.get("/api/paper/verify").json()
+    assert v["ok"] is True and v["n"] == 0
