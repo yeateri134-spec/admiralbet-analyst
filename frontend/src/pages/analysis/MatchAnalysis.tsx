@@ -1,7 +1,24 @@
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { num, pct, signedPct, when } from "../../api";
 import { LineChart } from "../../components/Charts";
-import { Badge, ErrorBox, Loading, Meter, Page, QualBadge, useApi } from "../../components/ui";
+import { Badge, Empty, ErrorBox, ExplainButton, Loading, Meter, Page, QualBadge, SaveButton, Section, useApi } from "../../components/ui";
+
+function Provenance({ eventId }: { eventId: number }) {
+  const { data } = useApi<any[]>(`/data-points?event_id=${eventId}`, [eventId]);
+  return (
+    <Section title="Data provenance">
+      {!data ? <Loading /> : !data.length ? <Empty>No external data points stored for this event (reference odds and injuries are fetched only when those providers are enabled in Data Providers).</Empty> : (
+        <table><thead><tr><th>Kind</th><th>Source</th><th>Source time</th><th>Collected</th><th>Validation</th><th>Content</th></tr></thead>
+          <tbody>{data.map((d) => (
+            <tr key={d.id}><td>{d.kind.replace(/_/g, " ")}</td><td className="tiny">{d.source}{d.source_ref ? <div className="muted mono">{d.source_ref}</div> : null}</td>
+              <td className="tiny">{when(d.source_ts)}</td><td className="tiny">{when(d.collected_at)}</td>
+              <td><Badge kind={d.validation_status === "ok" ? "good" : "warn"}>{d.validation_status}</Badge>{d.validation_notes && <div className="tiny muted">{d.validation_notes}</div>}</td>
+              <td><details><summary>view</summary><pre className="joblog mono" style={{ maxWidth: 420 }}>{JSON.stringify(d.payload, null, 1)}</pre></details></td></tr>))}
+          </tbody></table>)}
+      <div className="tiny muted" style={{ marginTop: 8 }}>AdmiralBet prices come from your import (source and capture time are in the line-movement table). Each external data point is stored with its source, time and a content hash.</div>
+    </Section>
+  );
+}
 
 function KV({ obj }: { obj: Record<string, any> | null | undefined }) {
   if (!obj) return <span className="muted">—</span>;
@@ -29,7 +46,8 @@ export default function MatchAnalysis() {
     (groups[k] = groups[k] || []).push(s);
   }
   return (
-    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · source: {e.source}</>}>
+    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · AdmiralBet prices from: {e.source}</>}
+      actions={<><Link to="/research" className="btn small">← All matches</Link><SaveButton kind="match" refId={e.id} title={`${e.label} (${e.league || e.sport})`} /></>}>
       {!preds.length && <div className="banner warn">This event has not been analysed (skipped or no analysis run). See the last run's skip reasons in Overview.</div>}
       {p0 && (
         <div className="grid g4">
@@ -46,7 +64,7 @@ export default function MatchAnalysis() {
           <h2>All evaluated selections</h2>
           <div className="table-wrap"><table>
             <thead><tr><th>Selection</th><th className="num">AdmiralBet odds</th><th className="num">Implied</th><th className="num">Fair (no margin)</th>
-              <th className="num">Model</th><th className="num">Adjusted</th><th className="num">EV</th><th>Status / reasons</th></tr></thead>
+              <th className="num">Model</th><th className="num">Adjusted</th><th className="num">EV</th><th>Status / reasons</th><th /></tr></thead>
             <tbody>{preds.map((p) => (
               <tr key={p.id}><td><b>{p.selection_label}</b><div className="tiny muted">{p.market}</div></td>
                 <td className="num">{num(p.odds)}</td><td className="num">{pct(p.implied_prob)}</td>
@@ -54,7 +72,8 @@ export default function MatchAnalysis() {
                 <td className="num">{pct(p.adjusted_prob)}</td>
                 <td className={`num ${p.ev > 0 ? "pos" : "neg"}`}>{signedPct(p.ev)}</td>
                 <td><QualBadge qualified={p.qualified} />
-                  {p.reasons?.reasons?.length > 0 && <ul className="plain tiny muted">{p.reasons.reasons.map((r: string) => <li key={r}>{r}</li>)}</ul>}</td></tr>))}
+                  {p.reasons?.reasons?.length > 0 && <ul className="plain tiny muted">{p.reasons.reasons.map((r: string) => <li key={r}>{r}</li>)}</ul>}</td>
+                <td><ExplainButton id={p.id} /></td></tr>))}
             </tbody></table></div>
           {preds.find((p) => p.qualified) && (
             <div className="banner info" style={{ marginTop: 12 }}>Why: {preds.find((p) => p.qualified).reasons.rationale}</div>)}
@@ -82,6 +101,7 @@ export default function MatchAnalysis() {
         </div>
       </div>
 
+      <div style={{ marginTop: 14 }}><Provenance eventId={e.id} /></div>
       <div className="card" style={{ marginTop: 14 }}>
         <h2>AdmiralBet line movement</h2>
         <div className="tiny muted" style={{ marginBottom: 10 }}>A price move is a market signal, not proof that an outcome became more or less likely.</div>

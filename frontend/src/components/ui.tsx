@@ -1,5 +1,9 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { api, post } from "../api";
+import { api, desktop, isDesktop, post } from "../api";
+
+/** Pages reload their data when an analysis run (or another global change) finishes. */
+export const REFRESH_EVENT = "aba:refresh";
+export const refreshAll = () => window.dispatchEvent(new Event(REFRESH_EVENT));
 
 export function useApi<T = any>(path: string | null, deps: any[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -17,6 +21,11 @@ export function useApi<T = any>(path: string | null, deps: any[] = []) {
       .finally(() => setLoading(false));
   };
   useEffect(reload, [path, ...deps]);
+  useEffect(() => {
+    const h = () => reload();
+    window.addEventListener(REFRESH_EVENT, h);
+    return () => window.removeEventListener(REFRESH_EVENT, h);
+  }, [path]);
   return { data, error, loading, reload };
 }
 
@@ -127,4 +136,99 @@ export function JobButton({ label, path, onDone, kind = "primary", confirm }: {
       )}
     </div>
   );
+}
+
+export function Modal({ title, onClose, children, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="overlay" onMouseDown={onClose}>
+      <div className="modal" style={wide ? { width: "min(1000px, 94vw)" } : undefined} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="mh"><b>{title}</b><button className="btn small" onClick={onClose}>Close</button></div>
+        <div className="mb">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Tabs({ tabs, value, onChange }: { tabs: [string, ReactNode][]; value: string; onChange: (k: string) => void }) {
+  return (
+    <div className="tabs">{tabs.map(([k, label]) => (
+      <div key={k} className={`tab ${value === k ? "active" : ""}`} onClick={() => onChange(k)}>{label}</div>))}</div>
+  );
+}
+
+export function Section({ title, actions, children, style }: { title: ReactNode; actions?: ReactNode; children: ReactNode; style?: any }) {
+  return (
+    <div className="card" style={style}>
+      <div className="card-head"><h2>{title}</h2>{actions && <div className="row">{actions}</div>}</div>
+      {children}
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="muted" style={{ padding: "6px 0" }}>{children}</div>;
+}
+
+/** Saves a file into the app's exports folder (desktop) or downloads it (browser). */
+function useSaver() {
+  const [msg, setMsg] = useState<ReactNode>(null);
+  const save = async (postPath: string, getPath: string) => {
+    if (!isDesktop()) { window.location.href = `/api${getPath}`; return; }
+    try {
+      const r = await post(postPath);
+      setMsg(<span className="tiny muted">Saved to {r.path} · <button className="btn link tiny" onClick={() => desktop("open_data_dir", { sub: "exports" })}>Open folder</button></span>);
+    } catch (e: any) { setMsg(<span className="tiny neg">{e.message}</span>); }
+  };
+  return { msg, save };
+}
+
+export function ExportButton({ dataset, label = "Export CSV" }: { dataset: string; label?: string }) {
+  const { msg, save } = useSaver();
+  return (<span className="row no-print" style={{ gap: 6 }}>
+    <button className="btn small" onClick={() => save(`/export/${dataset}`, `/export/${dataset}.csv`)}>{label}</button>{msg}</span>);
+}
+
+export function PdfButton({ runId, label = "PDF report" }: { runId?: number | null; label?: string }) {
+  const { msg, save } = useSaver();
+  const q = runId ? `?run_id=${runId}` : "";
+  return (<span className="row no-print" style={{ gap: 6 }}>
+    <button className="btn small" onClick={() => save(`/report/pdf${q}`, `/report/pdf${q}`)}>{label}</button>{msg}</span>);
+}
+
+export function ExplainButton({ id, label = "Why?" }: { id: number; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const show = async () => {
+    setOpen(true);
+    try { setData(await api(`/explain/${id}`)); } catch (e: any) { setErr(e.message); }
+  };
+  return (<>
+    <button className="btn small" onClick={(e) => { e.stopPropagation(); show(); }}>{label}</button>
+    {open && (
+      <Modal title={data?.title || "Explanation"} onClose={() => setOpen(false)}>
+        <ErrorBox error={err} />
+        {!data ? <Loading /> : (<div>
+          <ul className="plain">{data.points.map((p: string) => <li key={p}>{p}</li>)}</ul>
+          <div className={`banner ${data.verdict.startsWith("Qualified") ? "info" : "warn"}`} style={{ marginTop: 12 }}>{data.verdict}</div>
+          {data.notes?.length > 0 && <><h3>Limitations</h3><ul className="plain tiny">{data.notes.map((n: string) => <li key={n}>{n}</li>)}</ul></>}
+          <h3 style={{ marginTop: 12 }}>Data sources</h3>
+          <ul className="plain tiny muted">{data.sources.map((s: string) => <li key={s}>{s}</li>)}</ul>
+          <div className="tiny muted" style={{ marginTop: 10 }}>{data.disclaimer}</div>
+        </div>)}
+      </Modal>)}
+  </>);
+}
+
+export function SaveButton({ kind, refId, title }: { kind: "match" | "prediction" | "report"; refId: number; title: string }) {
+  const [state, setState] = useState<string | null>(null);
+  return (<button className="btn small" disabled={!!state} onClick={async () => {
+    const r = await post("/saved", { kind, ref_id: refId, title });
+    setState(r.duplicate ? "Already saved" : "Saved");
+  }}>{state || "☆ Save"}</button>);
 }

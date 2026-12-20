@@ -38,6 +38,7 @@ from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
 from ..core.migrations import current_version
 from ..core.security import LocalOnlyMiddleware, api_token
 from .routes_agents import router as agents_router
+from .routes_ui import router as ui_router
 
 automation: Automation | None = None
 
@@ -71,6 +72,10 @@ async def lifespan(app: FastAPI):
             log_.info(f"automatic backup {b['name']}")
     except Exception as e:  # noqa: BLE001
         log_.warning(f"automatic backup failed: {e}")
+    from ..agents.orchestrator import mark_interrupted
+    n = mark_interrupted(db)
+    if n:
+        log_.warning(f"{n} analysis run(s) were interrupted when the app last closed; marked as interrupted")
     automation = Automation(db, _refresh, _settle)
     yield
     automation.shutdown()
@@ -80,6 +85,7 @@ async def lifespan(app: FastAPI):
 APP_VERSION = "0.2.0"
 app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan)
 app.include_router(agents_router)
+app.include_router(ui_router)
 app.add_middleware(LocalOnlyMiddleware)
 
 
@@ -639,8 +645,14 @@ def import_template():
 if CONFIG.frontend_dist.exists():
     app.mount("/assets", StaticFiles(directory=CONFIG.frontend_dist / "assets"), name="assets")
 
+    _dist = CONFIG.frontend_dist.resolve()
+
     @app.get("/{path:path}")
     def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
-        return FileResponse(CONFIG.frontend_dist / "index.html")
+        f = (_dist / path).resolve()
+        # top-level static files of the build (logo, icons); never anything outside the build folder
+        if path and f.parent == _dist and f.is_file():
+            return FileResponse(f)
+        return FileResponse(_dist / "index.html")

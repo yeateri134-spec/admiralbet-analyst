@@ -52,7 +52,7 @@ class Contract:
 
 @dataclass
 class StepResult:
-    status: str = "ok"                       # ok | warning | skipped | failed | timeout
+    status: str = "ok"                       # ok | warning | skipped | failed | timeout | cancelled
     output: dict = field(default_factory=dict)     # values for the contract's 'provides' keys
     summary: dict = field(default_factory=dict)    # small JSON summary shown in the UI
     warnings: list[str] = field(default_factory=list)
@@ -97,7 +97,7 @@ class AgentContext:
 
     def check(self) -> None:
         if self.cancel.is_set():
-            raise Cancelled("step cancelled (timeout)")
+            raise Cancelled("step cancelled")
         if self.budget.remaining_s() <= 0:
             raise Cancelled("run time budget exhausted")
 

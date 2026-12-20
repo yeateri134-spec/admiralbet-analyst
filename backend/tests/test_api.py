@@ -107,3 +107,62 @@ def test_agents_providers_and_full_run(client):
     assert client.get("/api/data-points").json() == []
     assert client.put("/api/settings", json={"providers.the_odds_api.sport_keys": "soccer"}).status_code == 400
     assert client.put("/api/settings", json={"providers.the_odds_api.sport_keys": ["soccer_x"]}).status_code == 200
+
+
+def test_ui_endpoints(client, tmp_path, monkeypatch):
+    from app.config import CONFIG
+    monkeypatch.setattr(type(CONFIG), "data_dir", property(lambda self: tmp_path), raising=False)
+    from app.db import get_db
+    db = get_db()
+    start = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    eid = db.upsert_event("hockey", "KHL", start, "Team A", "Team B", "admiralbet_manual", "h1")
+    fid = db.upsert_event("football", "E0", start, "Arsenal", "Chelsea", "admiralbet_manual", "f1")
+    for sel, o in (("1", 2.0), ("X", 3.5), ("2", 4.0)):
+        db.add_odds_snapshot(fid, "admiralbet_manual", "1X2", sel, None, o, datetime.now(timezone.utc).isoformat())
+    db.add_odds_snapshot(fid, "admiralbet_manual", "1X2", "1", None, 2.1, datetime.now(timezone.utc).isoformat())
+    pid = db.insert("predictions", dict(event_id=fid, created_at="x", sport="football", league="E0",
+                                        event_label="Arsenal - Chelsea", start_time=start, market="1X2", selection="1",
+                                        line=None, odds=2.1, implied_prob=0.476, fair_market_prob=0.46, model_prob=0.5,
+                                        adjusted_prob=0.49, ev=0.029, confidence=70, data_quality=80, risk_score=30,
+                                        value_score=55, qualified=1, model_version="t",
+                                        reasons_json='{"reasons": [], "notes": [], "rationale": "r"}',
+                                        details_json='{"mapping": {"dataset": "football-data.co.uk"}}'))
+    other = client.get("/api/sports/other").json()
+    assert other["status"] == "INSUFFICIENT MODEL DATA" and other["by_sport"]["hockey"][0]["id"] == eid
+    fb = client.get("/api/sports/football").json()
+    assert fb["events"][0]["n_qualified"] == 1 and fb["model"] is None
+    assert client.get("/api/sports/cricket").status_code == 404
+    s = client.get("/api/search", params={"q": "arsen"}).json()
+    assert s["events"][0]["id"] == fid and s["predictions"][0]["id"] == pid
+    oi = client.get("/api/odds/intel").json()
+    ev = [e for e in oi["events"] if e["id"] == fid][0]
+    m = ev["markets"][0]
+    assert abs(m["margin"] - (1 / 2.1 + 1 / 3.5 + 1 / 4.0 - 1)) < 1e-9
+    home = [x for x in m["selections"] if x["selection"] == "1"][0]
+    assert home["opening"] == 2.0 and home["current"] == 2.1 and home["movement_pct"] == 5.0
+    vv = client.get("/api/value/views").json()
+    assert vv["best_singles"][0]["id"] == pid and vv["best_value"][0]["id"] == pid
+    pc = client.get("/api/performance/center").json()
+    assert set(pc) == {"backtest", "paper", "real", "tracked"} and "Not money" in pc["paper"]["label"]
+    assert "Actual money" in pc["real"]["label"] and pc["real"]["stats"]["yield_"] == "Insufficient Data"
+    d = client.get("/api/research/discovery").json()
+    assert d["tested"] == 0 and d["discoveries"] == []
+    ex = client.get(f"/api/explain/{pid}").json()
+    assert ex["verdict"].startswith("Qualified") and any("2.10" in p for p in ex["points"])
+    assert any("football-data.co.uk" in x for x in ex["sources"])
+    sv = client.post("/api/saved", json={"kind": "match", "title": "Arsenal - Chelsea", "ref_id": fid}).json()
+    assert client.post("/api/saved", json={"kind": "match", "title": "x", "ref_id": fid}).json()["duplicate"]
+    assert client.get("/api/saved").json()[0]["id"] == sv["id"]
+    client.delete(f"/api/saved/{sv['id']}")
+    assert client.get("/api/saved").json() == []
+    csv_r = client.get("/api/export/predictions.csv")
+    assert csv_r.status_code == 200 and "Arsenal - Chelsea" in csv_r.text
+    assert client.get("/api/export/secrets.csv").status_code == 404
+    pdf = client.get("/api/report/pdf")
+    assert pdf.content.startswith(b"%PDF-1.4") and pdf.headers["content-type"] == "application/pdf"
+
+
+def test_benjamini_hochberg():
+    from app.api.routes_ui import benjamini_hochberg
+    q = benjamini_hochberg([0.01, 0.04, 0.03, 0.5])
+    assert [round(x, 4) for x in q] == [0.04, 0.0533, 0.0533, 0.5]

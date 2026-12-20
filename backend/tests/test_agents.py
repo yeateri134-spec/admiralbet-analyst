@@ -222,3 +222,57 @@ def test_api_football_envelope(db, monkeypatch):
     r = api_football.APIFootball(db, "K").fixtures_on("2026-12-21")
     assert r["fixtures"][0]["id"] == 7 and r["discarded"] == 1
     assert seen["headers"]["x-apisports-key"] == "K"
+
+
+def test_user_stop_cancels_current_step_and_skips_the_rest(db):
+    import threading
+
+    from app.agents.orchestrator import request_stop
+    started = threading.Event()
+
+    def long(ctx):
+        started.set()
+        while True:
+            ctx.check()
+            time.sleep(0.01)
+
+    agents = [mk("long", long, provides=("a",), timeout_s=30),
+              mk("after", lambda ctx: StepResult(output={"summary": {"ok": True}}), provides=("summary",))]
+    box = {}
+    th = threading.Thread(target=lambda: box.setdefault("out", Orchestrator(db, agents).run()))
+    th.start()
+    assert started.wait(5)
+    rid = db.one("SELECT id FROM agent_runs WHERE status='running'")["id"]
+    t0 = time.monotonic()
+    request_stop(rid)
+    th.join(10)
+    assert not th.is_alive() and time.monotonic() - t0 < 5
+    d = run_detail(db, rid)
+    st = {s["agent"]: s["status"] for s in d["steps"]}
+    assert st == {"long": "cancelled", "after": "skipped"}
+    assert d["status"] == "cancelled"
+    assert "stopped by the user" in box["out"]["error"] and box["out"]["no_bet"] is True
+
+
+def test_kill_switch_during_run_aborts_remaining_steps(db):
+    def flip(ctx):
+        ctx.db.set_settings({"risk.system_stopped": True})
+        return StepResult(output={"a": 1})
+
+    agents = [mk("flip", flip, provides=("a",)),
+              mk("after", lambda ctx: StepResult(output={"summary": {"ok": True}}), provides=("summary",))]
+    out = Orchestrator(db, agents).run()
+    d = run_detail(db, out["agent_run_id"])
+    assert {s["agent"]: s["status"] for s in d["steps"]} == {"flip": "ok", "after": "skipped"}
+    assert "kill switch" in out["error"]
+
+
+def test_runs_left_running_are_marked_interrupted(db):
+    from app.agents.orchestrator import mark_interrupted
+    from app.db import utcnow
+    rid = db.insert("agent_runs", dict(started_at=utcnow(), status="running", trigger="manual"))
+    db.insert("agent_steps", dict(run_id=rid, agent="x", seq=0, status="running"))
+    assert mark_interrupted(db) == 1
+    d = run_detail(db, rid)
+    assert d["status"] == "interrupted" and d["steps"][0]["status"] == "interrupted"
+    assert mark_interrupted(db) == 0

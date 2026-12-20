@@ -1,12 +1,51 @@
 import { useState } from "react";
 import { num, pct, post, signedPct, when } from "../../api";
-import { Badge, ErrorBox, Loading, NoBet, Page, useApi } from "../../components/ui";
+import { Link } from "react-router-dom";
+import { Badge, ErrorBox, ExplainButton, ExportButton, Loading, NoBet, Page, PdfButton, useApi } from "../../components/ui";
 
 const CATS: [string, string, string][] = [
+  ["best_singles", "Best singles", "One selection per event: the strongest qualified selection of each match. Singles avoid compounding the margin."],
+  ["best_value", "Best value", "Qualified selections with the highest estimated EV, as singles. Higher EV usually means higher odds and more variance."],
   ["conservative", "Conservative", "Lower risk. Only well-supported selections; singles preferred, at most 2 legs."],
   ["balanced", "Balanced", "Quality value bets, moderate total risk, correlation controlled (one leg per event)."],
   ["higher_risk", "Higher risk", "Higher total odds, still statistically justified. Legs are never added just to raise the odds."],
 ];
+
+function RecordBet({ ticketId, odds, onDone }: { ticketId?: number; odds: number; onDone: () => void }) {
+  const [stake, setStake] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async () => {
+    try {
+      const r = await post("/bets", { ticket_id: ticketId ?? null, stake: Number(stake), total_odds: odds });
+      setMsg(r.warnings?.length ? `Recorded with warnings: ${r.warnings.join(" ")}` : "Recorded as a real bet (Performance Center → Real).");
+      onDone();
+    } catch (e: any) { setMsg(e.message); }
+  };
+  return (<span className="row tiny" style={{ gap: 6 }}>
+    <input type="number" min="0" step="0.5" placeholder="stake you placed" value={stake} onChange={(e) => setStake(e.target.value)} style={{ width: 130 }} />
+    <button className="btn small" disabled={!(Number(stake) > 0)} onClick={save}>Record real bet</button>{msg && <span className="muted">{msg}</span>}</span>);
+}
+
+function SingleCard({ p }: { p: any }) {
+  return (
+    <div className="ticket">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <div><b><Link to={`/research/${p.event_id}`}>{p.event_label}</Link></b> <span className="tiny muted">· {p.league} · {when(p.start_time)}</span></div>
+        <div><b>{p.selection_label}</b> @ <b>{num(p.odds)}</b></div>
+      </div>
+      <div className="kpis" style={{ marginTop: 10 }}>
+        <div className="kpi"><div className="l">Est. probability</div><div className="v">{pct(p.adjusted_prob)}</div></div>
+        <div className="kpi"><div className="l">AdmiralBet implied</div><div className="v">{pct(p.implied_prob)}</div></div>
+        <div className="kpi"><div className="l">Est. EV</div><div className={`v ${p.ev > 0 ? "pos" : "neg"}`}>{signedPct(p.ev)}</div></div>
+        <div className="kpi"><div className="l">Confidence</div><div className="v">{Math.round(p.confidence)}</div></div>
+        <div className="kpi"><div className="l">Data quality</div><div className="v">{Math.round(p.data_quality)}</div></div>
+      </div>
+      <div className="tiny muted" style={{ marginTop: 6 }}>{p.reasons?.rationale}</div>
+      <div className="row" style={{ marginTop: 10 }}><ExplainButton id={p.id} label="Why this selection?" />
+        <RecordBet odds={p.odds} onDone={() => undefined} /></div>
+    </div>
+  );
+}
 
 function TicketCard({ t, onChange }: { t: any; onChange: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
@@ -51,6 +90,7 @@ function TicketCard({ t, onChange }: { t: any; onChange: () => void }) {
           <button className="btn" onClick={() => decide("rejected_by_user")}>Reject</button>
           <span className="tiny muted">The system never places bets — you place it yourself on AdmiralBet.</span>
         </div>)}
+      {t.status === "accepted_by_user" && <div style={{ marginTop: 10 }}><RecordBet ticketId={t.id} odds={t.total_odds} onDone={onChange} /></div>}
       {msg && <div className="tiny muted" style={{ marginTop: 6 }}>{msg}</div>}
     </div>
   );
@@ -58,21 +98,25 @@ function TicketCard({ t, onChange }: { t: any; onChange: () => void }) {
 
 export default function Tickets() {
   const { data, error, reload } = useApi("/tickets");
+  const { data: views } = useApi("/value/views");
   const [cat, setCat] = useState("conservative");
   if (error) return <ErrorBox error={error} />;
-  if (!data) return <Loading />;
-  const list = data.tickets[cat] as any[];
-  const none = !Object.values(data.tickets).some((l: any) => l.length);
+  if (!data || !views) return <Loading />;
+  const all: Record<string, any[]> = { ...data.tickets, best_singles: views.best_singles, best_value: views.best_value };
+  const list = all[cat] as any[];
+  const none = !Object.values(all).some((l: any) => l.length);
+  const singles = cat === "best_singles" || cat === "best_value";
   return (
-    <Page title="Ticket Builder" sub="Tickets from the latest analysis run. Review and confirm manually.">
+    <Page title="AI Ticket Builder" sub="Tickets from the latest analysis run, built only from qualified selections with correlation control (one leg per event). Review and confirm manually."
+      actions={<><ExportButton dataset="tickets" /><PdfButton runId={data.run_id > 0 ? data.run_id : null} /></>}>
       {data.risk.warnings.map((w: string) => <div key={w} className="banner warn">⚠ {w}</div>)}
       {none ? <NoBet why={data.message && data.message !== "NO QUALIFIED BETS TODAY." ? data.message : undefined} /> : (
         <>
           <div className="tabs">{CATS.map(([k, label]) => (
-            <div key={k} className={`tab ${cat === k ? "active" : ""}`} onClick={() => setCat(k)}>{label} ({data.tickets[k].length})</div>))}</div>
+            <div key={k} className={`tab ${cat === k ? "active" : ""}`} onClick={() => setCat(k)}>{label} ({all[k].length})</div>))}</div>
           <div className="sub" style={{ marginBottom: 12 }}>{CATS.find((c) => c[0] === cat)![2]}</div>
           {list.length === 0 ? <div className="card muted">No ticket meets the {cat.replace("_", " ")} profile's limits today. That is a valid outcome — nothing is forced.</div>
-            : <div className="grid">{list.map((t) => <TicketCard key={t.id} t={t} onChange={reload} />)}</div>}
+            : <div className="grid">{list.map((t) => singles ? <SingleCard key={t.id} p={t} /> : <TicketCard key={t.id} t={t} onChange={reload} />)}</div>}
         </>)}
     </Page>
   );

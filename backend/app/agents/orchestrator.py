@@ -25,6 +25,25 @@ from .pipeline import PIPELINE
 
 PROB_FIELDS = ("model_prob", "adjusted_prob", "ev", "odds", "fair_market_prob")
 
+_stop_requests: set[int] = set()
+_stop_lock = threading.Lock()
+
+
+def request_stop(run_id: int) -> None:
+    """Asks a running run to stop: the current step is cancelled and the remaining steps are skipped."""
+    with _stop_lock:
+        _stop_requests.add(run_id)
+
+
+def mark_interrupted(db: Database) -> int:
+    """Runs left 'running' by a process that ended (app closed mid-run) are marked interrupted at startup."""
+    n = db.execute("UPDATE agent_runs SET status='interrupted', finished_at=? WHERE status='running'",
+                   (utcnow(),)).rowcount
+    db.execute("UPDATE agent_steps SET status='interrupted' WHERE status IN ('running','pending') AND run_id IN "
+               "(SELECT id FROM agent_runs WHERE status='interrupted')")
+    db.execute("UPDATE analysis_runs SET status='failed', finished_at=? WHERE status='running'", (utcnow(),))
+    return n
+
 
 def _snapshot(state: dict) -> dict:
     return {id(c): (tuple(getattr(c, f) for f in PROB_FIELDS), c.qualified) for c in state.get("candidates", [])}
@@ -73,8 +92,13 @@ class Orchestrator:
 
         state: dict = {"hours_ahead": hours_ahead, "analysis_run_id": analysis_run_id, "agent_run_id": run_id}
         aborted: str | None = None
+        self._run_id = run_id
         for a in self.agents:
             c, sid = a.contract, step_ids[a.contract.name]
+            if not aborted:
+                aborted = self._stop_reason()
+                if aborted:
+                    L(aborted)
             if aborted:
                 self._finish(sid, StepResult("skipped", summary={"reason": "run stopped earlier"}), 0, 0)
                 continue
@@ -102,7 +126,7 @@ class Orchestrator:
             self._finish(sid, res, ms, calls)
             L(f"{c.title}: {res.status}" + (f" ({res.error})" if res.error else "")
               + (f" ({res.summary.get('reason')})" if res.status == "skipped" and res.summary.get("reason") else ""))
-            if res.status in ("failed", "timeout") and c.critical:
+            if res.status == "cancelled" or (res.status in ("failed", "timeout") and c.critical):
                 aborted = res.error or f"{c.title} {res.status}"
         summary = state.get("summary")
         if aborted or summary is None:
@@ -113,8 +137,11 @@ class Orchestrator:
         db.execute("UPDATE analysis_runs SET finished_at=?, status=?, summary_json=?, log=? WHERE id=?",
                    (utcnow(), "ok" if ok else "failed", json.dumps(to_jsonable(summary)), "\n".join(lines),
                     analysis_run_id))
+        with _stop_lock:
+            stopped = run_id in _stop_requests
+            _stop_requests.discard(run_id)
         db.execute("UPDATE agent_runs SET finished_at=?, status=?, usage_json=?, decision_json=? WHERE id=?",
-                   (utcnow(), "done" if ok else "failed", json.dumps(budget.usage()),
+                   (utcnow(), "done" if ok else "cancelled" if stopped else "failed", json.dumps(budget.usage()),
                     json.dumps(to_jsonable(state.get("decision") or {"no_bet": True, "reason": summary.get("error")})),
                     run_id))
         return summary
@@ -138,16 +165,32 @@ class Orchestrator:
         th = threading.Thread(target=target, daemon=True, name=f"agent-{a.contract.name}")
         th.start()
         limit = max(0.05, min(a.contract.timeout_s, budget.remaining_s()))
-        th.join(limit)
+        deadline = time.monotonic() + limit
+        stop = None
+        while th.is_alive() and time.monotonic() < deadline:
+            th.join(min(0.5, max(0.01, deadline - time.monotonic())))
+            stop = self._stop_reason() if th.is_alive() else None
+            if stop:
+                break
         if th.is_alive():
             ctx.cancel.set()
             th.join(5.0)
-            res = StepResult("timeout", error=f"exceeded {limit:.1f}s; output discarded")
+            res = (StepResult("cancelled", error=f"{stop}; output discarded") if stop
+                   else StepResult("timeout", error=f"exceeded {limit:.1f}s; output discarded"))
         else:
             res = box.get("res")
             if not isinstance(res, StepResult):
                 res = StepResult("failed", error="agent returned no valid result")
         return res, round((time.perf_counter() - t0) * 1000), ctx.meter.used
+
+    def _stop_reason(self) -> str | None:
+        rid = getattr(self, "_run_id", None)
+        with _stop_lock:
+            if rid in _stop_requests:
+                return "Run stopped by the user"
+        if self.db.get_settings().get("risk.system_stopped"):
+            return "System stopped (kill switch) during the run"
+        return None
 
     def _finish(self, sid: int, res: StepResult, ms: int, calls: int) -> None:
         self.db.execute("UPDATE agent_steps SET status=?, finished_at=?, duration_ms=?, output_json=?, "

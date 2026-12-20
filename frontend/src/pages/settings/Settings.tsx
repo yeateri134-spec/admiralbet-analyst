@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, post, put } from "../../api";
-import { Badge, ErrorBox, JobButton, Loading, Page, useApi } from "../../components/ui";
+import { api, desktop, isDesktop, post, put, when } from "../../api";
+import { Badge, Empty, ErrorBox, Loading, Page, Section, refreshAll, useApi } from "../../components/ui";
 
-type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" };
+type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" | "text" };
 
 const RISK: Field[] = [
   { key: "risk.max_budget", label: "Maximum budget", hint: "Total money you allow yourself to plan with. Stake suggestions are disabled until set." },
@@ -20,18 +20,30 @@ const FILTER: Field[] = [
   { key: "filter.max_odds_drift_pct", label: "Max adverse odds move (%)", step: "0.5" },
   { key: "filter.require_backtest", label: "Require backtest evidence per market (turning this off allows unvalidated bets, flagged as such)", type: "bool" },
 ];
+const DECISION: Field[] = [
+  { key: "decision.max_odds_age_hours", label: "Max age of AdmiralBet prices (hours)", step: "1", hint: "Older prices send a selection to manual review." },
+  { key: "decision.max_dataset_age_days", label: "Max age of the historical dataset (days)" },
+  { key: "decision.require_value_vs_reference", label: "Require value against other bookmakers' consensus (when available)", type: "bool" },
+  { key: "decision.max_reference_disagreement", label: "Max model vs consensus gap (probability)", step: "0.01" },
+  { key: "decision.injury_review_min_missing", label: "Missing players that trigger manual review" },
+  { key: "agents.max_api_calls_per_run", label: "External API calls per analysis run (hard cap)" },
+  { key: "agents.max_run_seconds", label: "Max duration of an analysis run (seconds)" },
+];
 const AUTO: Field[] = [
   { key: "automation.refresh_minutes", label: "Periodic refresh (minutes, 0 = off, min 15)" },
   { key: "sources.football_seasons_back", label: "Football seasons of history" },
   { key: "sources.tennis_years_back", label: "Tennis years of history" },
   { key: "sources.admiralbet_web_enabled", label: "Enable AdmiralBet web source (only after checking the site's terms)", type: "bool" },
+  { key: "update.repo", label: "Update check: GitHub repository (owner/name)", type: "text" },
 ];
 
 function Form({ fields, values, onChange }: { fields: Field[]; values: any; onChange: (k: string, v: any) => void }) {
   return (
     <div className="form-grid">{fields.map((f) => (
       <label key={f.key} className="field">{f.label}
-        {f.type === "bool" ? (
+        {f.type === "text" ? (
+          <input type="text" value={values[f.key] ?? ""} onChange={(e) => onChange(f.key, e.target.value)} />
+        ) : f.type === "bool" ? (
           <select value={values[f.key] ? "1" : "0"} onChange={(e) => onChange(f.key, e.target.value === "1")}>
             <option value="1">Yes</option><option value="0">No</option></select>
         ) : (
@@ -44,41 +56,69 @@ function Form({ fields, values, onChange }: { fields: Field[]; values: any; onCh
   );
 }
 
-function ImportOdds() {
-  const [text, setText] = useState("");
-  const [res, setRes] = useState<any>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [tpl, setTpl] = useState<any>(null);
-  useEffect(() => { api("/import/template").then(setTpl); }, []);
-  const submit = async () => {
-    setErr(null); setRes(null);
-    try { setRes(await post("/import/odds", { text, format: text.trim().startsWith("[") || text.trim().startsWith("{") ? "json" : "csv" })); }
-    catch (e: any) { setErr(e.message); }
+function SystemPanel() {
+  const { data: info } = useApi("/system/info");
+  const { data: backups, reload: reloadBackups } = useApi<any[]>("/system/backups");
+  const [self, setSelf] = useState<any>(null);
+  const [upd, setUpd] = useState<any>(null);
+  const [logs, setLogs] = useState<any[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (name: string, fn: () => Promise<void>) => {
+    setBusy(name); setMsg(null);
+    try { await fn(); } catch (e: any) { setMsg(e.message); } finally { setBusy(null); }
   };
   return (
-    <div className="card">
-      <h2>Import AdmiralBet odds</h2>
-      <div className="tiny muted" style={{ marginBottom: 8 }}>Paste the odds exactly as shown on admiralbet.rs (CSV or JSON rows). Serbian notations work: 1, X, 2, 1X, X2, 12, GG/NG, 0-2, 3+ … Re-importing later records a new odds snapshot for line-movement tracking.</div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={tpl?.csv} />
-      <div className="row" style={{ marginTop: 8 }}>
-        <button className="btn primary" onClick={submit} disabled={!text.trim()}>Import</button>
-        <button className="btn" onClick={() => setText(tpl?.csv || "")}>Insert format example</button>
-        <span className="tiny muted">{tpl?.note}</span>
+    <Section title="System">
+      {info && <div className="kv" style={{ marginBottom: 12 }}>
+        <span className="k">Version</span><span>{info.version} (database schema v{info.schema_version})</span>
+        <span className="k">Data folder</span><span className="mono">{info.data_dir}</span>
+        <span className="k">Database size</span><span>{(info.db_bytes / 1048576).toFixed(1)} MB</span>
+        <span className="k">Mode</span><span>{info.desktop_mode ? "Desktop (local API protected by a per-launch token)" : "Browser / development"} · read-only</span>
+        <span className="k">Credential store</span><span>{info.secure_store ? "available" : "not available"}</span>
+      </div>}
+      <div className="row">
+        <button className="btn small" disabled={busy === "self"} onClick={() => run("self", async () => setSelf(await api("/system/selftest")))}>{busy === "self" ? "Testing…" : "Run self-test"}</button>
+        <button className="btn small" disabled={busy === "upd"} onClick={() => run("upd", async () => setUpd(await api("/system/update-check")))}>Check for updates</button>
+        <button className="btn small" onClick={() => run("logs", async () => setLogs(await api("/system/logs?n=300")))}>Show recent logs</button>
+        {isDesktop() && <>
+          <button className="btn small" onClick={() => desktop("open_data_dir", {})}>Open data folder</button>
+          <button className="btn small" onClick={() => desktop("open_data_dir", { sub: "logs" })}>Open logs folder</button>
+          <button className="btn small" onClick={() => desktop("open_data_dir", { sub: "exports" })}>Open exports folder</button>
+        </>}
       </div>
-      <ErrorBox error={err} />
-      {res && (
-        <div style={{ marginTop: 10 }}>
-          <Badge kind={res.errors.length ? "warn" : "good"}>{res.parsed_events} events · {res.parsed_odds} odds · {res.stored.new_odds_snapshots} new snapshots</Badge>
-          {res.errors.length > 0 && <ul className="plain tiny neg">{res.errors.map((e: string) => <li key={e}>{e}</li>)}</ul>}
-        </div>)}
-    </div>
+      {msg && <div className="banner bad" style={{ marginTop: 10 }}>⚠ {msg}</div>}
+      {self && <div style={{ marginTop: 10 }}><Badge kind={self.ok ? "good" : "bad"}>{self.ok ? "self-test passed" : "self-test FAILED"}</Badge>
+        <table style={{ marginTop: 6 }}><tbody>{self.checks.map((c: any) => (
+          <tr key={c.check}><td>{c.check}</td><td>{c.ok ? <Badge kind="good">ok</Badge> : <Badge kind="bad">failed</Badge>}</td><td className="num tiny">{c.ms} ms</td><td className="tiny muted">{c.detail}</td></tr>))}</tbody></table></div>}
+      {upd && <div className="banner info" style={{ marginTop: 10 }}><div>
+        {upd.status === "update_available" ? <>Version {upd.latest} is available (you have {upd.current}). <a href={upd.url} target="_blank" rel="noreferrer">Release page</a></>
+          : upd.status === "up_to_date" ? <>You have the latest release ({upd.current}).</>
+            : <>Update check: {upd.status}{upd.message ? ` · ${upd.message}` : ""}.</>}
+        <div className="tiny muted">{upd.note}</div></div></div>}
+      {logs && <pre className="joblog mono" style={{ marginTop: 10 }}>{logs.map((l: any) => `${l.ts || l.time || ""} ${l.level || ""} ${l.logger || ""} ${l.msg || l.message || JSON.stringify(l)}`).join("\n") || "(empty)"}</pre>}
+      <h3 style={{ marginTop: 16 }}>Backups</h3>
+      <div className="row" style={{ marginBottom: 8 }}>
+        <button className="btn small" disabled={busy === "bk"} onClick={() => run("bk", async () => { const b = await post("/system/backups"); setMsg(null); reloadBackups(); setSelf(null); alertOk(`Backup ${b.name} created.`); })}>Create backup now</button>
+        {isDesktop() && <button className="btn small" onClick={() => desktop("open_data_dir", { sub: "backups" })}>Open backups folder</button>}
+        <span className="tiny muted">A backup is also made automatically once a day at start-up.</span>
+      </div>
+      {!backups ? <Loading /> : !backups.length ? <Empty>No backups yet.</Empty> : (
+        <table><tbody>{backups.map((b) => (
+          <tr key={b.name}><td className="mono tiny">{b.name}</td><td className="tiny">{when(b.created)}</td><td className="num tiny">{(b.bytes / 1048576).toFixed(1)} MB</td>
+            <td className="num"><button className="btn small" onClick={() => run("rs", async () => {
+              if (!window.confirm(`Restore ${b.name}? The current database is backed up first, then replaced.`)) return;
+              await post(`/system/backups/${encodeURIComponent(b.name)}/restore`); reloadBackups(); refreshAll(); alertOk(`Restored ${b.name}.`);
+            })}>Restore</button></td></tr>))}</tbody></table>)}
+    </Section>
   );
 }
+
+function alertOk(text: string) { window.alert(text); }
 
 export default function Settings() {
   const { data, error, reload } = useApi("/settings");
   const { data: risk, reload: reloadRisk } = useApi("/risk");
-  const { data: models, reload: reloadModels } = useApi<any[]>("/models");
   const [vals, setVals] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
@@ -89,15 +129,16 @@ export default function Settings() {
   const change = (k: string, v: any) => setVals({ ...vals, [k]: v });
   const save = async () => {
     setSaveErr(null);
-    const keys = [...RISK, ...FILTER, ...AUTO].map((f) => f.key);
+    const keys = [...RISK, ...FILTER, ...DECISION, ...AUTO].map((f) => f.key);
     try {
       await put("/settings", Object.fromEntries(keys.map((k) => [k, vals[k]])));
-      setMsg("Saved."); reload(); reloadRisk();
+      setMsg("Saved."); reload(); reloadRisk(); refreshAll();
     } catch (e: any) { setSaveErr(e.message); }
   };
   const toggle = async () => {
+    if (!risk.system_stopped && !window.confirm("Stop the system? Analysis, automation and recommendations stop immediately, including a run in progress.")) return;
     await post(risk.system_stopped ? "/system/start" : "/system/stop");
-    reload(); reloadRisk();
+    reload(); reloadRisk(); refreshAll();
   };
   return (
     <Page title="Settings" actions={<button className="btn primary" onClick={save}>Save settings</button>}>
@@ -120,24 +161,9 @@ export default function Settings() {
         <div className="tiny muted" style={{ marginTop: 10 }}>Staking bankroll {risk.staking_bankroll} · realised P&amp;L {risk.realised_pnl} · today {risk.today_pnl} · open exposure {risk.open_exposure}. No Martingale, no loss chasing, no automatic deposits or bets.</div>
       </div>
       <div className="card"><h2>Value filter</h2><Form fields={FILTER} values={vals} onChange={change} /></div>
-      <ImportOdds />
-      <div className="card">
-        <h2>Data &amp; models</h2>
-        <div className="tiny muted" style={{ marginBottom: 10 }}>Training = download history → walk-forward backtest → model comparison → register version (promoted only if not worse out-of-sample).</div>
-        <div className="grid g2">
-          <JobButton label="Train football (download + backtest)" path="/training/football" kind="" onDone={reloadModels} />
-          <JobButton label="Train tennis (download + backtest)" path="/training/tennis" kind="" onDone={reloadModels} />
-          <JobButton label="Settle finished events" path="/settle" kind="" />
-        </div>
-        <h3 style={{ marginTop: 16 }}>Model versions</h3>
-        {!models?.length ? <div className="muted">No models registered.</div> : (
-          <table><thead><tr><th>Sport</th><th>Version</th><th>Status</th><th>Metrics</th><th /></tr></thead>
-            <tbody>{models.map((m) => (
-              <tr key={m.version}><td>{m.sport}</td><td className="mono">{m.version}</td>
-                <td><Badge kind={m.status === "active" ? "good" : ""}>{m.status}</Badge></td><td className="mono tiny">{m.metrics_json}</td>
-                <td>{m.status !== "active" && <button className="btn" onClick={async () => { await post(`/models/${m.sport}/${m.version}/promote`); reloadModels(); }}>Promote</button>}</td></tr>))}
-            </tbody></table>)}
-      </div>
+      <div className="card"><h2>Final decision checks &amp; agent budgets</h2>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>These checks can only send a qualified selection to manual review; they never qualify one.</div>
+        <Form fields={DECISION} values={vals} onChange={change} /></div>
       <div className="card">
         <h2>Automation &amp; sources</h2>
         <Form fields={AUTO} values={vals} onChange={change} />
@@ -146,6 +172,7 @@ export default function Settings() {
         </div>
         {probe && <pre className="joblog mono" style={{ marginTop: 8 }}>{JSON.stringify(probe, null, 2)}</pre>}
       </div>
+      <SystemPanel />
     </Page>
   );
 }

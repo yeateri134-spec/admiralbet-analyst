@@ -1,139 +1,110 @@
 import { useState } from "react";
-import { INSUFFICIENT, num, pct, signedPct, when } from "../../api";
-import { BarCompare, LineChart, ReliabilityChart } from "../../components/Charts";
-import { Badge, ErrorBox, Loading, Page, Tile, useApi } from "../../components/ui";
+import { Link } from "react-router-dom";
+import { INSUFFICIENT, num, pct, post, signedPct, when } from "../../api";
+import { ReliabilityChart } from "../../components/Charts";
+import { Badge, Empty, ErrorBox, ExportButton, Loading, Page, Section, Tile, refreshAll, useApi } from "../../components/ui";
 
-function BettingTable({ rows }: { rows: Record<string, any> }) {
-  return (
-    <div className="table-wrap"><table>
-      <thead><tr><th>Segment</th><th className="num">Bets</th><th className="num">Win rate</th><th className="num">Avg odds</th><th className="num">Yield</th>
-        <th className="num">Yield 95% CI</th><th className="num">CLV</th><th className="num">Max DD (u)</th><th>Verdict</th></tr></thead>
-      <tbody>{Object.entries(rows).map(([k, s]: any) => (
-        <tr key={k}><td>{k}</td><td className="num">{s.n_bets}</td>
-          {s.n_bets ? <>
-            <td className="num">{pct(s.win_rate)}</td><td className="num">{num(s.avg_odds)}</td>
-            <td className={`num ${s.yield > 0 ? "pos" : "neg"}`}>{signedPct(s.yield)}</td>
-            <td className="num tiny">{s.yield_ci95 ? `${signedPct(s.yield_ci95[0])} … ${signedPct(s.yield_ci95[1])}` : "—"}</td>
-            <td className="num">{s.clv_mean == null ? "—" : signedPct(s.clv_mean)}</td><td className="num">{num(s.max_drawdown_units, 1)}</td>
-          </> : <td colSpan={6} className="muted tiny">—</td>}
-          <td className="tiny muted" style={{ maxWidth: 300 }}>{s.verdict}</td></tr>))}
-      </tbody></table></div>
-  );
+const isNum = (v: any) => typeof v === "number" && !Number.isNaN(v);
+
+function RealBets() {
+  const { data: bets, reload } = useApi<any[]>("/bets");
+  const [stake, setStake] = useState("");
+  const [odds, setOdds] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const add = async () => {
+    try {
+      const r = await post("/bets", { stake: Number(stake), total_odds: Number(odds) });
+      setMsg(r.warnings?.length ? `Recorded. ${r.warnings.join(" ")}` : "Recorded.");
+      setStake(""); setOdds(""); reload(); refreshAll();
+    } catch (e: any) { setMsg(e.message); }
+  };
+  const settle = async (id: number, status: string) => { await post(`/bets/${id}/settle`, { status }); reload(); refreshAll(); };
+  return (<>
+    <div className="row" style={{ marginTop: 12 }}>
+      <input type="number" min="0" step="0.5" placeholder="Stake you placed" value={stake} onChange={(e) => setStake(e.target.value)} style={{ width: 150 }} />
+      <input type="number" min="1.01" step="0.01" placeholder="Total odds" value={odds} onChange={(e) => setOdds(e.target.value)} style={{ width: 120 }} />
+      <button className="btn small" disabled={!(Number(stake) > 0 && Number(odds) > 1)} onClick={add}>Record a bet I placed</button>
+      {msg && <span className="tiny muted">{msg}</span>}
+    </div>
+    {!bets ? <Loading /> : !bets.length ? <Empty>No real bets recorded. The app never places bets; record here what you placed yourself on AdmiralBet.</Empty> : (
+      <table style={{ marginTop: 10 }}><thead><tr><th>#</th><th>Recorded</th><th>Ticket</th><th className="num">Stake</th><th className="num">Odds</th><th>Status</th><th /></tr></thead>
+        <tbody>{bets.map((b) => (
+          <tr key={b.id}><td>{b.id}</td><td className="tiny">{when(b.created_at)}</td><td className="tiny">{b.ticket_id ? `#${b.ticket_id}` : "—"}</td>
+            <td className="num">{num(b.stake)}</td><td className="num">{num(b.total_odds)}</td>
+            <td><Badge kind={b.status === "won" ? "good" : b.status === "lost" ? "bad" : ""}>{b.status}</Badge></td>
+            <td>{b.status === "open" && <span className="row" style={{ gap: 4 }}>
+              <button className="btn small" onClick={() => settle(b.id, "won")}>Won</button>
+              <button className="btn small" onClick={() => settle(b.id, "lost")}>Lost</button>
+              <button className="btn small" onClick={() => settle(b.id, "void")}>Void</button></span>}</td></tr>))}
+        </tbody></table>)}
+  </>);
 }
 
-function BacktestReport({ id }: { id: number }) {
-  const { data, error } = useApi(`/backtests/${id}`, [id]);
+export default function PerformanceCenter() {
+  const { data, error } = useApi("/performance/center");
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  const r = data.report;
-  const b = r.betting;
-  const bets = (r.bets_sample || []) as any[];
-  let cum = 0;
-  const equity = bets.map((x, i) => { cum += x.won ? x.stake * (x.odds - 1) : -x.stake; return { x: i + 1, y: cum, label: `${x.date} ${x.event || ""}` }; });
-  const calibs = r.calibration?.table ? { "Winner (both sides)": r.calibration } : (r.calibration || {});
-  const isFootball = r.sport === "football";
-  const cmp = isFootball ? r.model_comparison_1x2 : r.model_comparison;
-  const mk = isFootball ? r.market_baselines_1x2 : r.market_baselines;
-  const chosen = isFootball ? r.chosen_1x2_model : (r.use_calibration ? "surface_elo_calibrated" : "surface_elo");
-  const rows = [
-    ...Object.entries(cmp || {}).filter(([k, v]: any) => typeof v === "object").map(([k, v]: any) => ({ name: k, value: v.log_loss, kind: "model" as const, chosen: k === chosen })),
-    ...Object.entries(mk || {}).filter(([k, v]: any) => typeof v === "object" && v.log_loss !== undefined && !k.includes("same_rows")).map(([k, v]: any) => ({ name: k, value: v.log_loss, kind: "market" as const })),
-  ];
+  const p = data.paper.stats, r = data.real.stats, t = data.tracked.stats;
+  const pOk = !!p.flat, tOk = t.status === "ok";
   return (
-    <div>
-      <div className="banner info">Backtest {r.model_version} · {isFootball ? `eval seasons ${r.eval_seasons?.join(", ")} · ${r.n_eval_matches} matches · leagues ${r.leagues?.join(", ")}` : `eval years ${r.eval_years?.join(", ")}`}
-        {" "}· registry: <b>{r.registry_decision?.status}</b> ({r.registry_decision?.reason})</div>
-      <div className="grid g2">
-        <div className="card">
-          <h2>{isFootball ? "1X2" : "Match winner"} log loss — out-of-sample (lower is better)</h2>
-          <BarCompare rows={rows} note="Models vs bookmaker prices on the same matches. Beating the closing line is very hard; the market is the benchmark." />
-          {isFootball && r.over_under_2_5 && <div className="tiny muted" style={{ marginTop: 8 }}>O/U 2.5: Dixon-Coles {num(r.over_under_2_5.dc?.log_loss, 4)} · calibrated {num(r.over_under_2_5.dc_cal?.log_loss, 4)} · Bet365 {num(r.over_under_2_5.bet365_prematch?.log_loss, 4)} (chosen: {r.over_under_2_5.chosen})</div>}
-          {isFootball && r.btts && <div className="tiny muted">BTTS: {r.btts.note}</div>}
+    <Page title="Performance Center" sub="Four separate records. Simulated results are never added to, or shown as, real money."
+      actions={<><ExportButton dataset="real_bets" label="Export real bets" /><ExportButton dataset="paper_bets" label="Export paper bets" /></>}>
+      <Section title={<><span className="label-strip real">Real · actual money</span></>}>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>{data.real.label}</div>
+        <div className="grid g4">
+          <Tile label="Bets recorded" value={r.n_total} hint={`${r.n_open} open · ${r.n_settled} settled`} />
+          <Tile label="Profit / loss (settled)" value={num(r.profit)} hint={`staked ${num(r.staked_settled)}`} />
+          <Tile label="Yield" small={!isNum(r.yield_)} value={isNum(r.yield_) ? signedPct(r.yield_) : INSUFFICIENT} hint="shown from 30 settled bets" />
+          <Tile label="Open exposure" value={num(r.open_exposure)} />
         </div>
-        <div className="card">
-          <h2>Evidence used by the value filter</h2>
-          <table><thead><tr><th>Market</th><th className="num">n</th><th className="num">Optimal model weight</th><th className="num">95% CI</th><th>Used?</th><th className="num">Log loss market → blend</th></tr></thead>
-            <tbody>{Object.entries(r.evidence || {}).map(([k, e]: any) => (
-              <tr key={k}><td>{k}</td><td className="num">{e.n}</td><td className="num">{num(e.optimal_blend_weight, 3)}</td>
-                <td className="num tiny">{e.w_ci95 ? `${num(e.w_ci95[0], 2)} … ${num(e.w_ci95[1], 2)}` : "—"}</td>
-                <td>{e.significant === undefined ? <span className="tiny muted">legacy</span> : e.significant ? <Badge kind="good">yes</Badge> : <Badge kind="warn">no (CI includes 0)</Badge>}</td>
-                <td className="num tiny">{num(e.logloss_market, 4)} → {num(e.logloss_at_w, 4)}</td></tr>))}</tbody></table>
-          <div className="tiny muted" style={{ marginTop: 8 }}>Weight ≈ 0 means the model adds nothing beyond the market price for that market → no bets will qualify there. The weight is only used when its weekly-block bootstrap 95% CI excludes 0.</div>
-        </div>
-      </div>
-      <div className="card">
-        <h2>Simulated betting (flat 1 unit, strict filter)</h2>
-        <div className="tiny muted" style={{ marginBottom: 8 }}>{b.staking}. CLV vs de-vigged closing odds{isFootball ? " (Pinnacle; Bet365 closing where the source no longer has Pinnacle)" : " (Pinnacle)"}.</div>
-        <BettingTable rows={{ overall: b.overall, ...(b.by_season || b.by_year || {}), ...Object.fromEntries(Object.entries(b.by_market || b.by_surface || {}).map(([k, v]) => [`market/surface: ${k}`, v])) }} />
-        {equity.length > 1 && <div style={{ marginTop: 14 }}><h3>Cumulative profit (units), last {equity.length} simulated bets</h3>
-          <LineChart series={[{ name: "profit", points: equity }]} zeroLine yFmt={(v) => v.toFixed(1)} xFmt={(v) => `#${v}`} yLabel="cumulative profit in units" /></div>}
-      </div>
-      <div className="card">
-        <h2>Calibration (out-of-sample)</h2>
-        <div className="grid g2">{Object.entries(calibs).map(([k, c]: any) => (
-          <div key={k}><h3>{k} · ECE {num(c.ece, 4)} · n={c.n}</h3><ReliabilityChart table={c.table} />
-            <details><summary>Table view</summary><table><thead><tr><th>Bin</th><th className="num">Predicted</th><th className="num">Observed</th><th className="num">n</th></tr></thead>
-              <tbody>{c.table.map((t: any, i: number) => <tr key={i}><td>{Math.round(t.bin_lo * 100)}–{Math.round(t.bin_hi * 100)}%</td><td className="num">{pct(t.mean_pred)}</td><td className="num">{pct(t.observed)}</td><td className="num">{t.n}</td></tr>)}</tbody></table></details>
-          </div>))}</div>
-      </div>
-      <div className="card"><h2>Leakage controls</h2><ul className="plain">{(r.leakage_controls || []).map((x: string) => <li key={x}>{x}</li>)}</ul></div>
-    </div>
-  );
-}
+        <RealBets />
+      </Section>
 
-export default function Performance() {
-  const { data: perf, error } = useApi("/performance");
-  const { data: bts } = useApi<any[]>("/backtests");
-  const [tab, setTab] = useState<"live" | "backtest">("live");
-  const [sel, setSel] = useState<number | null>(null);
-  if (error) return <ErrorBox error={error} />;
-  if (!perf) return <Loading />;
-  const ok = perf.status === "ok";
-  const btId = sel ?? bts?.[0]?.id ?? null;
-  return (
-    <Page title="Performance Analytics" sub="Live tracking of real predictions, and out-of-sample backtest reports.">
-      <div className="tabs">
-        <div className={`tab ${tab === "live" ? "active" : ""}`} onClick={() => setTab("live")}>Live tracking</div>
-        <div className={`tab ${tab === "backtest" ? "active" : ""}`} onClick={() => setTab("backtest")}>Backtests ({bts?.length ?? 0})</div>
-      </div>
-      {tab === "live" ? (
-        <>
-          {!ok && <div className="banner info">ℹ {perf.note}</div>}
-          <div className="grid g4">
-            <Tile label="Settled qualified predictions" value={perf.settled_qualified} />
-            <Tile label="Win rate" small={!ok} value={pct(perf.win_rate)} />
-            <Tile label="Yield (flat)" small={!ok} value={signedPct(perf.yield)} />
-            <Tile label="ROI on 100u bank" small={!ok} value={signedPct(perf.roi)} />
-            <Tile label="Brier score" small={!ok} value={ok ? num(perf.brier, 4) : INSUFFICIENT} />
-            <Tile label="CLV (vs AdmiralBet closing)" small={!ok || perf.summary?.clv_mean == null} value={ok && perf.summary?.clv_mean != null ? signedPct(perf.summary.clv_mean) : INSUFFICIENT} />
-          </div>
-          {ok && <div className="card" style={{ marginTop: 14 }}><h2>Verdict</h2><div>{perf.summary.verdict}</div>
-            <div className="tiny muted">Yield 95% CI: {signedPct(perf.summary.yield_ci95[0])} … {signedPct(perf.summary.yield_ci95[1])} · Max drawdown {num(perf.summary.max_drawdown_units, 1)}u</div></div>}
-          <div className="grid g2" style={{ marginTop: 14 }}>
-            <div className="card"><h2>Model calibration (all settled selections)</h2>
-              {typeof perf.model_calibration_all_selections === "string" ? <div className="muted">{INSUFFICIENT}</div> :
-                <><div className="tiny muted">ECE {num(perf.model_calibration_all_selections.ece, 4)} · Brier {num(perf.model_calibration_all_selections.brier, 4)} · n={perf.model_calibration_all_selections.n}</div>
-                  <ReliabilityChart table={perf.model_calibration_all_selections.table} /></>}
-            </div>
-            <div className="card"><h2>Recurring errors</h2>
-              {perf.error_patterns.length === 0 ? <div className="muted">No statistically significant error pattern detected (|z| ≥ 2, n ≥ 20 per segment).</div> :
-                <ul className="plain">{perf.error_patterns.map((e: any, i: number) => <li key={i}><Badge kind={e.z < 0 ? "bad" : "info"}>z={e.z}</Badge> {e.finding}</li>)}</ul>}
-              <div className="tiny muted" style={{ marginTop: 8 }}>The model is never changed automatically from a few results; patterns feed the next controlled retraining + backtest.</div>
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          {!bts?.length ? <div className="card muted">No backtests yet. Run training in Settings → Data &amp; Models.</div> : (
-            <>
-              <div className="row" style={{ marginBottom: 12 }}>
-                <select value={btId ?? ""} onChange={(e) => setSel(+e.target.value)}>
-                  {bts.map((b) => <option key={b.id} value={b.id}>#{b.id} · {b.sport} · {b.model_version} · {when(b.created_at)}</option>)}</select>
-              </div>
-              {btId && <BacktestReport id={btId} />}
-            </>)}
-        </>
-      )}
+      <Section title={<span className="label-strip sim">Paper · simulated · not money</span>} actions={<Link to="/paper">Full ledger →</Link>}>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>{data.paper.label}</div>
+        <div className="grid g4">
+          <Tile label="Paper bets" value={p.n_total} hint={`${p.n_open} open · ${p.n_settled} settled`} />
+          <Tile label="Yield (flat)" small={!pOk} value={pOk ? signedPct(p.flat.yield) : INSUFFICIENT}
+            hint={pOk ? `95% CI ${signedPct(p.flat.yield_ci95[0])} … ${signedPct(p.flat.yield_ci95[1])}` : `stats from ${p.min_for_stats} settled`} />
+          <Tile label="CLV vs AdmiralBet closing" small={!pOk || p.clv?.mean == null} value={pOk && p.clv?.mean != null ? signedPct(p.clv.mean) : INSUFFICIENT} />
+          <Tile label="Ledger integrity" value={p.chain?.ok ? <Badge kind="good">verified</Badge> : <Badge kind="bad">BROKEN</Badge>} />
+        </div>
+        <div className="tiny" style={{ marginTop: 10 }}>{p.verdict}</div>
+      </Section>
+
+      <Section title={<span className="label-strip bt">Backtest · simulated on history · not money</span>} actions={<Link to="/lab">Research Lab →</Link>}>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>{data.backtest.label}</div>
+        {!data.backtest.runs.length ? <Empty>No backtests yet.</Empty> : (
+          <table><thead><tr><th>Sport</th><th>Model</th><th>Run</th><th>Headline metrics</th></tr></thead>
+            <tbody>{data.backtest.runs.map((b: any) => (
+              <tr key={b.id}><td style={{ textTransform: "capitalize" }}>{b.sport}</td><td className="mono tiny">{b.model_version}</td><td className="tiny">#{b.id} · {when(b.created_at)}</td>
+                <td className="tiny">{Object.entries(b.metrics || {}).filter(([, v]) => isNum(v)).slice(0, 5)
+                  .map(([k, v]: any) => `${k.replace(/_/g, " ")} ${Number.isInteger(v) ? v : Math.abs(v) < 1 ? num(v, 4) : num(v, 1)}`).join(" · ") || "—"}
+                  {b.metrics?.verdict && <div className="muted">{b.metrics.verdict}</div>}</td></tr>))}
+            </tbody></table>)}
+      </Section>
+
+      <Section title={<span className="label-strip sim">Tracked predictions · flat 1 unit · not money</span>}>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>{data.tracked.label}</div>
+        {!tOk && <div className="banner info">ℹ {t.note}</div>}
+        <div className="grid g4">
+          <Tile label="Settled qualified predictions" value={t.settled_qualified} />
+          <Tile label="Win rate" small={!tOk} value={pct(t.win_rate)} />
+          <Tile label="Yield (flat)" small={!tOk} value={signedPct(t.yield)} />
+          <Tile label="Brier score" small={!tOk} value={tOk ? num(t.brier, 4) : INSUFFICIENT} />
+        </div>
+        {tOk && t.summary && <div className="tiny" style={{ marginTop: 10 }}>{t.summary.verdict}</div>}
+        <div className="grid g2" style={{ marginTop: 14 }}>
+          <div><h3>Calibration (all settled selections)</h3>
+            {typeof t.model_calibration_all_selections === "string" || !t.model_calibration_all_selections ? <div className="muted">{INSUFFICIENT}</div> :
+              <><div className="tiny muted">ECE {num(t.model_calibration_all_selections.ece, 4)} · n={t.model_calibration_all_selections.n}</div>
+                <ReliabilityChart table={t.model_calibration_all_selections.table} /></>}</div>
+          <div><h3>Recurring errors</h3>
+            {!t.error_patterns?.length ? <div className="muted tiny">No statistically significant error pattern (|z| ≥ 2, n ≥ 20 per segment).</div> :
+              <ul className="plain">{t.error_patterns.map((e: any, i: number) => <li key={i}><Badge kind={e.z < 0 ? "bad" : "info"}>z={e.z}</Badge> {e.finding}</li>)}</ul>}
+            <div className="tiny muted" style={{ marginTop: 8 }}>Patterns feed the next controlled retraining and backtest; the model never changes automatically.</div></div>
+        </div>
+      </Section>
     </Page>
   );
 }

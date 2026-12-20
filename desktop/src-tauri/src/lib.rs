@@ -241,8 +241,16 @@ fn desktop_notify(app: AppHandle, title: String, body: String) -> Result<(), Str
 }
 
 #[tauri::command]
-fn open_data_dir(app: AppHandle) -> Result<(), String> {
-    let d = data_dir(&app);
+fn open_data_dir(app: AppHandle, sub: Option<String>) -> Result<(), String> {
+    let mut d = data_dir(&app);
+    if let Some(s) = sub {
+        // only these known sub-folders; never an arbitrary path from the web view
+        if !matches!(s.as_str(), "exports" | "backups" | "logs") {
+            return Err("folder not allowed".into());
+        }
+        d = d.join(s);
+        let _ = std::fs::create_dir_all(&d);
+    }
     app.opener()
         .open_path(d.display().to_string(), None::<&str>)
         .map_err(|e| e.to_string())

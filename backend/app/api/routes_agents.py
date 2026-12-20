@@ -5,7 +5,7 @@ import json
 
 from fastapi import APIRouter, HTTPException
 
-from ..agents.orchestrator import contracts, run_detail
+from ..agents.orchestrator import contracts, request_stop, run_detail
 from ..core import secrets as secrets_mod
 from ..db import get_db
 from ..pipeline.daily import run_daily_analysis
@@ -51,11 +51,23 @@ def agents_run_active():
 
 
 @router.get("/api/agents/runs/{rid}")
-def agents_run(rid: int):
+def agents_run_detail(rid: int):
     d = run_detail(get_db(), rid)
     if not d:
         raise HTTPException(404)
     return d
+
+
+@router.post("/api/agents/runs/{rid}/stop")
+def agents_run_stop(rid: int):
+    r = get_db().one("SELECT status FROM agent_runs WHERE id=?", (rid,))
+    if not r:
+        raise HTTPException(404)
+    if r["status"] != "running":
+        raise HTTPException(409, f"run is {r['status']}, not running")
+    request_stop(rid)
+    return {"id": rid, "stopping": True,
+            "note": "The current step is cancelled at its next checkpoint; remaining steps are skipped."}
 
 
 @router.get("/api/providers")

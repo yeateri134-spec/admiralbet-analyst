@@ -104,7 +104,7 @@ jobs:
           Write-Host "Installed: $($exe.FullName)"
           $backend = Get-ChildItem (Split-Path $exe.FullName) -Recurse -Filter "aba-backend.exe" | Select-Object -First 1
           if (-not $backend) { throw "bundled backend not found next to the app" }
-          $log = Join-Path $env:APPDATA "com.admiralbetanalyst.desktop/desktop.log"
+          $log = Join-Path $env:APPDATA "com.admiralbetanalyst.desktop\logs\desktop.log"
           $app = Start-Process -FilePath $exe.FullName -PassThru
           $healthy = $false
           for ($i = 0; $i -lt 90 -and -not $healthy; $i++) {
@@ -112,7 +112,7 @@ jobs:
             if (Test-Path $log) { $healthy = (Select-String -Path $log -Pattern "backend healthy" -Quiet) }
           }
           if (Test-Path $log) { Get-Content $log }
-          if (-not $healthy) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue; throw "installed app did not report a healthy backend" }
+          if (-not $healthy) { Get-ChildItem "$env:APPDATA\com.admiralbetanalyst.desktop" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName; Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue; throw "installed app did not report a healthy backend" }
           $line = Select-String -Path $log -Pattern "port=(\d+)" | Select-Object -Last 1
           $port = $line.Matches[0].Groups[1].Value
           $h = Invoke-RestMethod "http://127.0.0.1:$port/api/health"

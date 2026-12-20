@@ -1,22 +1,22 @@
 import { Link } from "react-router-dom";
 import { INSUFFICIENT, num, pct, signedPct, when } from "../../api";
-import { Badge, ErrorBox, JobButton, Loading, NoBet, Page, Tile, useApi } from "../../components/ui";
+import { Badge, ErrorBox, Loading, NoBet, Page, PdfButton, Tile, useApi } from "../../components/ui";
 
 export default function Overview() {
-  const { data: o, error, reload } = useApi("/overview");
+  const { data: o, error } = useApi("/overview");
   if (error) return <ErrorBox error={error} />;
   if (!o) return <Loading />;
   const lr = o.last_run;
   const risk = o.risk;
   const insufficient = (v: any) => v === INSUFFICIENT || v === null || v === undefined;
   return (
-    <Page title="Overview" sub={lr ? `Last analysis: ${when(lr.finished_at)}` : "No analysis has been run yet."}
-      actions={<div style={{ minWidth: 260 }}><JobButton label="Run Daily Analysis" path="/analysis/run" onDone={reload} /></div>}>
+    <Page title="Dashboard" sub={lr ? `Last analysis: ${when(lr.finished_at)} · start a new one with RUN FULL AI ANALYSIS (top right)` : "No analysis has been run yet. Use RUN FULL AI ANALYSIS (top right)."}
+      actions={<PdfButton label="PDF report of the last run" />}>
       {risk.system_stopped && <div className="banner bad">■ System is STOPPED (kill switch). No analysis or recommendations until re-enabled in Settings.</div>}
       {risk.warnings.filter((w: string) => !w.startsWith("System stopped")).map((w: string) => <div key={w} className="banner warn">⚠ {w}</div>)}
       {!o.active_models.length && (
         <div className="banner info">ℹ No validated model yet. Recommendations stay disabled until a walk-forward backtest has been run
-          (Settings → Data &amp; Models → Train). This is intentional: test before recommending.</div>
+          (Model Intelligence → Train). This is intentional: test before recommending.</div>
       )}
       <div className="grid g4">
         <Tile label="Matches analysed (last run)" value={lr ? lr.events_analysed : "—"} hint={lr ? `${lr.events_found} found · ${lr.events_skipped} skipped` : undefined} />
@@ -33,7 +33,7 @@ export default function Overview() {
         <div className="card" style={{ marginTop: 14 }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <div><b>{lr.qualified_bets}</b> qualified selections on <b>{lr.qualified_events}</b> events · <b>{lr.tickets}</b> tickets proposed</div>
-            <div className="row"><Link to="/value-bets">Value bets →</Link><Link to="/tickets">Tickets →</Link></div>
+            <div className="row"><Link to="/value-bets">Value bets →</Link><Link to="/tickets">Tickets →</Link><Link to="/agents">Agent run →</Link></div>
           </div>
         </div>
       )}
@@ -69,7 +69,7 @@ export default function Overview() {
           <div className="tiny muted" style={{ marginTop: 8 }}>{o.sources.admiralbet_web.note}</div>
         </div>
       </div>
-      {o.unread_alerts > 0 && <div className="banner info" style={{ marginTop: 14 }}>🔔 {o.unread_alerts} unread alerts — <Link to="/odds">Odds Monitor</Link></div>}
+      {o.unread_alerts > 0 && <div className="banner info" style={{ marginTop: 14 }}>🔔 {o.unread_alerts} unread alerts — <Link to="/odds">Odds Intelligence</Link></div>}
     </Page>
   );
 }
