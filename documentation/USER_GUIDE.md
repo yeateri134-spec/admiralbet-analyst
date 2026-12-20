@@ -35,7 +35,8 @@ Najčešći ispravan odgovor je **NO BET**.
    pa paper strategija ne može da prođe validaciju. Paper Trading strana upozorava kada je to potrebno.
 6. Ako odigrate nešto kod kladionice, upišite to ručno: **Record real bet** na tiketu ili **Record a bet I placed** u
    Performance Center-u. Posle utakmice to rešite u
-   **Performance Center → Real**.
+   **Performance Center → Real** (*Won*, *Lost*, *Void*). Ako je tiket dobijen, a jedna noga je vraćena (push/void),
+   izaberite **Won (void leg)…** i upišite kvotu koju je kladionica stvarno isplatila.
 
 ## Strane (18)
 
@@ -58,7 +59,10 @@ Najčešći ispravan odgovor je **NO BET**.
   normalna.
 * **AI Ticket Builder**: profili *Conservative*, *Balanced*, *Higher risk*, *Best singles* i *Best value*.
   Kontrola korelacije dozvoljava najviše jednu selekciju po događaju po tiketu i ograničava izloženost po
-  događaju. Predlog uloga koristi frakcioni Kelly, ograničen budžetom i limitima. Ulog se nikad ne povećava
+  događaju. Od faze 3: dve noge sa istim timom se nikad ne kombinuju; dve noge iz iste lige istog dana samo kada
+  postoji izmerena korelacija za taj par (fudbal, 1X2 i O/U 2,5); izmerena korelacija se koristi konzervativno i
+  može samo da smanji procenu tiketa. Svaki tiket u *Assumptions* navodi koja je pretpostavka korišćena za svaki par
+  nogu. Predlog uloga koristi frakcioni Kelly, ograničen budžetom i limitima. Ulog se nikad ne povećava
   posle gubitka. Tiket možete prihvatiti ili odbiti, upisati kao odigran, izvesti u CSV ili PDF.
 * **Match Research**: pretraga događaja, sačuvani mečevi (☆ Save) i detaljna analiza meča: tržišta,
   objašnjenja i poreklo svakog podatka (izvor, vreme preuzimanja, validacija).
@@ -75,7 +79,10 @@ Najčešći ispravan odgovor je **NO BET**.
     bez značajnosti posle korekcije nije prednost.
 * **Model Intelligence**: skupovi podataka (preuzimanje), trening (football / tennis), rešavanje završenih
   događaja i verzije modela. Verzija se aktivira samo ručno (**Promote**, uz potvrdu), nikad automatski posle
-  nekoliko tiketa.
+  nekoliko tiketa. *Research studies* prikazuje dve studije na preuzetoj fudbalskoj istoriji: poređenje de-vig
+  metoda (koja metoda daje najbolje fer verovatnoće; promena podrazumevane samo po unapred upisanom pravilu) i
+  korelaciju ishoda različitih mečeva istog dana (koristi je AI Ticket Builder). Pokreću se posle svakog treninga
+  fudbala ili dugmetom **Run research studies**.
 
 ### Tracking
 * **Paper Trading**: svaka kvalifikovana selekcija se pre početka utakmice upisuje u nepromenljiv ledger. Ledger
@@ -85,7 +92,8 @@ Najčešći ispravan odgovor je **NO BET**.
   * **Real**: samo opklade koje ste vi upisali.
   * **Paper**: simulacija.
   * **Backtest**: istorijska provera.
-  * **Tracked**: kalibracija i obrasci grešaka svih procena.
+  * **Tracked**: kalibracija i obrasci grešaka svih procena. Obrazac greške se prikazuje samo ako ostane značajan
+    posle Benjamini-Hochberg korekcije za broj testiranih segmenata (q ≤ 0,05).
 
   Ispod 30 rešenih stavki prikazuje se **Insufficient Data**. Tvrdnja o profitabilnosti traži najmanje 500
   opklada i 95% CI iznad nule.

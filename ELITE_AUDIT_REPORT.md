@@ -599,17 +599,17 @@ stare baze; browser QA na svih 18 stranica bez neočekivanih grešaka (detalji u
 | H9 risk engine | ✅ | Opklada se rešava jednom (409 na ponovni pokušaj); ispravka traži razlog i ide u audit; dnevni limit po lokalnom danu (Europe/Belgrade) rešavanja | `test_h9_*` |
 | H10 heuristička nesigurnost uloga | ✅ | Konzervativna verovatnoća iz donje granice težine; Kelly na njoj; oznaka EXPERIMENTAL dok strategija nije validirana | `test_h10_*`, `test_value_tickets_risk` |
 | M1 pretpostavljena marža 6% | ✅ | Uklonjena; bez kompletne ponude nema fer cene | `test_c1_*` |
-| M2 korelacija se ne računa | ❌ | Faza 3 | — |
+| M2 korelacija se ne računa | ❌ → ✅ u fazi 3 | Faza 3 | — |
 | M3 invarijante orkestratora | ❌ | Faza 6 | — |
-| M4 višestruko testiranje u error patterns | ❌ | Faza 3 | — |
+| M4 višestruko testiranje u error patterns | ❌ → ✅ u fazi 3 | Faza 3 | — |
 | M5 CSP | ❌ | Faza 6 | — |
 | M6 uvoz kvota | ❌ → ✅ u fazi 2 | Faza 2 | — |
 | M7 trajni poslovi | ❌ | Faza 5 | — |
 | M8 rezultat paper opklade bez hash-a | ✅ | Tabela `paper_settlements` sa sopstvenim hash lancem; `verify_chain` proverava oba lanca i usklađenost | `test_m8_*` |
 | M9 provera „pre početka“ | ✅ | ≥ 10 min pre početka, u kodu i okidaču | `test_m9_*` |
 | M10 tenis „CLV“ | ⚠️ | Izveštaj navodi da je to benchmark prema Pinnacle, ne verifikovan CLV; prag dokaza podignut na 500; ključ u izveštaju se i dalje zove `clv` | `test_tennis_backtest_on_simulation` |
-| M11 de-vig | ⚠️ | Metoda se bira u podešavanjima (validirano), vraća se upotrebljena metoda i čuva uz paper opkladu. **Otvoreno:** poređenje metoda na istorijskim ishodima (faza 3). Usput primećeno na simulaciji: kada kladionica koristi proporcionalnu maržu, a sistem power de-vig, „tržište“ posle de-viga je pristrasno i težina modela izlazi značajna (w = 0,25, CI [0,15; 0,33]) iako tržište zna tačne verovatnoće. Izbor metode zato direktno utiče na kapiju dokaza | `test_c1_*`, `test_paper`, `test_tennis_backtest_on_simulation` |
-| L1–L6 | ❌ | L4 delimično: paper yield CI je sada blok-bootstrap po nedelji; backtest yield CI je i dalje iid | — |
+| M11 de-vig | ⚠️ | Metoda se bira u podešavanjima (validirano), vraća se upotrebljena metoda i čuva uz paper opkladu. **Otvoreno:** poređenje metoda na istorijskim ishodima (faza 3). Usput primećeno na simulaciji: kada kladionica koristi proporcionalnu maržu, a sistem power de-vig, „tržište“ posle de-viga je pristrasno i težina modela izlazi značajna (w = 0,25, CI [0,15; 0,33]) iako tržište zna tačne verovatnoće. Izbor metode zato direktno utiče na kapiju dokaza | `test_c1_*`, `test_paper`, `test_tennis_backtest_on_simulation` (→ ✅ u fazi 3) |
+| L1–L6 | ❌ | L4 delimično: paper yield CI je sada blok-bootstrap po nedelji; backtest yield CI je i dalje iid (→ L3 i L4 ✅ u fazi 3) | — |
 | L7 neiskorišćeni importi | ✅ | Uklonjeni | `pyflakes app` |
 
 ### Statistički rezultat faze 1 (stvarni podaci)
@@ -688,3 +688,93 @@ i dalje sprečila kapija validacije, ali bi se lažni EV video u prikazu i u ist
 Faza 3 (quant research): poređenje de-vig metoda (power, Shin, multiplikativni) na istorijskim ishodima (M11; u
 fazi 1 je pokazano da izbor metode menja kapiju dokaza), korelacija u tiketima (M2), korekcija za višestruko
 testiranje (M4). Bez plaćenih servisa.
+
+---
+
+## 15. Status posle faze 3 (quant research), 20.12.2026
+
+Samo lokalni podaci (football-data.co.uk, preuzeti fajlovi), bez plaćenih servisa i bez novih naloga.
+Testovi: `pytest` **213 passed** (+24 u `tests/test_phase3_research.py`, svi na simuliranim podacima sa poznatim
+procesom); `pyflakes app` i `npm run build` čisti; migracija v6 → v7 proverena na kopiji baze iz faze 2 i v0 → v7 na
+kopiji najstarije baze; browser QA bez grešaka (`documentation/TESTING_REPORT.md`, 0b).
+
+| Stavka | Status | Šta je urađeno | Dokaz (test) |
+|---|---|---|---|
+| M11 de-vig | ✅ | `research/devig_study.py`: multiplikativni, aditivni, power i Shin na **42.066** stvarnih mečeva (22 lige, 2021–2026), pet izvora cena (Bet365 i Pinnacle pre-match i closing, prosek tržišta), 1X2 i O/U 2,5. Razlika log loss-a po meču prema power, uparena, sa nedeljnim blok-bootstrap CI. Pravilo odluke upisano u kod pre pokretanja. **Rezultat: power ostaje podrazumevan** (najbolji na primarnim podacima; Shin i multiplikativni značajno lošiji) | `test_devig_study_finds_the_generating_method_*`, `test_devig_decision_*`, `test_fair_matrix_equals_production_devig` |
+| M2 korelacija u tiketima | ✅ | `research/correlation_study.py`: korelacija standardizovanih reziduala ishoda (prema de-vig closing ceni) između različitih mečeva istog dana, posebno ista liga i različite lige, za H/D/A/O25/U25, CI nedeljnim blok-bootstrapom. Na 42.037 mečeva: apsolutna vrednost phi ≤ 0,0044, **svi CI sadrže 0**. Tiket-builder: donja granica CI (najviše 0) kroz Gaussian copulu, tačan proračun (Genz); ista liga i dan bez izmerenog para → odbijeno; noge sa istim timom → odbijeno | `test_correlation_study_detects_a_planted_*`, `test_same_league_same_day_needs_evidence`, `test_legs_sharing_a_team_*`, `test_positive_correlation_never_raises_*` |
+| M4 višestruko testiranje | ✅ | `error_patterns`: dvostrani z-test po segmentu, Benjamini-Hochberg preko svih testiranih segmenata, prikaz samo za q ≤ 0,05; UI prikazuje q i broj testiranih segmenata. Jedna implementacija BH (uklonjen duplikat iz `routes_ui.py`) | `test_error_patterns_on_noise_report_nothing`, `test_error_patterns_find_a_real_deviation`, `test_bh_q_values` |
+| L3 push noga | ✅ | Sistemski tiket sa push nogom: `payout_odds` = proizvod kvota dobijenih nogu; sve push → void (1,0); stari tiketi bez kvota nogu → nepoznato (NULL), ne izmišlja se. Stvarna opklada: dugme „Won (void leg)…“ upisuje stvarnu isplatnu kvotu (> 1 i ≤ zabeležene); P&L u Performance Center-u se čita iz zabeleženog P&L-a | `test_system_ticket_with_push_leg_*`, `test_user_bet_payout_odds`, `test_api_research_and_payout` |
+| L4 iid yield CI u backtestu | ✅ | `betting_summary`: kada sve opklade imaju datum, yield i CLV CI su nedeljni blok-bootstrap; metoda se navodi u izveštaju | `test_weekly_block_ci_is_wider_for_clustered_bets` |
+| Nove metrike | ✅ | profit factor, prosečna procenjena ivica (`avg_edge`, označena kao procena), jednostrana p-vrednost yield-a iz blok-bootstrapa | `test_profit_factor_avg_edge_and_p_value` |
+| Čuvanje studija | ✅ | Tabela `research_studies` (migracija v7): samo dopisivanje, SHA-256 rezultata; studija čiji tekst ne odgovara hešu se ne koristi. Studije se pokreću posle svakog treniranja fudbala, iz CLI-ja (`research`) i dugmetom u Model Intelligence | `test_studies_are_append_only_and_checked` |
+
+### De-vig: rezultat na stvarnim podacima
+
+Razlika log loss-a prema power (negativno = bolje od power), uparena po meču, 95% CI nedeljnim blok-bootstrapom:
+
+| Cene | Tržište | n | Marža | power | Shin | multiplikativni | aditivni |
+|---|---|---|---|---|---|---|---|
+| **Bet365 pre-match (odlučuje)** | 1X2 | 41.973 | 6,8% | **0,99795** | +0,00014 [+0,00002; +0,00026] | +0,00084 [+0,00048; +0,00117] | +0,00001 [−0,00006; +0,00007] |
+| Bet365 pre-match | O/U 2,5 | 41.968 | 5,5% | **0,67683** | +0,00003 [−0,00002; +0,00008] | +0,00017 [+0,00003; +0,00031] | +0,00003 [−0,00002; +0,00008] |
+| Bet365 closing | 1X2 | 42.036 | 6,8% | 0,99439 | +0,00013 [−0,00001; +0,00026] | +0,00086 [+0,00047; +0,00121] | −0,00001 [−0,00008; +0,00006] |
+| Pinnacle pre-match | 1X2 | 33.981 | 4,1% | 0,99785 | +0,00006 [−0,00002; +0,00015] | +0,00046 [+0,00022; +0,00072] | −0,00002 [−0,00007; +0,00002] |
+| Pinnacle closing | 1X2 | 34.065 | 3,5% | 0,99435 | +0,00004 [−0,00005; +0,00012] | +0,00036 [+0,00012; +0,00059] | −0,00003 [−0,00009; +0,00002] |
+| Prosek tržišta pre-match | 1X2 | 42.021 | 6,7% | 0,99751 | +0,00013 [+0,00002; +0,00025] | +0,00091 [+0,00058; +0,00124] | −0,00004 [−0,00011; +0,00002] |
+
+* Multiplikativni je značajno lošiji na svakom izvoru za 1X2: precenjuje autsajdere (posmatrano − predviđeno
+  −2,5 p.p. ispod 10%) i potcenjuje favorite (+4,6 p.p. između 65% i 80%). Power ima najmanju sistematsku grešku.
+* Aditivni je praktično isti kao power (CI oko 0) i u ovim podacima nijednom nije dao verovatnoću ≤ 0, ali ostaje
+  samo istraživački jer na dugim kvotama mora da se odseca.
+* **Efekat na kapiju dokaza** (Dixon-Coles walk-forward, 8 glavnih liga, 12.881 meč, Bet365 pre-match 1X2): težina
+  modela je w = 0, CI [0; 0] uz sve tri produkcione metode. Izbor de-viga ne menja zaključak da model ne dodaje
+  informaciju tržištu. Upozorenje iz faze 1 (pogrešna metoda može da napravi lažnu značajnost) ostaje teorijski
+  tačno; na stvarnim podacima power je metoda koja najbolje opisuje marže kladionica, pa ovde to nije slučaj.
+* Ograničenje: studija je urađena na Bet365/Pinnacle cenama, ne na AdmiralBet cenama (nema ih istorijski). Ako
+  AdmiralBet raspoređuje maržu drugačije, zaključak se ne prenosi automatski.
+
+### Korelacija: rezultat na stvarnim podacima
+
+42.037 mečeva sa closing cenama (Pinnacle 33.986, Bet365 8.051); ~100 hiljada parova iste lige istog dana i
+~1,3 miliona parova različitih liga istog dana; 243–249 nedelja. Prosek z² po tipu 0,979–1,010 (reziduali su dobro
+standardizovani). Izbor parova:
+
+| Odnos | H·H | D·D | A·A | O25·O25 | H·A | H·O25 |
+|---|---|---|---|---|---|---|
+| Ista liga, isti dan | −0,0006 [−0,0068; +0,0057] | −0,0044 [−0,0104; +0,0016] | +0,0006 [−0,0054; +0,0066] | −0,0011 [−0,0068; +0,0045] | −0,0021 [−0,0067; +0,0023] | +0,0006 [−0,0037; +0,0052] |
+| Različite lige, isti dan | +0,0015 [−0,0003; +0,0032] | −0,0005 [−0,0020; +0,0011] | +0,0001 [−0,0016; +0,0019] | +0,0014 [−0,0004; +0,0033] | −0,0012 [−0,0026; +0,0002] | −0,0003 [−0,0016; +0,0009] |
+
+Nijedan od 10 nezavisno izmerenih parova tipova (H, D, A, O25; U25 je izveden kao −O25), ni u jednom od dva odnosa, nema CI koji isključuje 0. Raniji „istraživački“ navod iz faze 0
+(|r| < 0,01) je sada potvrđen skriptom u repozitorijumu i testom koji proverava da metoda pronalazi podmetnutu
+zavisnost. Upotreba u tiketu je namerno konzervativna: koristi se donja granica CI (npr. −0,0068 za H·H iste lige),
+pa se verovatnoća dublova blago smanjuje, nikad ne povećava.
+
+### Status po pet kategorija posle faze 3 (samo promenjene komponente)
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| De-vig (power, izbor potvrđen) | ✅ | ✅ | ✅ 42.066 mečeva | ✅ za Bet365/Pinnacle cene; ❌ za AdmiralBet cene (nema istorije) | ⚠️ |
+| Zavisnost u tiketima (copula, ista liga, isti tim) | ✅ | ✅ | ✅ studija na 42.037 mečeva; ❌ nijedan stvarni tiket (NO BET) | ✅ fudbal 1X2 i O/U 2,5; ❌ ostala tržišta, tenis, košarka | ⚠️ |
+| Error patterns (BH) | ✅ | ✅ | ❌ nema rešenih predikcija | — | ⚠️ |
+| Isplata tiketa sa push nogom | ✅ | ✅ | ❌ | — | ⚠️ |
+| Backtest metrike (blok CI, p, profit factor) | ✅ | ✅ | ⚠️ fudbalski backtest ima 0 opklada, pa nema šta da se prikaže | — | ⚠️ |
+
+### Statistički efekat
+
+Faza 3 **ne poboljšava model**: kapija dokaza ostaje zatvorena (w = 0 uz svaki de-vig), ispravan izlaz je i dalje
+**NO BET**. Šta je dobijeno: (1) izbor de-vig metode više nije pretpostavka nego izmeren rezultat, (2) tiketi više
+ne zavise od neproverene nezavisnosti (izmereno, i uz konzervativnu upotrebu), (3) error patterns više ne prijavljuju
+slučajne „nalaze“ (simulirani šum, 40 testiranih segmenata: stari prag |z| ≥ 2 bi prijavio 2 lažna nalaza, posle BH korekcije 0), (4) intervali u backtestu ne potcenjuju
+nesigurnost kada su opklade iste nedelje zavisne.
+
+### Otvoreno posle faze 3
+
+* M10 (ključ `clv` u tenis izveštaju), L1 (donja granica scikit-learn), L2 (heš pickle artefakata), L5 (sidro hash
+  lanca), L6 (naziv „Live Sports“).
+* Korelacija za tenis i košarku nije izmerena (nema podataka sa kvotama); zato se noge istog turnira/lige istog dana
+  u tim sportovima ne kombinuju.
+
+### Sledeći prioritet
+
+Faza 4 (value/ticket engine): pregled celog toka od kandidata do tiketa sa novim pravilima zavisnosti, granice
+izloženosti po ligi i danu, i jasno prikazivanje zašto je kombinacija odbijena.
+

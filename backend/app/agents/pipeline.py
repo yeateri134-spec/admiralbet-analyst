@@ -28,6 +28,7 @@ from ..probability_engine.tennis.model import TennisModel
 from ..providers import api_football, the_odds_api
 from ..providers.base import ProviderError, QuotaExceeded
 from ..providers.provenance import latest, record
+from ..research.studies import correlation_studies
 from ..risk_management.risk import RiskManager
 from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_tickets
 from ..value_detection.engine import best_per_event, evaluate_event, rank_candidates
@@ -521,7 +522,8 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
     new_paper = record_qualified(ctx.db, best_per_event(final), ctx.settings)
     validated = strategy_validated(ctx.db)
     tk = build_tickets(best_per_event(final), ctx.settings,
-                       stake_label=None if validated else EXPERIMENTAL_STAKE)
+                       stake_label=None if validated else EXPERIMENTAL_STAKE,
+                       correlation=correlation_studies(ctx.db))
     risk = RiskManager(ctx.db)
     stored, by_cat = 0, {}
     for cat, tickets in tk["tickets"].items():

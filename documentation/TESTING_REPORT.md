@@ -4,6 +4,26 @@ Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit 
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
 
+## 0b. Audit phase 3 (quant research), 2026-12-20
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` | **213 passed** (189 after phase 2 + 24 in `test_phase3_research.py`) |
+| `python -m pyflakes app`, `npm run build` | clean |
+| Migration v6 → v7 on a copy of the phase 2 QA database | versions 1–7; 22 triggers; the 11 existing predictions kept; `research_studies`, `tickets.payout_odds`, `user_bets.payout_odds` present. Also v0 → v7 on a copy of the oldest local database |
+| De-vig study on real data (`python -m app.research.devig_study`) | 42,066 matches, 22 leagues, 2021-07-23 – 2026-12-16; power best on Bet365 pre-match 1X2 (0.99795); Shin +0.00014 [+0.00002, +0.00026], multiplicative +0.00084 [+0.00048, +0.00117]; decision: power stays. Gate effect (Dixon-Coles walk-forward, 12,881 matches): model weight 0 [0, 0] with every method. 34 s |
+| Correlation study on real data (`python -m app.research.correlation_study`) | 42,037 matches with closing prices; every pair within ±0.0044, every 95% CI contains 0 (same league and cross league). 4 s |
+| `python -m app.cli research` into a copy of the QA database | both studies stored (ids 1, 2); decision text as above |
+| Browser QA (Playwright, Chromium) on that database | all 18 routes render; Model Intelligence shows the *Research studies* section (de-vig table with the primary book first, correlation table); Performance shows the multiple-testing note; a real bet of 10 at 3.60 settled with **Won (void leg)…** at 1.80 shows "paid at 1.80" and profit 8.00 in the API; RUN FULL AI ANALYSIS: 16/16 agents, NO BET; no HTTP errors, no console errors |
+
+The phase 3 tests use simulated data with a known generating process: books with a known margin rule (the study
+must find the method that generated them), outcomes with a planted same-league shock (the correlation study must
+find it, and find nothing when there is none), noise in 40 segments (error patterns must report nothing; the old
+|z| ≥ 2 rule would have reported 2). The real-data numbers above come from the runs listed, not from tests.
+
+Not run in phase 3: the football walk-forward backtest (no change to models; it produced 0 bets in phase 1, so the new
+interval method has nothing to show on real bets); any real ticket (no qualified selection exists).
+
 ## 0a. Audit phase 2 (data infrastructure), 2026-12-20
 
 | Check | Result |
@@ -39,7 +59,7 @@ What the phase 1 tests prove, and what they do not:
 ## 1. Automated tests (backend)
 
 `python -m pytest -q` → **130 passed** (≈ 42 s, Linux, Python 3.13) at version 0.2.0; **170 passed** (≈ 51 s) after
-audit phase 1 (see section 0) and **189 passed** after phase 2 (section 0a). The same suite also runs on Windows CI before
+audit phase 1 (see section 0), **189 passed** after phase 2 (section 0a) and **213 passed** after phase 3 (section 0b). The same suite also runs on Windows CI before
 the build.
 
 | File | Tests | Covers |
@@ -53,6 +73,7 @@ the build.
 | test_value_tickets_risk.py | 20 | de-vig, EV, filter, tickets, correlation, risk limits, no stake increase after a loss |
 | test_pipeline.py, test_backtesting.py, test_statistical_fixes.py, test_paper.py | 25 | pipeline, walk-forward, leakage fixes, paper ledger integrity |
 | test_phase2_data.py (audit phase 2) | 19 | import preview writes nothing; provenance (`import_id`, `seen_at`, `collected_at`); sure-profit market rejected while other markets are kept; high margin warns; impossible double chance and over/under prices; conflicting vs duplicate rows; started events and bad `seen_at` times; unreadable input; same match under a different spelling is not duplicated; similar names and swapped teams only warn; identical re-import; back-filled observations; immutability of import log and prices; prediction history keeps the original (H8); migration v6 back-fill; closing-capture statuses; source conflicts; API preview/commit/log |
+| test_phase3_research.py (audit phase 3) | 24 | vectorised de-vig equals production incl. fallbacks; additive failures reported, not clipped; de-vig study recovers the generating method and applies the pre-registered rule; correlation study finds a planted shock and nothing in independent data; copula reproduces the pair correlation, exact vs Monte Carlo; shared team, same league/day without evidence, positive correlation never raises the probability; BH on noise and on a real deviation; push-leg payout (system ticket, user bet, correction audit); weekly block CI wider for clustered bets; profit factor, average edge, p-value; append-only studies with hash check; API |
 | test_phase1_correctness.py (audit phase 1) | 40 | incomplete markets and DC derived from 1X2 (C1), gate cannot be switched off (C2), setting bounds + audit (C3), nested selection and production policy in the backtest (H1/H2), registry significance and reasoned promotion (H3), closing-line freshness and CLV (H4/H5), one paper bet per event (H6), NOT VALIDATED criteria (H7), settle-once, corrections and local-day limit (H9), lower-bound EV gate (H10), settlement hash chain (M8), pre-kickoff guard (M9), migration v5, legacy models default to NOT MARKET-VALIDATED |
 
 Tests use simulated data with a known truth, and those numbers are never shown as real results.

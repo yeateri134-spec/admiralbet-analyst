@@ -10,7 +10,8 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import norm
+from scipy.optimize import brentq
+from scipy.stats import multivariate_normal, norm
 
 
 def nearest_psd(c: np.ndarray) -> np.ndarray:
@@ -22,20 +23,46 @@ def nearest_psd(c: np.ndarray) -> np.ndarray:
 
 
 def ticket_win_probability(probs: list[float], corr: np.ndarray | None = None, n: int = 200_000,
-                           seed: int = 7) -> dict:
+                           seed: int = 7, method: str = "genz") -> dict:
+    """P(all legs win). Independent legs: the product. Correlated legs: Gaussian copula, i.e. the orthant
+    probability of a multivariate normal, by default with Genz's numerical integration (deterministic for a fixed
+    seed, error ~1e-6); method="mc" uses plain Monte Carlo instead."""
     p = np.asarray(probs, dtype=float)
     k = len(p)
     if corr is None or np.allclose(corr, np.eye(k)):
         joint = float(np.prod(p))
         return {"p_all": joint, "method": "independent-product", "se": 0.0}
+    C = nearest_psd(np.asarray(corr, dtype=float))
+    if method == "genz":
+        mvn = multivariate_normal(mean=np.zeros(k), cov=C, abseps=1e-6, releps=1e-6)
+        v = float(mvn.cdf(norm.ppf(p), rng=np.random.default_rng(seed)))
+        return {"p_all": min(max(v, 0.0), 1.0), "method": "gaussian-copula-genz", "se": 1e-6}
     rng = np.random.default_rng(seed)
-    L = np.linalg.cholesky(nearest_psd(np.asarray(corr, dtype=float)))
+    L = np.linalg.cholesky(C)
     z = rng.standard_normal((n, k)) @ L.T
     wins = z < norm.ppf(p)            # leg i wins with marginal prob p_i
     all_win = wins.all(axis=1)
     pa = float(all_win.mean())
     return {"p_all": pa, "method": "gaussian-copula-monte-carlo", "se": float(np.sqrt(pa * (1 - pa) / n)),
             "n_sims": n}
+
+
+def latent_correlation(phi: float, pa: float, pb: float) -> float:
+    """Gaussian-copula correlation that gives two binary outcomes (win probabilities pa, pb) the outcome
+    correlation phi: solves P(both win) = pa*pb + phi*sqrt(pa(1-pa)pb(1-pb)). Clipped to the attainable range."""
+    if phi == 0:
+        return 0.0
+    target = pa * pb + phi * np.sqrt(pa * (1 - pa) * pb * (1 - pb))
+    za, zb = norm.ppf(pa), norm.ppf(pb)
+
+    def joint(r):
+        return float(multivariate_normal(mean=[0, 0], cov=[[1, r], [r, 1]]).cdf([za, zb]))
+    lo, hi = -0.99, 0.99
+    if target <= joint(lo):
+        return lo
+    if target >= joint(hi):
+        return hi
+    return float(brentq(lambda r: joint(r) - target, lo, hi, xtol=1e-7))
 
 
 def bankroll_paths(bets: list[tuple[float, float, float]], bankroll: float, n_paths: int = 5000,

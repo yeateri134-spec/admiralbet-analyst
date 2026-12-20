@@ -18,9 +18,18 @@ function RealBets() {
       setStake(""); setOdds(""); reload(); refreshAll();
     } catch (e: any) { setMsg(e.message); }
   };
-  const settle = async (id: number, status: string) => {
-    try { await post(`/bets/${id}/settle`, { status }); setMsg(null); } catch (e: any) { setMsg(e.message); }
+  const settle = async (id: number, status: string, payout_odds?: number) => {
+    try { await post(`/bets/${id}/settle`, payout_odds ? { status, payout_odds } : { status }); setMsg(null); }
+    catch (e: any) { setMsg(e.message); }
     reload(); refreshAll();
+  };
+  // a won ticket with a void (push) leg pays the product of the other legs' odds, as the bookmaker settled it
+  const settleReduced = (id: number, recorded: number) => {
+    const v = window.prompt(`Ticket won with a void leg: odds it actually paid at (> 1 and ≤ ${recorded}):`);
+    if (!v) return;
+    const po = Number(v.replace(",", "."));
+    if (!(po > 1 && po <= recorded)) { setMsg(`Payout odds must be > 1 and ≤ ${recorded}.`); return; }
+    settle(id, "won", po);
   };
   // a settled bet is never re-settled; a mistake is corrected with a reason (stored in the audit log)
   const correct = async (id: number, current: string) => {
@@ -43,10 +52,11 @@ function RealBets() {
       <table style={{ marginTop: 10 }}><thead><tr><th>#</th><th>Recorded</th><th>Ticket</th><th className="num">Stake</th><th className="num">Odds</th><th>Status</th><th /></tr></thead>
         <tbody>{bets.map((b) => (
           <tr key={b.id}><td>{b.id}</td><td className="tiny">{when(b.created_at)}</td><td className="tiny">{b.ticket_id ? `#${b.ticket_id}` : "—"}</td>
-            <td className="num">{num(b.stake)}</td><td className="num">{num(b.total_odds)}</td>
+            <td className="num">{num(b.stake)}</td><td className="num">{num(b.total_odds)}{b.payout_odds && b.payout_odds !== b.total_odds ? <div className="tiny muted">paid at {num(b.payout_odds)}</div> : null}</td>
             <td><Badge kind={b.status === "won" ? "good" : b.status === "lost" ? "bad" : ""}>{b.status}</Badge></td>
             <td>{b.status === "open" && <span className="row" style={{ gap: 4 }}>
               <button className="btn small" onClick={() => settle(b.id, "won")}>Won</button>
+              <button className="btn small" title="Won, but a leg was void (push): enter the reduced odds it paid at" onClick={() => settleReduced(b.id, b.total_odds)}>Won (void leg)…</button>
               <button className="btn small" onClick={() => settle(b.id, "lost")}>Lost</button>
               <button className="btn small" onClick={() => settle(b.id, "void")}>Void</button></span>}
               {b.status !== "open" && <button className="btn small ghost" title="Settled bets cannot be re-settled; corrections need a reason" onClick={() => correct(b.id, b.status)}>Correct…</button>}</td></tr>))}
@@ -119,8 +129,8 @@ export default function PerformanceCenter() {
               <><div className="tiny muted">ECE {num(t.model_calibration_all_selections.ece, 4)} · n={t.model_calibration_all_selections.n}</div>
                 <ReliabilityChart table={t.model_calibration_all_selections.table} /></>}</div>
           <div><h3>Recurring errors</h3>
-            {!t.error_patterns?.length ? <div className="muted tiny">No statistically significant error pattern (|z| ≥ 2, n ≥ 20 per segment).</div> :
-              <ul className="plain">{t.error_patterns.map((e: any, i: number) => <li key={i}><Badge kind={e.z < 0 ? "bad" : "info"}>z={e.z}</Badge> {e.finding}</li>)}</ul>}
+            {!t.error_patterns?.length ? <div className="muted tiny">No error pattern after correcting for multiple testing ({t.error_patterns_tests?.n_tested ?? 0} segments with n ≥ 20 tested; Benjamini-Hochberg, false discovery rate {Math.round((t.error_patterns_tests?.fdr ?? 0.05) * 100)}%).</div> :
+              <ul className="plain">{t.error_patterns.map((e: any, i: number) => <li key={i}><Badge kind={e.z < 0 ? "bad" : "info"}>z={e.z} · q={Number(e.q_value).toFixed(3)}</Badge> {e.finding}</li>)}</ul>}
             <div className="tiny muted" style={{ marginTop: 8 }}>Patterns feed the next controlled retraining and backtest; the model never changes automatically.</div></div>
         </div>
       </Section>

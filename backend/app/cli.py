@@ -39,6 +39,7 @@ def _main(argv=None) -> int:
     i = sub.add_parser("import-odds"); i.add_argument("file")
     a = sub.add_parser("analyze"); a.add_argument("--hours", type=int, default=72)
     sub.add_parser("settle")
+    sub.add_parser("research", help="run and store the de-vig and correlation studies on local football data")
     s = sub.add_parser("serve"); s.add_argument("--port", type=int, default=8000); s.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args(argv)
 
@@ -70,6 +71,9 @@ def _main(argv=None) -> int:
         from .pipeline.daily import run_daily_analysis
         r = run_daily_analysis(db, args.hours)
         print(json.dumps({k: v for k, v in r.items() if k not in ("odds_moves",)}, indent=2, default=str))
+    elif args.cmd == "research":
+        from .pipeline.training import run_research
+        print(json.dumps(run_research(db), indent=2, default=str))
     elif args.cmd == "settle":
         from .api.main import _settle
         print(_settle(print))

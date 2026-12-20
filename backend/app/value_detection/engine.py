@@ -72,6 +72,8 @@ class BetCandidate:
     conservative_prob: float | None = None    # probability at the lower bound of the weight
     ev_conservative: float | None = None
     validation_status: str = "no_evidence"    # validated | not_significant | no_interval | no_evidence
+    home: str | None = None                   # team / player names: tickets never combine two legs of one team
+    away: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -282,7 +284,7 @@ def _evaluate_selection(event, o: OfferedOdd, market, line, fp: FairPrice, pred:
         qualified=not reasons, reasons=reasons, notes=notes + [f"Model weight source: {wi.source}."] + list(pred.warnings),
         details=pred.details, fair_odds=1.0 / p_fair if p_fair > 0 else None, devig_method=fp.method,
         fair_source=fp.source, model_weight_lo=wi.w_lo, conservative_prob=p_cons, ev_conservative=ev_cons,
-        validation_status=wi.status,
+        validation_status=wi.status, home=event.get("home"), away=event.get("away"),
     )
     c.rationale = build_rationale(c, pred)
     return c

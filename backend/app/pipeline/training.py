@@ -65,7 +65,26 @@ def train_football(db: Database, download: bool = True, log=print) -> dict:
     res.report["registry_decision"] = decision
     bid = store_backtest(db, "football", version, res.report, {"leagues": leagues, "seasons": have})
     log(f"Registered {version}: {decision}")
-    return {"backtest_id": bid, "version": version, "decision": decision}
+    research = run_research(db, df, log=log)
+    return {"backtest_id": bid, "version": version, "decision": decision, "research": research}
+
+
+def run_research(db: Database, df=None, log=print) -> dict:
+    """De-vig comparison and correlation study on the local football history (stored append-only; the ticket
+    builder reads the latest correlation study). A failure is reported, never hidden, and does not undo training."""
+    from ..research import cache
+    from ..research.studies import run_football_studies
+    if df is None:
+        df = load_datasets()["football"]
+    if df is None or df.empty:
+        return {"status": "no football data"}
+    try:
+        out = run_football_studies(db, df, rates=cache.load("rates_main8"), log=log)
+        log(f"Research studies stored: de-vig decision: {out['devig_decision']['reason']}")
+        return {"status": "ok", **out}
+    except Exception as e:      # noqa: BLE001 - reported to the caller and the job log
+        log(f"Research studies FAILED: {e!r}")
+        return {"status": "failed", "error": repr(e)}
 
 
 def train_tennis(db: Database, download: bool = True, log=print) -> dict:

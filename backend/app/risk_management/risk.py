@@ -15,6 +15,8 @@
 """
 from __future__ import annotations
 
+import math
+
 from datetime import date, datetime, timedelta, timezone
 
 from ..db import Database, utcnow
@@ -111,11 +113,30 @@ class RiskManager:
                                                 total_odds=total_odds, status="open"))
 
     @staticmethod
-    def _pnl(b: dict, status: str) -> float:
-        return {"won": b["stake"] * (b["total_odds"] - 1), "lost": -b["stake"], "void": 0.0}[status]
+    def _payout_odds(b: dict, status: str, payout_odds: float | None) -> float | None:
+        """Odds the bet actually paid at. A won ticket with a void (push) leg pays the product of the other legs'
+        odds (audit L3), which the user enters from the bookmaker's settlement; it can never exceed the odds
+        recorded when the bet was placed."""
+        if status != "won":
+            if payout_odds is not None:
+                raise ValueError("payout odds apply only to a won bet")
+            return None
+        if payout_odds is None:
+            return float(b["total_odds"])
+        po = float(payout_odds)
+        if not math.isfinite(po) or po <= 1.0 or po > float(b["total_odds"]) + 1e-9:
+            raise ValueError(f"payout odds must be > 1 and <= the recorded odds {b['total_odds']}")
+        return po
 
-    def settle_user_bet(self, bet_id: int, status: str) -> None:
-        """Settles an OPEN bet once. Raises AlreadySettled for a settled bet (use correct_user_bet)."""
+    @staticmethod
+    def _pnl(b: dict, status: str, payout_odds: float | None = None) -> float:
+        if status == "won":
+            return b["stake"] * ((payout_odds or b["total_odds"]) - 1)
+        return {"lost": -b["stake"], "void": 0.0}[status]
+
+    def settle_user_bet(self, bet_id: int, status: str, payout_odds: float | None = None) -> None:
+        """Settles an OPEN bet once. Raises AlreadySettled for a settled bet (use correct_user_bet).
+        payout_odds: for a won ticket with a void leg, the reduced odds it paid at (default: recorded odds)."""
         if status not in ("won", "lost", "void"):
             raise ValueError("status must be won|lost|void")
         b = self.db.one("SELECT * FROM user_bets WHERE id=?", (bet_id,))
@@ -123,12 +144,14 @@ class RiskManager:
             raise KeyError(bet_id)
         if b["status"] != "open":
             raise AlreadySettled(f"bet {bet_id} is already settled as {b['status']}")
-        cur = self.db.execute("UPDATE user_bets SET status=?, pnl=?, settled_at=? WHERE id=? AND status='open'",
-                              (status, self._pnl(b, status), utcnow(), bet_id))
+        po = self._payout_odds(b, status, payout_odds)
+        cur = self.db.execute("UPDATE user_bets SET status=?, pnl=?, payout_odds=?, settled_at=? "
+                              "WHERE id=? AND status='open'",
+                              (status, self._pnl(b, status, po), po, utcnow(), bet_id))
         if cur.rowcount != 1:
             raise AlreadySettled(f"bet {bet_id} is already settled")
 
-    def correct_user_bet(self, bet_id: int, status: str, reason: str) -> dict:
+    def correct_user_bet(self, bet_id: int, status: str, reason: str, payout_odds: float | None = None) -> dict:
         """Corrects the result of a settled bet. Needs a reason; the change is written to the audit log.
         The settlement day is kept (the correction fixes a record, it does not move the loss to another day)."""
         from ..core.audit import audit
@@ -141,11 +164,15 @@ class RiskManager:
             raise KeyError(bet_id)
         if b["status"] == "open":
             raise ValueError("bet is open: settle it instead of correcting it")
-        if b["status"] == status:
+        po = self._payout_odds(b, status, payout_odds)
+        if b["status"] == status and (b.get("payout_odds") or None) == po:
             raise ValueError(f"bet is already {status}")
-        pnl = self._pnl(b, status)
-        self.db.execute("UPDATE user_bets SET status=?, pnl=?, settled_at=COALESCE(settled_at, ?) WHERE id=?",
-                        (status, pnl, utcnow(), bet_id))
-        audit(self.db, "user_bet.correct", {"bet_id": bet_id, "from": {"status": b["status"], "pnl": b["pnl"]},
-                                            "to": {"status": status, "pnl": pnl}}, reason=reason.strip())
+        pnl = self._pnl(b, status, po)
+        self.db.execute("UPDATE user_bets SET status=?, pnl=?, payout_odds=?, settled_at=COALESCE(settled_at, ?) "
+                        "WHERE id=?", (status, pnl, po, utcnow(), bet_id))
+        audit(self.db, "user_bet.correct", {"bet_id": bet_id,
+                                            "from": {"status": b["status"], "pnl": b["pnl"],
+                                                     "payout_odds": b.get("payout_odds")},
+                                            "to": {"status": status, "pnl": pnl, "payout_odds": po}},
+              reason=reason.strip())
         return self.status()

@@ -8,6 +8,7 @@ as 'awaiting result'.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -111,12 +112,23 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
                        (leg["event_id"], leg["market"], leg["selection"], leg["line"]))
             outcomes.append(r["result"] if r else None)
         if "lost" in outcomes:
-            result = "lost"
+            result, payout = "lost", None
         elif all(o in ("won", "push") for o in outcomes):
+            # a push leg is void: it pays at odds 1, so the ticket pays the product of the winning legs (L3).
+            # A leg stored without its odds (tickets from older versions) leaves the reduced payout unknown (NULL).
             result = "won" if "won" in outcomes else "void"
+            if result == "void":
+                payout = 1.0
+            elif "push" not in outcomes:
+                payout = float(t["total_odds"])
+            elif all(leg.get("odds") for leg in legs):
+                payout = math.prod(float(leg["odds"]) for leg, o in zip(legs, outcomes) if o == "won")
+            else:
+                payout = None
         else:
             continue
-        db.execute("UPDATE tickets SET result=?, settled_at=? WHERE id=?", (result, utcnow(), t["id"]))
+        db.execute("UPDATE tickets SET result=?, payout_odds=?, settled_at=? WHERE id=?",
+                   (result, payout, utcnow(), t["id"]))
         settled_tickets += 1
     from .paper import settle_paper
     settled_paper = settle_paper(db)

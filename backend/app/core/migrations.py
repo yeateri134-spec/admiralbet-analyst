@@ -242,7 +242,34 @@ def _m6(conn: sqlite3.Connection) -> None:
         conn.execute(trig)
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6)]
+def _m7(conn: sqlite3.Connection) -> None:
+    """Quant research (audit phase 3): an append-only store of research studies (de-vig comparison, correlation of
+    outcomes between matches) whose results production reads, and the payout odds of tickets and user bets once
+    a leg is void (finding L3: a push leg pays at odds 1, so the ticket pays the product of the other legs)."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS research_studies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        kind TEXT NOT NULL,                   -- devig | correlation
+        sport TEXT NOT NULL,
+        data_json TEXT NOT NULL,              -- what the study was run on (rows, leagues, period)
+        result_json TEXT NOT NULL,
+        result_sha256 TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_research_studies ON research_studies(kind, sport, id)
+    """)
+    _add_column(conn, "tickets", "payout_odds", "REAL")
+    _add_column(conn, "user_bets", "payout_odds", "REAL")
+    for trig in (
+        """CREATE TRIGGER IF NOT EXISTS research_studies_immutable BEFORE UPDATE ON research_studies
+           BEGIN SELECT RAISE(ABORT, 'research studies are append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS research_studies_no_delete BEFORE DELETE ON research_studies
+           BEGIN SELECT RAISE(ABORT, 'research studies are append-only'); END""",
+    ):
+        conn.execute(trig)
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7)]
 LATEST = MIGRATIONS[-1][0]
 
 

@@ -20,7 +20,7 @@ from ..data_collection.store import upcoming_events
 from ..db import get_db, utcnow
 from ..domain import COMPLETE_MARKETS, MARKETS, selection_label
 from ..learning.paper import paper_stats
-from ..learning.reports import INSUFFICIENT, performance
+from ..learning.reports import INSUFFICIENT, benjamini_hochberg, performance
 from ..pipeline import context
 from ..pipeline.training import to_jsonable
 from ..providers.provenance import for_event
@@ -218,7 +218,9 @@ def value_views(limit: int = 10):
 def _real_bets(db) -> dict:
     rows = db.query("SELECT * FROM user_bets ORDER BY id")
     settled = [r for r in rows if r["status"] in ("won", "lost")]
-    pnl = sum(r["stake"] * (r["total_odds"] - 1) if r["status"] == "won" else -r["stake"] for r in settled)
+    # the P&L recorded at settlement (it uses the payout odds of a ticket with a void leg, audit L3)
+    pnl = sum(r["pnl"] if r["pnl"] is not None else
+              (r["stake"] * (r["total_odds"] - 1) if r["status"] == "won" else -r["stake"]) for r in settled)
     staked = sum(r["stake"] for r in settled)
     out = {"n_total": len(rows), "n_open": sum(r["status"] == "open" for r in rows), "n_settled": len(settled),
            "staked_settled": round(staked, 2), "profit": round(pnl, 2),
@@ -254,18 +256,6 @@ def performance_center():
 
 
 # ------------------------------------------------------------------------------------------- discovery
-def benjamini_hochberg(p: list[float]) -> list[float]:
-    m = len(p)
-    order = sorted(range(m), key=lambda i: p[i])
-    q = [0.0] * m
-    prev = 1.0
-    for rank in range(m, 0, -1):
-        i = order[rank - 1]
-        prev = min(prev, p[i] * m / rank)
-        q[i] = prev
-    return q
-
-
 def _p_from_summary(s: dict) -> float | None:
     from scipy.stats import norm
     ci, y = s.get("yield_ci95"), s.get("yield")

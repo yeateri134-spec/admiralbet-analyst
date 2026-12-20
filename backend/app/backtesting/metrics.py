@@ -54,26 +54,67 @@ def bootstrap_ci(x: np.ndarray, n_boot: int = 2000, seed: int = 0, stat=np.mean)
     return float(np.percentile(s, 2.5)), float(np.percentile(s, 97.5))
 
 
+def _block_groups(blocks) -> list[np.ndarray]:
+    blocks = np.asarray(blocks)
+    return [np.flatnonzero(blocks == g) for g in np.unique(blocks)]
+
+
+def block_bootstrap_means(x, blocks, n_boot: int = 2000, seed: int = 0) -> np.ndarray:
+    """Bootstrap distribution of the mean of x when observations come in dependent blocks: whole blocks are
+    resampled, never single observations. With fewer than two blocks it falls back to the iid bootstrap."""
+    x = np.asarray(x, dtype=float)
+    rng = np.random.default_rng(seed)
+    groups = _block_groups(blocks)
+    if len(groups) < 2:
+        idx = rng.integers(0, len(x), (n_boot, len(x)))
+        return x[idx].mean(axis=1)
+    sums = np.array([x[g].sum() for g in groups])
+    cnt = np.array([len(g) for g in groups], dtype=float)
+    pick = rng.integers(0, len(groups), (n_boot, len(groups)))
+    return sums[pick].sum(axis=1) / cnt[pick].sum(axis=1)
+
+
 def block_bootstrap_ci(x, blocks, n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:
     """95% interval of the mean when observations come in dependent blocks (bets of the same week share
     information: the same rounds, the same model version). Resamples whole blocks, not single bets."""
     x = np.asarray(x, dtype=float)
-    blocks = np.asarray(blocks)
     if len(x) < 2:
         return (float("nan"), float("nan"))
-    groups = [np.flatnonzero(blocks == g) for g in np.unique(blocks)]
-    if len(groups) < 2:
+    if len(_block_groups(blocks)) < 2:
         return bootstrap_ci(x, n_boot=n_boot, seed=seed)
-    rng = np.random.default_rng(seed)
-    means = np.empty(n_boot)
-    for i in range(n_boot):
-        pick = rng.integers(0, len(groups), len(groups))
-        means[i] = x[np.concatenate([groups[g] for g in pick])].mean()
-    return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+    m = block_bootstrap_means(x, blocks, n_boot=n_boot, seed=seed)
+    return float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))
+
+
+def bootstrap_p_value(means: np.ndarray, observed: float) -> float:
+    """One-sided p-value for H0: true mean <= 0, from a bootstrap distribution of the mean. The distribution is
+    re-centred at 0 (null) and p = share of null means >= the observed mean, with the +1 correction so that p is
+    never exactly 0 with a finite number of resamples."""
+    m = np.asarray(means, dtype=float)
+    null = m - m.mean()
+    return float((np.sum(null >= observed) + 1) / (len(null) + 1))
+
+
+def paired_difference(d, blocks, n_boot: int = 2000, seed: int = 0) -> dict:
+    """Mean of paired differences (e.g. per-match log loss of method A minus method B on the same matches)
+    with a block-bootstrap 95% interval and a two-sided p-value."""
+    d = np.asarray(d, dtype=float)
+    m = block_bootstrap_means(d, blocks, n_boot=n_boot, seed=seed)
+    lo, hi = np.percentile(m, [2.5, 97.5])
+    null = m - m.mean()
+    p2 = float((np.sum(np.abs(null) >= abs(d.mean())) + 1) / (len(null) + 1))
+    return {"mean": float(d.mean()), "ci95": [float(lo), float(hi)], "p_two_sided": p2, "n": int(len(d)),
+            "n_blocks": len(_block_groups(blocks))}
+
+
+def _week_of(d) -> str:
+    return str(pd.Timestamp(str(d)[:10]).to_period("W"))
 
 
 def betting_summary(bets: list[dict], start_bank: float = 100.0) -> dict:
-    """bets: dicts with stake, odds, won (bool), clv (optional), p (optional)."""
+    """bets: dicts with stake, odds, won (bool) and optionally clv, p (probability used for the decision) and
+    date. With dates on every bet the yield/CLV intervals and the yield p-value use a weekly block bootstrap
+    (bets of the same week are not independent); otherwise an iid bootstrap, and the method is reported."""
     if not bets:
         return {"n_bets": 0, "verdict": "No bets placed by the strategy in this period."}
     stake = np.array([b["stake"] for b in bets], dtype=float)
@@ -83,17 +124,36 @@ def betting_summary(bets: list[dict], start_bank: float = 100.0) -> dict:
     per_unit = pnl / stake
     profit = float(pnl.sum())
     turnover = float(stake.sum())
-    lo, hi = bootstrap_ci(per_unit)
-    clv = np.array([b["clv"] for b in bets if b.get("clv") is not None and not math.isnan(b["clv"])])
-    clv_lo, clv_hi = bootstrap_ci(clv) if len(clv) > 1 else (float("nan"), float("nan"))
+    dated = all(b.get("date") for b in bets)
+    blocks = [_week_of(b["date"]) for b in bets] if dated else list(range(len(bets)))
+    ci_method = "weekly block bootstrap" if dated else "iid bootstrap (no dates)"
+    if len(bets) > 1:
+        means = block_bootstrap_means(per_unit, blocks)
+        lo, hi = (float(v) for v in np.percentile(means, [2.5, 97.5]))
+        p_val = bootstrap_p_value(means, float(per_unit.mean()))
+    else:
+        lo = hi = p_val = float("nan")
+    has_clv = [b.get("clv") is not None and not math.isnan(b["clv"]) for b in bets]
+    clv = np.array([b["clv"] for b, h in zip(bets, has_clv) if h])
+    clv_lo, clv_hi = (block_bootstrap_ci(clv, [blk for blk, h in zip(blocks, has_clv) if h])
+                      if len(clv) > 1 else (float("nan"), float("nan")))
+    gross_win = float(pnl[pnl > 0].sum())
+    gross_loss = float(-pnl[pnl < 0].sum())
+    with_p = all(b.get("p") is not None for b in bets)
     out = {
         "n_bets": len(bets), "wins": int(won.sum()), "win_rate": float(won.mean()),
         "avg_odds": float(odds.mean()), "profit_units": profit, "turnover_units": turnover,
         "yield": profit / turnover, "roi_on_start_bank": profit / start_bank,
-        "yield_ci95": [lo, hi], **max_drawdown(pnl, start_bank),
+        "yield_ci95": [lo, hi], "yield_ci_method": ci_method,
+        "yield_p_value": p_val,
+        "yield_p_value_note": "one-sided, H0: true yield <= 0; a small p on one sample is not a guarantee",
+        "profit_factor": (gross_win / gross_loss) if gross_loss > 0 else None,
+        "avg_edge": float(np.mean([b["p"] * b["odds"] - 1 for b in bets])) if with_p else None,
+        "avg_edge_note": "mean expected value at the decision probability (an estimate, not a result)",
+        **max_drawdown(pnl, start_bank),
         "clv_mean": float(clv.mean()) if len(clv) else None, "clv_ci95": [clv_lo, clv_hi] if len(clv) else None,
         "clv_positive_share": float((clv > 0).mean()) if len(clv) else None,
-        "expected_win_rate": float(np.mean([b["p"] for b in bets])) if all("p" in b for b in bets) else None,
+        "expected_win_rate": float(np.mean([b["p"] for b in bets])) if with_p else None,
     }
     if len(bets) < MIN_BETS_FOR_CLAIMS:
         out["verdict"] = (f"INSUFFICIENT SAMPLE ({len(bets)} bets < {MIN_BETS_FOR_CLAIMS}). "

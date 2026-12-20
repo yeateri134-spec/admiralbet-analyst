@@ -413,22 +413,25 @@ def list_bets():
 
 
 @app.post("/api/bets/{bet_id}/settle")
-def settle_bet(bet_id: int, status: str = Body(..., embed=True)):
+def settle_bet(bet_id: int, status: str = Body(..., embed=True), payout_odds: float | None = Body(None, embed=True)):
     if status not in ("won", "lost", "void"):
         raise HTTPException(400, "status must be won|lost|void")
     try:
-        RiskManager(get_db()).settle_user_bet(bet_id, status)
+        RiskManager(get_db()).settle_user_bet(bet_id, status, payout_odds)
     except KeyError:
         raise HTTPException(404, "unknown bet")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     except AlreadySettled as e:
         raise HTTPException(409, f"{e}. Use the correction (with a reason) instead.")
     return RiskManager(get_db()).status()
 
 
 @app.post("/api/bets/{bet_id}/correct")
-def correct_bet(bet_id: int, status: str = Body(...), reason: str = Body(...)):
+def correct_bet(bet_id: int, status: str = Body(...), reason: str = Body(...),
+                payout_odds: float | None = Body(None)):
     try:
-        return RiskManager(get_db()).correct_user_bet(bet_id, status, reason)
+        return RiskManager(get_db()).correct_user_bet(bet_id, status, reason, payout_odds)
     except KeyError:
         raise HTTPException(404, "unknown bet")
     except ValueError as e:
@@ -599,6 +602,50 @@ def training(sport: str, download: bool = True):
     if sport not in fns:
         raise HTTPException(400, "training available for football and tennis")
     return start_job(f"training-{sport}", lambda log: fns[sport](get_db(), download=download, log=log))
+
+
+@app.post("/api/research/studies/run")
+def research_run():
+    from ..pipeline.training import run_research
+    return start_job("research-studies", lambda log: run_research(get_db(), log=log))
+
+
+@app.get("/api/research/studies")
+def research_studies():
+    """Latest stored de-vig and correlation studies (football), condensed for display."""
+    from ..research.studies import latest_study
+    db = get_db()
+    out = {}
+    dv = latest_study(db, "devig", "football")
+    if dv:
+        r = dv["result"]
+        from ..research.devig_study import BOOKS
+        books = {}
+        stored = r.get("books", {})
+        for book in [b for b in BOOKS if b in stored] + [b for b in stored if b not in BOOKS]:
+            mk = stored[book]
+            books[book] = {}
+            for name, x in mk.items():
+                if x.get("status") != "ok":
+                    books[book][name] = {"status": x.get("status")}
+                    continue
+                books[book][name] = {"n": x["n_evaluated"], "mean_margin": x["mean_margin"],
+                                     "best": x["best_log_loss"],
+                                     "methods": {m: {"log_loss": e["log_loss"],
+                                                     "vs_power": e.get("vs_power_log_loss")}
+                                                 for m, e in x["methods"].items()}}
+        out["devig"] = {"id": dv["id"], "created_at": dv["created_at"], "integrity_ok": dv["integrity_ok"],
+                        "data": r.get("data"), "decision_rule": r.get("decision_rule"), "decision": r.get("decision"),
+                        "gate_effect": r.get("gate_effect"), "books": books}
+    co = latest_study(db, "correlation", "football")
+    if co:
+        r = co["result"]
+        main_pairs = ("H|H", "D|D", "A|A", "O25|O25", "H|A", "H|O25")
+        out["correlation"] = {"id": co["id"], "created_at": co["created_at"], "integrity_ok": co["integrity_ok"],
+                              "data": r.get("data"), "summary": r.get("summary"), "use_in_tickets": r.get("use_in_tickets"),
+                              "pairs": {rel: {k: tab[k] for k in main_pairs if k in tab}
+                                        for rel, tab in r.get("relations", {}).items()}}
+    return out
 
 
 @app.post("/api/settle")

@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0 + faza 1 audita)
+# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0 + faze 1–3 audita)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -67,6 +67,18 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * košarka: specijali.
 
     Aplikacija ih ne nudi kao procene.
+13a. **Zavisnost nogu u tiketu je izmerena samo za fudbal, 1X2 i O/U 2,5** (faza 3, 42.037 mečeva, svi CI oko 0).
+    * Za tenis, košarku i ostala tržišta (BTTS, druge O/U linije, dupla šansa) nema merenja: noge iz iste
+      lige/turnira istog dana se ne kombinuju; noge istog dana iz različitih liga i noge različitih dana se tretiraju
+      kao nezavisne, i to piše na tiketu.
+    * Merenje koristi closing cene Pinnacle/Bet365 kao „tačnu“ verovatnoću. Zavisnost koju ni tržište ne vidi
+      (npr. zajednički sudija, vreme) ulazi u reziduale; zavisnost koju tržište već uračunava ne ulazi.
+    * Studija se mora ponovo pokrenuti posle novog preuzimanja istorije (radi se automatski posle treniranja fudbala).
+13b. **De-vig izbor je potvrđen na Bet365/Pinnacle cenama, ne na AdmiralBet cenama** (istorija AdmiralBet kvota ne
+    postoji). Ako AdmiralBet raspoređuje maržu drugačije, fer cena može biti pristrasna.
+13c. **Isplata tiketa sa push nogom:** sistem je računa iz kvota nogu; za stvarnu opkladu korisnik unosi kvotu koju je
+    kladionica stvarno isplatila („Won (void leg)…“). Tiketi iz verzija pre faze 3 nemaju kvote nogu, pa im je
+    isplatna kvota posle push-a nepoznata (prazno), ne procenjena.
 14. LightGBM, CatBoost, bayesovski modeli i neuronske mreže nisu testirani. Detekcija drift-a nije
     implementirana. Retrening ide samo ručno, kroz walk-forward i potvrdu verzije.
 

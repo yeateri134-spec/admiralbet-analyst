@@ -30,8 +30,9 @@
 ## Value logika (od faze 1, 20.12.2026)
 ```
 implied   = 1 / kvota
-fer       = de-vig KOMPLETNE ponude (power podrazumevano; Shin i multiplikativna se biraju u podešavanjima,
-            metoda se čuva uz svaku paper opkladu). Nepotpuna ponuda → nema fer cene → selekcija se ne procenjuje
+fer       = de-vig KOMPLETNE ponude (power podrazumevano, potvrđeno studijom iz faze 3 na 42.066 mečeva; Shin i
+            multiplikativna se biraju u podešavanjima, ali su na istorijskim ishodima lošije; metoda se čuva uz
+            svaku paper opkladu). Nepotpuna ponuda → nema fer cene → selekcija se ne procenjuje
             (nema pretpostavljene marže). Dupla šansa se izvodi iz kompletne 1X2 ponude istog događaja.
 w         = težina modela iz walk-forward backtesta × confidence/100
 w_lo      = donja granica 95% CI težine (nedeljni blok-bootstrap) × confidence/100
@@ -83,7 +84,7 @@ Profili (Conservative / Balanced / Higher risk) imaju pragove za verovatnoću no
 kvotu i **pesimistični EV**. Od faze 1 pesimistična verovatnoća noge je konzervativna verovatnoća iz value engine-a
 (donja granica težine modela), a ne heuristička nesigurnost; svi profili traže pesimistični EV > 0. Tiket sa k nogu se prihvata samo ako ima veći
 očekivani log-rast od svakog svog (k−1) podskupa — noge se ne dodaju da bi se veštački podigla kvota. Jedna noga po
-događaju; nezavisnost različitih događaja je navedena pretpostavka; za korelisane noge postoji Gaussian-copula Monte Carlo.
+događaju. Zavisnost različitih događaja (od faze 3) — vidi „Zavisnost nogu u tiketu“ ispod.
 
 Od 20.12.2026:
 * **Ulog = frakcioni Kelly na konzervativnoj verovatnoći** (ne na tačkastoj). Nesiguran edge → manji ili nulti ulog.
@@ -91,9 +92,60 @@ Od 20.12.2026:
 * Rangiranje po očekivanom log-rastu pri tom robusnom ulogu.
 * **Limit izloženosti po događaju preko svih profila:** događaj je u najviše `tickets.max_tickets_per_event` (2) tiketa,
   a zbir predloženih uloga na tiketima sa tim događajem ≤ `risk.max_stake_pct`.
-* Pretpostavka nezavisnosti je **proverena**: korelacija reziduala (ishod − verovatnoća) između utakmica iste lige
-  istog dana je −0.006 (pobeda domaćina) i −0.002 (over 2.5) na 18.980 parova (9.918 OOS utakmica). Nema
-  merljive korelacije, pa se proizvod verovatnoća zadržava.
+* ~~Pretpostavka nezavisnosti je proverena (−0.006 i −0.002 na 18.980 parova)~~ — ta brojka iz istraživanja nije
+  imala skriptu u repozitorijumu; zamenjena je studijom iz faze 3 (ispod).
+
+### Zavisnost nogu u tiketu (faza 3, 20.12.2026)
+Studija `backend/app/research/correlation_study.py` meri korelaciju standardizovanih reziduala
+z = (y − p)/√(p(1 − p)) između **različitih** mečeva istog dana; p je de-vig closing cena (Pinnacle, inače Bet365,
+power). Statistika za par tipova selekcija (a, b) je prosek z_a(i)·z_b(j) preko svih parova mečeva i ≠ j u odnosu
+(ista liga / različite lige), 95% CI nedeljnim blok-bootstrapom (2.000 ponavljanja). Tipovi: H, D, A (1X2), O25 i
+U25 (U25 = −O25).
+
+Rezultat (42.037 mečeva, 2021–2026, 22 lige; ~100 hiljada parova iste lige i ~1,3 miliona parova različitih liga):
+apsolutna vrednost phi ≤ 0,0044 u svakom paru, **nijedan CI ne isključuje 0**. Najšire: D·D iste lige −0,0044
+[−0,0104; +0,0016]. Pun pregled je u ELITE_AUDIT_REPORT.md, sekcija 15, i u aplikaciji (Model Intelligence →
+Research studies).
+
+Pravila u `ticket_builder/builder.py`:
+1. dve noge istog događaja → nikad;
+2. dve noge sa istim timom/igračem (posle normalizacije imena) → nikad;
+3. ista liga, isti dan → samo ako postoji sačuvana studija za taj sport i taj par tipova sa dovoljno parova (≥ 1.000);
+   inače odbijeno („no evidence“). Tenis, košarka i tržišta van H/D/A/O25/U25 zato nemaju dublove iz iste lige
+   istog dana;
+4. isti dan, različite lige → izmerena vrednost ako postoji; neizmeren par se tretira kao nezavisan i to piše na tiketu;
+5. različiti dani → nezavisno (navedeno na tiketu).
+
+Izmerena vrednost ulazi kao **donja granica CI, najviše 0**, pretvorena u Gaussian-copula korelaciju pri
+verovatnoćama nogu (rešava P(obe) = p_a·p_b + phi·√(p_a(1−p_a)p_b(1−p_b))). Zajednička verovatnoća i konzervativna
+zajednička verovatnoća se računaju tačno (Genz, scipy), ne Monte Carlom. Zavisnost zato može samo da smanji
+procenu tiketa. Studija se čuva u tabeli `research_studies` (samo dopisivanje, SHA-256); studija čiji heš ne
+odgovara se ne koristi.
+
+## De-vig studija (faza 3, 20.12.2026)
+`backend/app/research/devig_study.py` poredi multiplikativni, aditivni, power i Shin de-vig na istorijskim
+ishodima: isti mečevi za sve metode, razlika log loss-a po meču prema power, 95% CI nedeljnim blok-bootstrapom.
+Vektorizovana implementacija daje iste brojeve kao produkcija (razlika < 1e-12, test), uključujući rezervne metode.
+
+Pravilo odluke, upisano u kod pre pokretanja: podrazumevana metoda se menja samo ako nova metoda ima najmanji 1X2
+log loss na Bet365 pre-match cenama, CI razlike prema power je ceo ispod 0, i nije značajno lošija na O/U 2,5.
+
+| Cene (1X2) | n | power | Shin − power | multiplikativni − power | aditivni − power |
+|---|---|---|---|---|---|
+| Bet365 pre-match (odlučuje) | 41.973 | **0,99795** | +0,00014 [+0,00002; +0,00026] | +0,00084 [+0,00048; +0,00117] | +0,00001 [−0,00006; +0,00007] |
+| Pinnacle closing | 34.065 | 0,99435 | +0,00004 [−0,00005; +0,00012] | +0,00036 [+0,00012; +0,00059] | −0,00003 [−0,00009; +0,00002] |
+
+Odluka: **power ostaje**. Multiplikativni je značajno lošiji na svih pet izvora cena za 1X2 (precenjuje autsajdere,
+potcenjuje favorite). Efekat na kapiju dokaza: težina Dixon-Coles modela prema Bet365 1X2 je 0 [0; 0] uz power, Shin i
+multiplikativni — izbor de-viga ne menja zaključak da model ne dodaje informaciju tržištu.
+Ograničenje: istorija postoji za Bet365/Pinnacle, ne za AdmiralBet.
+
+## Metrike klađenja (od faze 3)
+`betting_summary` (backtest, TRACKED): yield i CLV CI su nedeljni blok-bootstrap kada sve opklade imaju datum (inače
+iid, i to piše u `yield_ci_method`); `yield_p_value` je jednostrana p-vrednost (H0: yield ≤ 0) iz istog bootstrapa;
+`profit_factor` = bruto dobitak / bruto gubitak; `avg_edge` = prosečan procenjeni EV u trenutku odluke (procena,
+ne rezultat). Error patterns: dvostrani z-test po segmentu i Benjamini-Hochberg preko svih testiranih segmenata
+(prijava samo za q ≤ 0,05).
 
 ## Backtest (anti-leakage)
 * DC se refituje svake nedelje samo na mečevima **pre** prozora; Elo/forma dan po dan.

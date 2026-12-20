@@ -62,19 +62,41 @@ def performance(db: Database) -> dict:
     out["recent_results"] = db.query(
         "SELECT event_label, market, selection, line, odds, adjusted_prob, result, closing_odds, start_time "
         "FROM predictions WHERE qualified=1 AND result IS NOT NULL ORDER BY start_time DESC LIMIT 20")
-    out["error_patterns"] = error_patterns(db)
+    ep = error_patterns(db, with_tests=True)
+    out["error_patterns"] = ep["findings"]
+    out["error_patterns_tests"] = {k: ep[k] for k in ("n_tested", "fdr", "method")}
     out["tickets"] = db.query("SELECT category, COUNT(*) n, SUM(result='won') won, SUM(result='lost') lost "
                               "FROM tickets WHERE result IS NOT NULL GROUP BY category")
     return out
 
 
-def error_patterns(db: Database, min_n: int = 20, z_threshold: float = 2.0) -> list[dict]:
-    """Buckets where realised hit rate is significantly below the predicted probability."""
+def benjamini_hochberg(p: list[float]) -> list[float]:
+    """Benjamini-Hochberg q-values (false discovery rate) for a list of p-values."""
+    m = len(p)
+    order = sorted(range(m), key=lambda i: p[i])
+    q = [0.0] * m
+    prev = 1.0
+    for rank in range(m, 0, -1):
+        i = order[rank - 1]
+        prev = min(prev, p[i] * m / rank)
+        q[i] = prev
+    return q
+
+
+def error_patterns(db: Database, min_n: int = 20, fdr: float = 0.05, with_tests: bool = False):
+    """Buckets (market, sport, league, odds band, confidence band) where the realised hit rate differs from the
+    predicted probability. Every bucket with at least min_n settled predictions is tested (two-sided z-test of
+    wins vs the sum of predicted probabilities), and the p-values of ALL tested buckets are corrected together
+    with Benjamini-Hochberg (audit M4): a bucket is reported only if its q-value <= fdr. Without the correction,
+    ~5% of buckets would be flagged by chance alone.
+
+    Returns the findings; with_tests=True returns {"findings", "n_tested", "fdr", "method"}."""
+    from scipy.stats import norm
     rows = db.query("SELECT * FROM predictions WHERE won IS NOT NULL")
     dims = {"market": lambda r: r["market"] + ("" if r["line"] is None else f" {r['line']}"),
             "sport": lambda r: r["sport"], "league": lambda r: r["league"] or "?",
             "odds_band": lambda r: _bucket_odds(r["odds"]), "confidence_band": lambda r: _bucket_conf(r["confidence"])}
-    found = []
+    tested = []
     for dim, fn in dims.items():
         groups: dict[str, list] = {}
         for r in rows:
@@ -86,10 +108,19 @@ def error_patterns(db: Database, min_n: int = 20, z_threshold: float = 2.0) -> l
             y = np.array([r["won"] for r in g], dtype=float)
             sd = math.sqrt(float(np.sum(p * (1 - p))))
             z = (y.sum() - p.sum()) / sd if sd > 0 else 0.0
-            if abs(z) >= z_threshold:
-                found.append({"dimension": dim, "bucket": key, "n": len(g), "predicted_rate": float(p.mean()),
-                              "actual_rate": float(y.mean()), "z": round(z, 2),
-                              "finding": ("Model OVERestimates" if z < 0 else "Model UNDERestimates")
-                                         + f" {dim}={key}: predicted {p.mean():.1%}, actual {y.mean():.1%} (n={len(g)})."
-                                         + " Review before trusting this segment; do not retrain on this alone."})
-    return sorted(found, key=lambda f: f["z"])
+            tested.append({"dimension": dim, "bucket": key, "n": len(g), "predicted_rate": float(p.mean()),
+                           "actual_rate": float(y.mean()), "z": round(z, 2), "p_value": float(2 * norm.sf(abs(z)))})
+    q = benjamini_hochberg([t["p_value"] for t in tested]) if tested else []
+    found = []
+    for t, qv in zip(tested, q):
+        t["q_value"] = float(qv)
+        if qv <= fdr:
+            found.append({**t, "finding": ("Model OVERestimates" if t["z"] < 0 else "Model UNDERestimates")
+                          + f" {t['dimension']}={t['bucket']}: predicted {t['predicted_rate']:.1%}, actual "
+                            f"{t['actual_rate']:.1%} (n={t['n']}, q={qv:.3f} after correcting for {len(tested)} "
+                            "segments). Review before trusting this segment; do not retrain on this alone."})
+    found.sort(key=lambda f: f["z"])
+    if with_tests:
+        return {"findings": found, "n_tested": len(tested), "fdr": fdr,
+                "method": "two-sided z-test per segment, Benjamini-Hochberg across all tested segments"}
+    return found
