@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Main window: the bundled loading screen and the local backend UI (127.0.0.1 only). Only desktop notifications and app commands; no file system or shell access.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*/*"]
+  },
+  "permissions": [
+    "core:default",
+    "notification:default"
+  ]
+}

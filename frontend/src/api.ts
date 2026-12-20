@@ -1,7 +1,32 @@
+declare global {
+  interface Window {
+    __ABA_TOKEN__?: string;
+    __ABA_DESKTOP__?: boolean;
+    __TAURI__?: { core: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any> } };
+  }
+}
+
+/** True when running inside the desktop shell (the shell injects a per-launch token). */
+export const isDesktop = () => !!window.__ABA_DESKTOP__;
+
+/** Desktop-only commands (notifications, open data folder). No-ops in a plain browser. */
+export async function desktop<T = any>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+  if (!window.__TAURI__) return null;
+  try { return await window.__TAURI__.core.invoke(cmd, args); } catch { return null; }
+}
+
+export function notify(title: string, body: string) {
+  void desktop("desktop_notify", { title, body });
+}
+
+function authHeaders(): Record<string, string> {
+  return window.__ABA_TOKEN__ ? { "X-ABA-Token": window.__ABA_TOKEN__ } : {};
+}
+
 export async function api<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
   const r = await fetch(`/api${path}`, {
     ...opts,
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    headers: { "Content-Type": "application/json", ...authHeaders(), ...(opts.headers || {}) },
   });
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;

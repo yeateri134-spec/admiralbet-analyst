@@ -22,7 +22,7 @@ def _env_path(name: str, default: Path) -> Path:
 class AppConfig:
     data_dir: Path = field(default_factory=lambda: _env_path("ABA_DATA_DIR", ROOT_DIR / "data"))
     db_path: Path = field(default_factory=lambda: _env_path("ABA_DB_PATH", ROOT_DIR / "data" / "analyst.sqlite3"))
-    frontend_dist: Path = field(default_factory=lambda: ROOT_DIR / "frontend" / "dist")
+    frontend_dist: Path = field(default_factory=lambda: _env_path("ABA_FRONTEND_DIST", ROOT_DIR / "frontend" / "dist"))
     http_user_agent: str = os.environ.get(
         "ABA_USER_AGENT", "AdmiralBetAnalyst/0.1 (personal research tool; read-only)"
     )
@@ -39,6 +39,18 @@ class AppConfig:
     @property
     def cache_dir(self) -> Path:
         return self.data_dir / "cache"
+
+    @property
+    def log_dir(self) -> Path:
+        return self.data_dir / "logs"
+
+    @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
 
 
 CONFIG = AppConfig()
@@ -76,4 +88,6 @@ DEFAULT_SETTINGS: dict = {
     "sources.football_seasons_back": 4,
     "sources.tennis_years_back": 4,
     "automation.refresh_minutes": 0,   # 0 = periodic refresh disabled
+    # --- desktop -----------------------------------------------------------
+    "update.repo": "yeateri134-spec/admiralbet-analyst",   # GitHub repo checked on "Check for updates" (manual only)
 }

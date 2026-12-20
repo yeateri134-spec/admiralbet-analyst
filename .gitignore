@@ -6,3 +6,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .env
+# desktop build outputs (never commit binaries)
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/resources/backend/*
+!desktop/src-tauri/resources/backend/.gitkeep
+backend/build/
+backend/dist/
+*.sqlite3

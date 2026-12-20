@@ -65,7 +65,7 @@ def load_user_aliases(path: Path | None = None) -> dict:
     p = path or (CONFIG.data_dir / "aliases.json")
     if p.exists():
         try:
-            return json.loads(p.read_text())
+            return json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             return {}
     return {}

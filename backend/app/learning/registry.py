@@ -18,7 +18,7 @@ MIN_EVAL_N = 1000
 
 
 def model_dir(sport: str) -> Path:
-    d = CONFIG.data_dir / "models" / sport
+    d = CONFIG.models_dir / sport
     d.mkdir(parents=True, exist_ok=True)
     return d
 

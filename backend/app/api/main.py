@@ -6,6 +6,7 @@ withdraws. 'Accept ticket' only records the user's own manual decision.
 from __future__ import annotations
 
 import json
+import re
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -30,6 +31,12 @@ from ..pipeline.daily import run_daily_analysis
 from ..pipeline.jobs import Automation, get_job, list_jobs, start_job
 from ..pipeline.training import train_football, train_tennis
 from ..risk_management.risk import RiskManager
+from ..core import backup as backup_mod
+from ..core import secrets as secrets_mod
+from ..core.backup import auto_backup_if_due
+from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
+from ..core.migrations import current_version
+from ..core.security import LocalOnlyMiddleware, api_token
 
 automation: Automation | None = None
 
@@ -53,12 +60,25 @@ def _settle(log):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global automation
-    automation = Automation(get_db(), _refresh, _settle)
+    setup_logging()
+    db = get_db()
+    log_ = get_logger("api")
+    log_.info(f"backend starting, data dir {CONFIG.data_dir}, desktop mode {api_token() is not None}")
+    try:
+        b = auto_backup_if_due(db._conn)
+        if b:
+            log_.info(f"automatic backup {b['name']}")
+    except Exception as e:  # noqa: BLE001
+        log_.warning(f"automatic backup failed: {e}")
+    automation = Automation(db, _refresh, _settle)
     yield
     automation.shutdown()
+    log_.info("backend stopped")
 
 
-app = FastAPI(title="AdmiralBet Analyst", version="0.1.0", lifespan=lifespan)
+APP_VERSION = "0.2.0"
+app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan)
+app.add_middleware(LocalOnlyMiddleware)
 
 
 def _j(s: str | None, default: Any = None):
@@ -76,7 +96,149 @@ def _pred_row(p: dict) -> dict:
 # ---------------------------------------------------------------- overview
 @app.get("/api/health")
 def health():
-    return {"ok": True, "read_only": True}
+    return {"ok": True, "read_only": True, "version": APP_VERSION}
+
+
+# ---------------------------------------------------------------- system (desktop)
+@app.get("/api/system/info")
+def system_info():
+    db = get_db()
+    return {"version": APP_VERSION, "schema_version": current_version(db._conn), "data_dir": str(CONFIG.data_dir),
+            "db_bytes": CONFIG.db_path.stat().st_size if CONFIG.db_path.exists() else 0,
+            "desktop_mode": api_token() is not None, "secure_store": secrets_mod.store_available(),
+            "read_only": True}
+
+
+def _version_tuple(v: str) -> tuple:
+    return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.+-]", v.lstrip("vV"))[:3])
+
+
+@app.get("/api/system/update-check")
+def update_check():
+    """Manual update check against the configured GitHub repository's latest release. Never downloads or installs
+    anything: the user downloads the new installer themselves. Nothing about the user is sent."""
+    import requests
+    repo = str(get_db().get_settings().get("update.repo") or "")
+    base = {"current": APP_VERSION, "repo": repo,
+            "note": "Updates are installed manually from the release page. Signed automatic updates are not "
+                    "enabled (they need a project signing key; see docs/INSTALL.md)."}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return {**base, "status": "not_configured", "message": "update.repo must look like owner/name"}
+    try:
+        r = requests.get(f"https://api.github.com/repos/{repo}/releases/latest", timeout=8,
+                         headers={"Accept": "application/vnd.github+json", "User-Agent": "AdmiralBetAnalyst-desktop"})
+    except requests.RequestException as e:
+        return {**base, "status": "unreachable", "message": f"{type(e).__name__}"}
+    if r.status_code == 404:
+        return {**base, "status": "no_release",
+                "message": "No published release found (or the repository is private)."}
+    if r.status_code != 200:
+        return {**base, "status": "error", "message": f"HTTP {r.status_code}"}
+    rel = r.json()
+    latest = str(rel.get("tag_name", "")).lstrip("vV")
+    newer = _version_tuple(latest) > _version_tuple(APP_VERSION)
+    return {**base, "status": "update_available" if newer else "up_to_date", "latest": latest,
+            "url": rel.get("html_url"), "published_at": rel.get("published_at")}
+
+
+@app.get("/api/system/selftest")
+def system_selftest():
+    """Runs the numeric engine end to end on synthetic data (verifies an installed build works)."""
+    import time
+
+    import numpy as np
+    import pandas as pd
+    checks = []
+
+    def run(name, fn):
+        t = time.perf_counter()
+        try:
+            detail = fn()
+            checks.append({"check": name, "ok": True, "ms": round((time.perf_counter() - t) * 1000), "detail": detail})
+        except Exception as e:  # noqa: BLE001
+            checks.append({"check": name, "ok": False, "ms": round((time.perf_counter() - t) * 1000),
+                           "detail": f"{type(e).__name__}: {e}"})
+
+    def dixon_coles():
+        from ..probability_engine.football.dixon_coles import fit_dixon_coles, markets_from_matrix
+        rng = np.random.default_rng(0)
+        teams = [f"T{i}" for i in range(8)]
+        rows = [{"date": pd.Timestamp("2025-01-01") + pd.Timedelta(days=i), "home": teams[i % 8],
+                 "away": teams[(i * 3 + 1) % 8] if teams[(i * 3 + 1) % 8] != teams[i % 8] else teams[(i + 1) % 8],
+                 "hg": int(rng.poisson(1.5)), "ag": int(rng.poisson(1.1))} for i in range(200)]
+        fit = fit_dixon_coles(pd.DataFrame(rows), pd.Timestamp("2025-08-01"))
+        p = markets_from_matrix(fit.score_matrix("T0", "T1"))
+        s = p[("1X2", "1", None)] + p[("1X2", "X", None)] + p[("1X2", "2", None)]
+        assert abs(s - 1) < 1e-6, s
+        return f"1X2 sums to {s:.6f}"
+
+    def sklearn_lr():
+        from sklearn.linear_model import LogisticRegression
+        X = np.random.default_rng(1).normal(size=(200, 3)); y = (X[:, 0] > 0).astype(int)
+        return f"accuracy {LogisticRegression().fit(X, y).score(X, y):.2f}"
+
+    def xgb():
+        from xgboost import XGBClassifier
+        X = np.random.default_rng(2).normal(size=(200, 3)); y = (X[:, 1] > 0).astype(int)
+        m = XGBClassifier(n_estimators=10, max_depth=2, verbosity=0, n_jobs=1).fit(X, y)
+        return f"accuracy {m.score(X, y):.2f}"
+
+    def db_rw():
+        db = get_db()
+        db.execute("SELECT COUNT(*) FROM predictions").fetchone()
+        return f"schema v{current_version(db._conn)}"
+
+    run("database", db_rw)
+    run("dixon_coles", dixon_coles)
+    run("scikit_learn", sklearn_lr)
+    run("xgboost", xgb)
+    return {"ok": all(c["ok"] for c in checks), "checks": checks}
+
+
+@app.get("/api/system/backups")
+def backups_list():
+    return backup_mod.list_backups(get_db()._conn)
+
+
+@app.post("/api/system/backups")
+def backups_create():
+    return backup_mod.create_backup(get_db()._conn, "manual")
+
+
+@app.post("/api/system/backups/{name}/restore")
+def backups_restore(name: str):
+    try:
+        r = backup_mod.restore_backup(get_db()._conn, name)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(400, str(e))
+    context.invalidate()
+    return r
+
+
+@app.get("/api/system/logs")
+def system_logs(n: int = 200):
+    return log_tail(max(1, min(n, 2000)))
+
+
+@app.get("/api/secrets")
+def secrets_status():
+    return {"store_available": secrets_mod.store_available(), "secrets": secrets_mod.status(),
+            "note": "Values are never shown. Bookmaker passwords are not accepted."}
+
+
+@app.put("/api/secrets/{name}")
+def secrets_set(name: str, body: dict):
+    try:
+        secrets_mod.set_secret(name, str(body.get("value", "")))
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    return {"name": name, "configured": True}
+
+
+@app.delete("/api/secrets/{name}")
+def secrets_delete(name: str):
+    secrets_mod.delete_secret(name)
+    return {"name": name, "deleted": True}
 
 
 @app.get("/api/overview")

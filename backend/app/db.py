@@ -207,6 +207,8 @@ class Database:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
+        from .core.migrations import migrate
+        self.applied_migrations = migrate(self._conn)
 
     # -- low level -----------------------------------------------------------
     @contextmanager
@@ -272,9 +274,10 @@ class Database:
 
     def add_odds_snapshot(self, event_id: int, source: str, market: str, selection: str,
                           line: float | None, odds: float, captured_at: str | None = None) -> None:
+        now = utcnow()
         self.insert("odds_snapshots", dict(event_id=event_id, source=source, market=market,
                                            selection=selection, line=line, odds=float(odds),
-                                           captured_at=captured_at or utcnow()))
+                                           captured_at=captured_at or now, collected_at=now))
 
     def add_alert(self, level: str, kind: str, message: str, event_id: int | None = None) -> None:
         self.insert("alerts", dict(created_at=utcnow(), level=level, kind=kind, message=message,
