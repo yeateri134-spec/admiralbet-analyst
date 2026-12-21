@@ -171,6 +171,12 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     `no-referrer`, `X-Frame-Options: DENY`, COOP/CORP, Permissions-Policy; `/api` odgovori se ne keširaju. Ekran
     učitavanja ima sopstvenu CSP u `tauri.conf.json`. CSP nije `null` nigde. Logovi uklanjaju vrednosti ključeva i
     tokena, i u traceback-u.
+24b. **QA prekidač za WebView2 udaljeno debagovanje.** Ako onaj ko pokreće aplikaciju postavi
+    `ABA_WEBVIEW_REMOTE_DEBUGGING_PORT=<port>` (samo broj ≥ 1024, samo Windows), WebView2 otvara CDP port na
+    127.0.0.1, a to se upisuje u `desktop.log`. Na taj port može da se poveže svaki lokalni proces. Prekidač postoji
+    samo za QA skriptu instalera: aplikacija i instaler ga nikad ne postavljaju. To je isti prekidač koji WebView2 inače
+    nudi svojom promenljivom `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`; ona ovde ne deluje, jer Tauri (wry) zadaje
+    sopstvene argumente.
 25. **Audit trag:** izmene podešavanja, ručna aktivacija modela i ispravke korisničkih opklada upisuju se u
     `audit_log`, koji okidači štite od izmene i brisanja kroz aplikaciju. Ko ima pristup fajlu baze može ga
     menjati; spoljno sidrenje lanca još nije urađeno.

@@ -37,6 +37,7 @@ const ROUTES = ["/", "/live", "/odds", "/predictions", "/value-bets", "/tickets"
   if (!page) return finish(res, browser);
   page.on("console", (m) => { if (m.type() === "error") res.errors.push(m.text().slice(0, 300)); });
   page.on("pageerror", (e) => res.errors.push("pageerror: " + e.message.slice(0, 300)));
+  page.on("response", (r) => { if (r.status() >= 400) res.errors.push(`HTTP ${r.status()} ${r.url().replace(/\?.*$/, "")}`); });
 
   // IPC under the CSP: a Tauri command answers
   const info = await page.evaluate(async () => { try { return await window.__TAURI__.core.invoke("desktop_info"); } catch (e) { return { error: String(e) }; } });
@@ -67,6 +68,18 @@ const ROUTES = ["/", "/live", "/odds", "/predictions", "/value-bets", "/tickets"
   }
 
   // ---- app mode
+  // ACL for the dashboard (remote origin 127.0.0.1): the commands it uses answer, the loading screen's do not
+  const acl = await page.evaluate(async () => {
+    const call = async (cmd, args) => { try { await window.__TAURI__.core.invoke(cmd, args); return "ok"; } catch (e) { return String(e); } };
+    return {
+      notify: await call("desktop_notify", { title: "AdmiralBet Analyst QA", body: "Desktop notification test (installer QA)." }),
+      retry: await call("retry_backend"),
+      splash: await call("splash_state"),
+    };
+  });
+  check("dashboard may send a desktop notification (command accepted; the toast itself is not verified)", acl.notify === "ok", acl.notify);
+  check("dashboard may not restart the backend or read the loading screen state (ACL)",
+    /not allowed/i.test(acl.retry) && /not allowed/i.test(acl.splash), JSON.stringify({ retry: acl.retry, splash: acl.splash }));
   const base = new URL(page.url()).origin;
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (e) => {
@@ -81,9 +94,10 @@ const ROUTES = ["/", "/live", "/odds", "/predictions", "/value-bets", "/tickets"
   check("per-launch token injected (value not shown)", tok.len === 64 && tok.desktop && tok.frozen, JSON.stringify(tok));
   const api = await page.evaluate(async () => {
     const a = await fetch("/api/system/info", { headers: { "X-ABA-Token": window.__ABA_TOKEN__ } });
-    const b = await fetch("/api/system/info");
-    return { withToken: a.status, desktopMode: (await a.json()).desktop_mode, withoutToken: b.status };
+    return { withToken: a.status, desktopMode: (await a.json()).desktop_mode };
   });
+  // the refused call is made from outside the page, so the expected 403 is not reported as a page error
+  api.withoutToken = (await fetch(base + "/api/system/info")).status;
   check("API: token required, desktop mode", api.withToken === 200 && api.withoutToken === 403 && api.desktopMode === true, JSON.stringify(api));
   for (const r of ROUTES) {
     await page.goto(base + r, { waitUntil: "load" });
