@@ -4,6 +4,8 @@
 # -> Tauri NSIS installer -> installer QA on the runner (desktop/scripts/windows-qa.ps1: upgrade from the previous
 # installer, install, WebView2 smoke test over CDP, graceful close, hard kill, failed start, uninstall, reinstall)
 # -> uploaded as workflow artifacts (installer + QA evidence). Tags v* also create a DRAFT release.
+# A second job then takes that installer to a fresh machine without WebView2 and clicks through the app like a user
+# (desktop/scripts/windows-user-test.ps1).
 # The installer is NOT code-signed (no certificate configured): Windows SmartScreen will warn on a real PC.
 name: Desktop installer (Windows)
 
@@ -154,3 +156,38 @@ jobs:
           files: |
             desktop/src-tauri/target/release/bundle/nsis/*.exe
             desktop/src-tauri/target/release/bundle/nsis/*.sha256
+
+  windows-user-test:
+    needs: windows-installer
+    runs-on: windows-latest          # a new, clean machine; WebView2 is removed from it before the installation
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: AdmiralBet-Analyst-Windows-installer
+          path: setup
+
+      - name: User walk-through (installer wizard, Settings, Credential Manager, backup, analysis, notification, uninstall)
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
+          $setup = Get-ChildItem setup/*.exe | Select-Object -First 1
+          $sha = ((Get-Content "$($setup.FullName).sha256" | Select-Object -First 1) -split "\s+")[0]
+          if ($sha -ne (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()) { throw "installer checksum mismatch" }
+          $ver = (Get-Content desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          pwsh -File desktop/scripts/windows-user-test.ps1 -Installer $setup.FullName -ExpectedVersion $ver `
+            -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -OutDir user-test-evidence -RemoveWebView2
+          if ($LASTEXITCODE -ne 0) { throw "user test failed (see user-test-evidence/windows-user-test.json)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AdmiralBet-Analyst-Windows-user-test-evidence
+          path: user-test-evidence
+          if-no-files-found: warn
