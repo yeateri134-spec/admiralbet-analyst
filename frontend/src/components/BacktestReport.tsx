@@ -2,18 +2,21 @@ import { num, pct, signedPct } from "../api";
 import { BarCompare, LineChart, ReliabilityChart } from "./Charts";
 import { Badge, ErrorBox, Loading, useApi } from "./ui";
 
-function BettingTable({ rows }: { rows: Record<string, any> }) {
+// Football: CLV against de-vigged closing odds. Tennis: the Pinnacle price published by tennis-data.co.uk is not
+// documented as a closing price, so it is shown as a same-source benchmark ("edge_vs_pinnacle"), never as CLV.
+// Tennis reports stored before 0.3.0 carry the same figure under clv_mean; it is shown under the honest label.
+function BettingTable({ rows, benchKey, benchLabel }: { rows: Record<string, any>; benchKey: string; benchLabel: string }) {
   return (
     <div className="table-wrap"><table>
       <thead><tr><th>Segment</th><th className="num">Bets</th><th className="num">Win rate</th><th className="num">Avg odds</th><th className="num">Yield</th>
-        <th className="num">Yield 95% CI</th><th className="num">CLV</th><th className="num">Max DD (u)</th><th>Verdict</th></tr></thead>
+        <th className="num">Yield 95% CI</th><th className="num">{benchLabel}</th><th className="num">Max DD (u)</th><th>Verdict</th></tr></thead>
       <tbody>{Object.entries(rows).map(([k, s]: any) => (
         <tr key={k}><td>{k}</td><td className="num">{s.n_bets}</td>
           {s.n_bets ? <>
             <td className="num">{pct(s.win_rate)}</td><td className="num">{num(s.avg_odds)}</td>
             <td className={`num ${s.yield > 0 ? "pos" : "neg"}`}>{signedPct(s.yield)}</td>
             <td className="num tiny">{s.yield_ci95 ? `${signedPct(s.yield_ci95[0])} … ${signedPct(s.yield_ci95[1])}` : "—"}</td>
-            <td className="num">{s.clv_mean == null ? "—" : signedPct(s.clv_mean)}</td><td className="num">{num(s.max_drawdown_units, 1)}</td>
+            <td className="num">{(s[`${benchKey}_mean`] ?? s.clv_mean) == null ? "—" : signedPct(s[`${benchKey}_mean`] ?? s.clv_mean)}</td><td className="num">{num(s.max_drawdown_units, 1)}</td>
           </> : <td colSpan={6} className="muted tiny">—</td>}
           <td className="tiny muted" style={{ maxWidth: 300 }}>{s.verdict}</td></tr>))}
       </tbody></table></div>
@@ -62,8 +65,10 @@ export default function BacktestReport({ id }: { id: number }) {
       </div>
       <div className="card">
         <h2>Simulated betting (flat 1 unit, strict filter)</h2>
-        <div className="tiny muted" style={{ marginBottom: 8 }}>{b.staking}. CLV vs de-vigged closing odds{isFootball ? " (Pinnacle; Bet365 closing where the source no longer has Pinnacle)" : " (Pinnacle)"}.</div>
-        <BettingTable rows={{ overall: b.overall, ...(b.by_season || b.by_year || {}), ...Object.fromEntries(Object.entries(b.by_market || b.by_surface || {}).map(([k, v]) => [`market/surface: ${k}`, v])) }} />
+        <div className="tiny muted" style={{ marginBottom: 8 }}>{b.staking}. {isFootball
+          ? "CLV vs de-vigged closing odds (Pinnacle; Bet365 closing where the source no longer has Pinnacle)."
+          : `Edge vs Pinnacle: ${b.benchmark_definition || "odds x de-vigged Pinnacle price from the same source - 1; not documented as closing, so not CLV"}.`}</div>
+        <BettingTable benchKey={isFootball ? "clv" : (b.benchmark_key || "edge_vs_pinnacle")} benchLabel={isFootball ? "CLV" : "Edge vs Pinnacle"} rows={{ overall: b.overall, ...(b.by_season || b.by_year || {}), ...Object.fromEntries(Object.entries(b.by_market || b.by_surface || {}).map(([k, v]) => [`market/surface: ${k}`, v])) }} />
         {equity.length > 1 && <div style={{ marginTop: 14 }}><h3>Cumulative profit (units), last {equity.length} simulated bets</h3>
           <LineChart series={[{ name: "profit", points: equity }]} zeroLine yFmt={(v) => v.toFixed(1)} xFmt={(v) => `#${v}`} yLabel="cumulative profit in units" /></div>}
       </div>

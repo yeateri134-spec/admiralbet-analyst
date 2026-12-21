@@ -15,7 +15,7 @@ const { chromium } = require("playwright-core");
 
 const [mode, outDir, expectedVersion] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ROUTES = ["/", "/live", "/odds", "/predictions", "/value-bets", "/tickets", "/paper", "/performance", "/models",
+const ROUTES = ["/", "/events", "/odds", "/predictions", "/value-bets", "/tickets", "/paper", "/performance", "/models",
   "/research", "/lab", "/agents", "/automation", "/providers", "/settings", "/sports/football", "/sports/tennis",
   "/sports/basketball", "/sports/other"];
 

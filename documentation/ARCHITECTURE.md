@@ -12,7 +12,7 @@
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                │ HTTP 127.0.0.1:<port>, token obavezan
 ┌──────────────────────── React UI (frontend/, 19 strana) ─────────────────────────────────────────────┐
-│ Dashboard · Live Sports · Football/Basketball/Tennis/Other · AI Predictions · Value Bets · AI Ticket   │
+│ Dashboard · Event Board · Football/Basketball/Tennis/Other · AI Predictions · Value Bets · AI Ticket   │
 │ Builder · Match Research · Odds Intelligence · Research Lab · Model Intelligence · Paper Trading ·    │
 │ Performance Center · Automation · AI Agents · Data Providers · Settings  (Ctrl+K, 🔔, RUN FULL ANALYSIS)│
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘

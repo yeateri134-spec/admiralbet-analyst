@@ -111,10 +111,13 @@ def _week_of(d) -> str:
     return str(pd.Timestamp(str(d)[:10]).to_period("W"))
 
 
-def betting_summary(bets: list[dict], start_bank: float = 100.0) -> dict:
-    """bets: dicts with stake, odds, won (bool) and optionally clv, p (probability used for the decision) and
-    date. With dates on every bet the yield/CLV intervals and the yield p-value use a weekly block bootstrap
-    (bets of the same week are not independent); otherwise an iid bootstrap, and the method is reported."""
+def betting_summary(bets: list[dict], start_bank: float = 100.0, benchmark_key: str = "clv") -> dict:
+    """bets: dicts with stake, odds, won (bool) and optionally a price benchmark (key `benchmark_key`, "clv" by
+    default), p (probability used for the decision) and date. The benchmark is summarised under
+    `<benchmark_key>_mean/_ci95/_positive_share`; a benchmark that is not a verified closing price must use its own
+    key (e.g. tennis "edge_vs_pinnacle") so it is never reported as CLV. With dates on every bet the yield and
+    benchmark intervals and the yield p-value use a weekly block bootstrap (bets of the same week are not
+    independent); otherwise an iid bootstrap, and the method is reported."""
     if not bets:
         return {"n_bets": 0, "verdict": "No bets placed by the strategy in this period."}
     stake = np.array([b["stake"] for b in bets], dtype=float)
@@ -133,8 +136,8 @@ def betting_summary(bets: list[dict], start_bank: float = 100.0) -> dict:
         p_val = bootstrap_p_value(means, float(per_unit.mean()))
     else:
         lo = hi = p_val = float("nan")
-    has_clv = [b.get("clv") is not None and not math.isnan(b["clv"]) for b in bets]
-    clv = np.array([b["clv"] for b, h in zip(bets, has_clv) if h])
+    has_clv = [b.get(benchmark_key) is not None and not math.isnan(b[benchmark_key]) for b in bets]
+    clv = np.array([b[benchmark_key] for b, h in zip(bets, has_clv) if h])
     clv_lo, clv_hi = (block_bootstrap_ci(clv, [blk for blk, h in zip(blocks, has_clv) if h])
                       if len(clv) > 1 else (float("nan"), float("nan")))
     gross_win = float(pnl[pnl > 0].sum())
@@ -151,8 +154,9 @@ def betting_summary(bets: list[dict], start_bank: float = 100.0) -> dict:
         "avg_edge": float(np.mean([b["p"] * b["odds"] - 1 for b in bets])) if with_p else None,
         "avg_edge_note": "mean expected value at the decision probability (an estimate, not a result)",
         **max_drawdown(pnl, start_bank),
-        "clv_mean": float(clv.mean()) if len(clv) else None, "clv_ci95": [clv_lo, clv_hi] if len(clv) else None,
-        "clv_positive_share": float((clv > 0).mean()) if len(clv) else None,
+        f"{benchmark_key}_mean": float(clv.mean()) if len(clv) else None,
+        f"{benchmark_key}_ci95": [clv_lo, clv_hi] if len(clv) else None,
+        f"{benchmark_key}_positive_share": float((clv > 0).mean()) if len(clv) else None,
         "expected_win_rate": float(np.mean([b["p"] for b in bets])) if with_p else None,
     }
     if len(bets) < MIN_BETS_FOR_CLAIMS:

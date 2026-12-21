@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import "./styles.css";
 import { api, isDesktop, notify, post, when } from "./api";
 import { REFRESH_EVENT, refreshAll } from "./components/ui";
 import Overview from "./pages/dashboard/Overview";
-import LiveSports from "./pages/dashboard/LiveSports";
+import EventBoard from "./pages/dashboard/EventBoard";
 import SportIntel from "./pages/sports/SportIntel";
 import OtherSports from "./pages/sports/OtherSports";
 import Predictions from "./pages/analytics/History";
@@ -24,7 +24,7 @@ import AutomationPage from "./pages/system/Automation";
 import Settings from "./pages/settings/Settings";
 
 export const NAV: [string, [string, string][]][] = [
-  ["Overview", [["/", "Dashboard"], ["/live", "Live Sports"]]],
+  ["Overview", [["/", "Dashboard"], ["/events", "Event Board"]]],
   ["Sports", [["/sports/football", "Football Intelligence"], ["/sports/basketball", "Basketball Intelligence"],
     ["/sports/tennis", "Tennis Intelligence"], ["/sports/other", "Other Sports"]]],
   ["Analysis", [["/predictions", "AI Predictions"], ["/value-bets", "Value Bets"], ["/tickets", "AI Ticket Builder"],
@@ -321,7 +321,8 @@ function App() {
         <main className="main">
           <Routes>
             <Route path="/" element={<Overview />} />
-            <Route path="/live" element={<LiveSports />} />
+            <Route path="/events" element={<EventBoard />} />
+            <Route path="/live" element={<Navigate to="/events" replace />} />
             <Route path="/sports/other" element={<OtherSports />} />
             <Route path="/sports/:sport" element={<SportIntel />} />
             <Route path="/predictions" element={<Predictions />} />

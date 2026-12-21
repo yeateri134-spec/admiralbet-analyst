@@ -102,35 +102,44 @@ def sport_view(sport: str, hours: int = 168):
                         "qualified": tracked["q"] or 0}}
 
 
-# ------------------------------------------------------------------------------------------- live board
-@router.get("/api/live")
-def live_board(hours: int = 24):
-    """Event board by kick-off time. No live-score feed is connected: 'in progress' means the scheduled start has
-    passed (up to 3 hours ago) and no result has been settled yet."""
+# ------------------------------------------------------------------------------------------- event board
+@router.get("/api/event-board")
+@router.get("/api/live")      # pre-0.3.0 path kept so old bookmarks/scripts keep working (audit L6)
+def event_board(hours: int = 24):
+    """Event board by kick-off time for imported events (audit L6: formerly "Live Sports"). No live-score feed is
+    connected: 'in progress' means the scheduled start has passed (up to 3 hours ago) and no result has been
+    settled yet. Every row carries where the event came from and when it, and its latest odds, were imported."""
     db = get_db()
     hours = max(1, min(hours, 168))
 
     def enrich(rows: list[dict]) -> list[dict]:
         for e in rows:
             e["label"] = f"{e['home']} - {e['away']}"
+            # latest time a price for this event was imported (a re-import of an unchanged price only moves
+            # last_seen_at, so that counts too)
+            last = db.one("SELECT source, COALESCE(last_seen_at, captured_at) AS t FROM odds_snapshots WHERE event_id=? "
+                          "ORDER BY COALESCE(last_seen_at, captured_at) DESC, id DESC LIMIT 1", (e["id"],))
+            e["last_odds_at"] = last["t"] if last else None
+            e["last_odds_source"] = last["source"] if last else None
             e["n_qualified"] = db.one("SELECT COUNT(*) n FROM predictions WHERE event_id=? AND qualified=1",
                                       (e["id"],))["n"]
             e["open_paper_bets"] = db.one("SELECT COUNT(*) n FROM paper_bets WHERE event_id=? AND status='open'",
                                           (e["id"],))["n"]
         return rows
 
-    started = db.query("SELECT id, sport, league, start_time, home, away, status FROM events WHERE status='scheduled' "
+    started = db.query("SELECT id, sport, league, start_time, home, away, status, source, created_at AS imported_at FROM events WHERE status='scheduled' "
                        "AND start_time <= strftime('%Y-%m-%dT%H:%M:%S','now') AND start_time > "
                        "strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') ORDER BY start_time")
-    awaiting = db.query("SELECT id, sport, league, start_time, home, away, status FROM events WHERE status='scheduled' "
+    awaiting = db.query("SELECT id, sport, league, start_time, home, away, status, source, created_at AS imported_at FROM events WHERE status='scheduled' "
                         "AND start_time <= strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') AND start_time > "
                         "strftime('%Y-%m-%dT%H:%M:%S','now','-7 days') ORDER BY start_time DESC LIMIT 100")
-    upcoming = [{k: e[k] for k in ("id", "sport", "league", "start_time", "home", "away", "status")}
-                for e in upcoming_events(db, hours)]
+    upcoming = [{**{k: e[k] for k in ("id", "sport", "league", "start_time", "home", "away", "status", "source")},
+                 "imported_at": e["created_at"]} for e in upcoming_events(db, hours)]
     return {"in_progress": enrich(started), "upcoming": enrich(upcoming), "awaiting_result": enrich(awaiting),
-            "live_scores": False,
-            "note": "No live-score provider is connected, so scores and in-play odds are not shown. 'In progress' is "
-                    "based on the scheduled start time. Results arrive when finished events are settled."}
+            "live_scores": False, "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "note": "Imported events only. No live-score provider is connected, so scores and in-play odds are not "
+                    "shown. 'In progress' is based on the scheduled start time. Results arrive when finished events "
+                    "are settled."}
 
 
 # ------------------------------------------------------------------------------------------- search

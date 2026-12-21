@@ -10,8 +10,8 @@ EV must stay positive at its lower bound.
 
 Bets are priced at Bet365 odds. The benchmark uses de-vigged Pinnacle odds as
 published by tennis-data.co.uk; the source does not document them as closing
-odds, so the "clv" figures of the tennis report are a market benchmark, not a
-verified closing-line value.
+odds, so the report calls the figure "edge_vs_pinnacle" (odds x de-vigged
+Pinnacle price - 1): a same-source market benchmark, never closing-line value.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from ..value_detection.devig import fair_probabilities
 from ..value_detection.engine import SUSPICIOUS_EDGE
 from .metrics import betting_summary, blend_evidence, brier_binary, calibration_report, log_loss_binary
 
+BENCH = "edge_vs_pinnacle"   # not "clv": the Pinnacle price is not documented as closing
 SELECTION_MARGIN = 0.002
 MIN_EVIDENCE_N = 500
 SEASON_BOOT = 200
@@ -117,7 +118,7 @@ def run_tennis_backtest(matches: pd.DataFrame, eval_years: list[int], settings: 
                     continue
                 b = {"date": str(r.date.date()), "year": Y, "tour": r.tour, "surface": r.surface, "odds": float(odds),
                      "p": float(padj), "ev": float(ev), "won": won, "stake": 1.0,
-                     "clv": None if pd.isna(pclose) else float(odds * pclose - 1)}
+                     "edge_vs_pinnacle": None if pd.isna(pclose) else float(odds * pclose - 1)}
                 if best is None or b["ev"] > best["ev"]:
                     best = b
             if best:
@@ -165,15 +166,18 @@ def run_tennis_backtest(matches: pd.DataFrame, eval_years: list[int], settings: 
         "sport": "tennis", "model_version": VERSION + ("+cal" if use_cal else ""), "eval_years": sorted(eval_years),
         "model_comparison": scores, "market_baselines": market, "calibration": calibration_report(pc, yc),
         "use_calibration": use_cal, "evidence": evidence, "per_year": cal_info,
-        "betting": {"overall": betting_summary(bets),
-                    "by_year": {Y: betting_summary([b for b in bets if b["year"] == Y]) for Y in sorted(eval_years)},
-                    "by_surface": {s: betting_summary([b for b in bets if b["surface"] == s])
+        "betting": {"overall": betting_summary(bets, benchmark_key=BENCH),
+                    "by_year": {Y: betting_summary([b for b in bets if b["year"] == Y], benchmark_key=BENCH)
+                                for Y in sorted(eval_years)},
+                    "by_surface": {s: betting_summary([b for b in bets if b["surface"] == s], benchmark_key=BENCH)
                                    for s in ("Hard", "Clay", "Grass")},
                     "staking": "flat 1 unit at Bet365 odds",
                     "policy": "production gate: blend weight with bootstrap CI above 0 (years < Y), EV positive at "
                               "the lower bound",
-                    "clv_definition": "odds x de-vigged Pinnacle price published by tennis-data.co.uk; not documented "
-                                      "as a closing price -> market benchmark, not verified CLV"},
+                    "benchmark_key": BENCH,
+                    "benchmark_definition": "edge_vs_pinnacle = odds x de-vigged Pinnacle price published by "
+                                            "tennis-data.co.uk - 1; the source does not document it as a closing "
+                                            "price, so this is a same-source market benchmark, not CLV"},
         "bets_sample": bets[-200:], "_calibrator": final_cal,
         "_oos_scores": {f"{pd.Timestamp(r.date).date()}|{r.tour}|{r.winner}|{r.loser}":
                         {"ll": float(-np.log(np.clip(r.p_nested, 1e-12, 1.0))), "date": str(pd.Timestamp(r.date).date())}

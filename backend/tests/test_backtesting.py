@@ -115,4 +115,11 @@ def test_tennis_backtest_on_simulation():
     # simulated book uses a proportional margin while the system de-vigs with the power method, so the de-vigged
     # "market" is slightly biased and the blend weight can be significant here; that is a de-vig effect (finding M11)
     assert "w_ci95" in rep["evidence"]["ML"] and "significant" in rep["evidence"]["ML"]
-    assert "market benchmark, not verified CLV" in json.dumps(rep, default=str)
+    # audit phase 7 (M10): the same-source Pinnacle benchmark is never reported under a CLV key
+    ov = rep["betting"]["overall"]
+    assert rep["betting"]["benchmark_key"] == "edge_vs_pinnacle"
+    assert "not CLV" in rep["betting"]["benchmark_definition"]
+    assert not any(k.startswith("clv") for k in ov), ov.keys()
+    if ov["n_bets"]:
+        assert "edge_vs_pinnacle_mean" in ov
+    assert all("clv" not in b and "edge_vs_pinnacle" in b for b in rep["bets_sample"])

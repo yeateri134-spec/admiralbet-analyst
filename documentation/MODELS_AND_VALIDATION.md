@@ -96,8 +96,10 @@ confidence ≥ 40, min kvota < max kvota). Nevažeća vrednost se odbija sa HTTP
   nepromenjena kvota koja se i dalje nudi ostaje sveža.
 * CLV = kvota × fer closing verovatnoća − 1 (fer = de-vig kompletne closing ponude). Bez važeće closing cene CLV ostaje
   prazan, a ne računa se iz zastarele cene.
-* Tenis backtest „CLV“ je poređenje sa Pinnacle cenom iz istog izvora, a ne verifikovana closing cena; izveštaj to
-  navodi.
+* Tenis backtest ne prikazuje CLV. Poređenje sa Pinnacle cenom iz istog izvora (tennis-data.co.uk je ne dokumentuje
+  kao closing) zove se `edge_vs_pinnacle` = kvota × de-vig Pinnacle verovatnoća − 1, sa definicijom u
+  `betting.benchmark_definition` (faza 7, nalaz M10). Tenis izveštaji sačuvani pre 0.3.0 imaju istu vrednost pod
+  `clv_mean`; UI je prikazuje pod nazivom „Edge vs Pinnacle“.
 
 ## Paper ledger i validacija strategije (od faze 1)
 * Najviše jedna paper opklada po događaju (najbolja po rangu); SQLite okidač odbija drugu.

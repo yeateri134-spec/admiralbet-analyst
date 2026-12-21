@@ -47,8 +47,9 @@ Najčešći ispravan odgovor je **NO BET**.
 ### Overview
 * **Dashboard**: sažetak poslednje analize, broj kvalifikovanih selekcija, upozorenja, status modela i podataka.
   Ima i PDF izveštaj poslednjeg run-a.
-* **Live Sports**: događaji u toku, uskoro i oni koji čekaju rezultat, iz vaše baze. **Rezultati uživo nisu
-  povezani.** Strana to otvoreno kaže i ne izmišlja rezultate.
+* **Event Board** (do 0.3.0 „Live Sports“, putanja `/events`; stara `/live` preusmerava): uvezeni događaji u toku
+  (po rasporedu), uskoro i oni koji čekaju rezultat. Svaki red pokazuje izvor događaja, vreme uvoza i vreme
+  poslednjeg uvoza kvota. **Rezultati uživo nisu povezani.** Strana to otvoreno kaže i ne izmišlja rezultate.
 
 ### Sports
 * **Football / Tennis Intelligence**: događaji po sportu, stanje modela i dokaz iz backtesta po tržištu.

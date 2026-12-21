@@ -45,8 +45,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    testiran simuliranim HTTP odgovorima.
 7. **API-Football povrede** zavise od paketa koji korisnik plati. Povrede samo šalju selekciju na ručnu proveru i ne
    ulaze u model. Ni ovaj konektor nije testiran sa pravim ključem.
-8. **Nema rezultata uživo.** Strana *Live Sports* prikazuje samo vremenski status događaja iz baze i to jasno
-   navodi.
+8. **Nema rezultata uživo.** Strana *Event Board* (ranije „Live Sports“, preimenovana u fazi 7, nalaz L6) prikazuje
+   samo vremenski status uvezenih događaja, uz izvor i vreme uvoza, i to jasno navodi.
 9. **xG, sastavi, suspenzije i vesti nisu modelovani.** Besplatan pouzdan izvor ne postoji: FBref je izgubio Opta
    podatke u januaru 2026.
 10. **Tenis**:
