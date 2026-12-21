@@ -1,6 +1,6 @@
 [package]
 name = "admiralbet-analyst"
-version = "0.2.0"
+version = "0.3.0"
 description = "AdmiralBet Analyst - read-only sports research desktop app"
 edition = "2021"
 rust-version = "1.77"

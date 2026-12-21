@@ -103,27 +103,50 @@ function SystemPanel() {
         <table style={{ marginTop: 6 }}><tbody>{self.checks.map((c: any) => (
           <tr key={c.check}><td>{c.check}</td><td>{c.ok ? <Badge kind="good">ok</Badge> : <Badge kind="bad">failed</Badge>}</td><td className="num tiny">{c.ms} ms</td><td className="tiny muted">{c.detail}</td></tr>))}</tbody></table></div>}
       {upd && <div className="banner info" style={{ marginTop: 10 }}><div>
-        {upd.status === "update_available" ? <>Version {upd.latest} is available (you have {upd.current}). <a href={upd.url} target="_blank" rel="noreferrer">Release page</a></>
+        {upd.status === "update_available" ? <>Version {upd.latest} is available (you have {upd.current}).{" "}
+          {upd.url && <a href={upd.url} target={isDesktop() ? undefined : "_blank"} rel="noreferrer">Release page</a>}
+          {upd.how_to && <ol className="tiny" style={{ margin: "6px 0 0 18px" }}>{upd.how_to.map((h: string) => <li key={h}>{h}</li>)}</ol>}</>
           : upd.status === "up_to_date" ? <>You have the latest release ({upd.current}).</>
             : <>Update check: {upd.status}{upd.message ? ` · ${upd.message}` : ""}.</>}
         <div className="tiny muted">{upd.note}</div></div></div>}
       {logs && <pre className="joblog mono" style={{ marginTop: 10 }}>{logs.map((l: any) => `${l.ts || l.time || ""} ${l.level || ""} ${l.logger || ""} ${l.msg || l.message || JSON.stringify(l)}`).join("\n") || "(empty)"}</pre>}
       <h3 style={{ marginTop: 16 }}>Backups</h3>
       <div className="row" style={{ marginBottom: 8 }}>
-        <button className="btn small" disabled={busy === "bk"} onClick={() => run("bk", async () => { const b = await post("/system/backups"); setMsg(null); reloadBackups(); setSelf(null); alertOk(`Backup ${b.name} created.`); })}>Create backup now</button>
+        <button className="btn small" disabled={busy === "bk"} onClick={() => run("bk", async () => { const b = await post("/system/backups"); setMsg(null); reloadBackups(); setSelf(null); alertOk(`Backup ${b.name} created and verified (SHA-256 ${b.sha256.slice(0, 16)}…).`); })}>Create backup now</button>
+        <button className="btn small" disabled={busy === "vall" || !backups?.length} onClick={() => run("vall", async () => {
+          const r: any[] = await post("/system/backups/verify"); reloadBackups();
+          const bad = r.filter((x) => x.status !== "ok" && x.status !== "legacy");
+          if (bad.length) setMsg(`${bad.length} backup(s) failed verification: ${bad.map((x) => `${x.name} (${x.status})`).join(", ")}`);
+        })}>{busy === "vall" ? "Verifying…" : "Verify all"}</button>
         {isDesktop() && <button className="btn small" onClick={() => desktop("open_data_dir", { sub: "backups" })}>Open backups folder</button>}
         <span className="tiny muted">A backup is also made automatically once a day at start-up.</span>
       </div>
       {!backups ? <Loading /> : !backups.length ? <Empty>No backups yet.</Empty> : (
-        <table><tbody>{backups.map((b) => (
+        <table>
+          <thead><tr><th>Backup</th><th>Created</th><th className="num">Size</th><th>Schema</th><th>Check</th><th>SHA-256</th><th title="Head of the paper-trading hash chain when the backup was made">Paper chain head</th><th></th></tr></thead>
+          <tbody>{backups.map((b) => (
           <tr key={b.name}><td className="mono tiny">{b.name}</td><td className="tiny">{when(b.created)}</td><td className="num tiny">{(b.bytes / 1048576).toFixed(1)} MB</td>
-            <td className="num"><button className="btn small" onClick={() => run("rs", async () => {
-              if (!window.confirm(`Restore ${b.name}? The current database is backed up first, then replaced.`)) return;
-              await post(`/system/backups/${encodeURIComponent(b.name)}/restore`); reloadBackups(); refreshAll(); alertOk(`Restored ${b.name}.`);
+            <td className="tiny">{b.schema_version != null ? `v${b.schema_version}` : "—"}</td>
+            <td title={b.detail}><Badge kind={BACKUP_KIND[b.status] || ""}>{b.status}</Badge></td>
+            <td className="mono tiny" title={b.sha256 || "not recorded"}>{b.sha256 ? b.sha256.slice(0, 12) + "…" : "—"}</td>
+            <td className="mono tiny" title={b.paper_chain_head || "no paper bets in this backup"}>{b.paper_chain_head ? `${b.paper_chain_head.slice(0, 12)}… (${b.paper_bets})` : "—"}</td>
+            <td className="num" style={{ whiteSpace: "nowrap" }}>
+              <button className="btn small" disabled={busy === "vf"} onClick={() => run("vf", async () => {
+                const r = await post(`/system/backups/${encodeURIComponent(b.name)}/verify`); reloadBackups();
+                if (r.status !== "ok") setMsg(`${b.name}: ${r.status} — ${r.detail}`);
+              })}>Verify</button>{" "}
+              <button className="btn small" disabled={b.status === "damaged" || b.status === "checksum mismatch"} onClick={() => run("rs", async () => {
+              if (!window.confirm(`Restore ${b.name}? The file is verified first; the current database is backed up, then replaced.`)) return;
+              const r = await post(`/system/backups/${encodeURIComponent(b.name)}/restore`); reloadBackups(); refreshAll();
+              alertOk(`Restored ${b.name} (${r.backup_status}). Safety copy of the previous database: ${r.safety_backup}.` +
+                (r.migrations_applied?.length ? ` Upgraded to the current schema (migrations ${r.migrations_applied.join(", ")}).` : ""));
             })}>Restore</button></td></tr>))}</tbody></table>)}
+      <div className="tiny muted" style={{ marginTop: 6 }}>Each backup records its SHA-256 and the paper-ledger chain head when it is made; Verify re-hashes the file and runs SQLite's integrity check. A restore is refused for a damaged or changed file and for a backup from a newer app version. Restoring replaces everything, including the audit log and the paper ledger, with the backup's state.</div>
     </Section>
   );
 }
+
+const BACKUP_KIND: Record<string, "good" | "warn" | "bad" | "info"> = { ok: "good", unverified: "info", legacy: "warn", damaged: "bad", "checksum mismatch": "bad" };
 
 function alertOk(text: string) { window.alert(text); }
 

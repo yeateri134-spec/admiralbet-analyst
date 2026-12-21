@@ -16,12 +16,12 @@
 Instaler pravi GitHub Actions na Windows mašini, posle testova. Nijedan instaler nije pravljen ručno.
 
 1. Otvorite repozitorijum → **Actions** → workflow **Desktop installer (Windows)** → poslednji zeleni run na grani
-   `claude/elite-desktop-1797775683`.
+   `claude/quant-audit-1797775683` (verzija 0.3.0; prethodna 0.2.0 je na `claude/elite-desktop-1797775683`).
 2. Na dnu strane, u delu **Artifacts**, preuzmite **AdmiralBet-Analyst-Windows-installer** (potrebna je prijava na
-   GitHub). U zip-u su `AdmiralBet Analyst_0.2.0_x64-setup.exe` i `.sha256` fajl.
+   GitHub). U zip-u su `AdmiralBet Analyst_0.3.0_x64-setup.exe` i `.sha256` fajl.
 3. (Preporučeno) Proverite kontrolnu sumu u PowerShell-u:
    ```powershell
-   (Get-FileHash ".\AdmiralBet Analyst_0.2.0_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
    ```
    Rezultat mora biti isti kao prvi deo reda u `.sha256` fajlu.
 
@@ -30,7 +30,7 @@ ručno.
 
 ## 3. Instalacija
 
-1. Pokrenite `AdmiralBet Analyst_0.2.0_x64-setup.exe`.
+1. Pokrenite `AdmiralBet Analyst_0.3.0_x64-setup.exe`.
 2. **Windows SmartScreen** će verovatno prikazati „Windows protected your PC“. Razlog: instaler **nije digitalno
    potpisan** (sertifikat za potpisivanje koda nije nabavljen). Ako ste proverili SHA-256 sumu, kliknite
    **More info → Run anyway**.
@@ -77,14 +77,25 @@ Vidi [USER_GUIDE.md](USER_GUIDE.md). Ukratko:
 
 * **Settings → System → Check for updates** proverava najnovije izdanje na GitHub-u (repozitorijum podešen u
   `update.repo`). Proverava samo kada kliknete, nikad automatski.
-* Ažuriranje se instalira **ručno**: preuzmete novi instaler i pokrenete ga preko postojeće instalacije. Podaci u
-  `%APPDATA%` ostaju, a migracije baze se primenjuju automatski pri sledećem pokretanju.
-* Automatsko (tiho) ažuriranje **nije** uključeno. Bez potpisanih paketa ne bi bilo bezbedno.
+* Nudi se samo link na stranu izdanja tog repozitorijuma (`https://github.com/<repo>/releases/...`), sa imenima i
+  veličinama fajlova izdanja. Drugi linkovi se ne prikazuju.
+* Ažuriranje se instalira **ručno**:
+  1. preuzmite novi instaler i njegov `.sha256` fajl;
+  2. proverite sumu kao u tački 2 (`Get-FileHash ... -Algorithm SHA256`); ako se ne slaže, ne instalirajte;
+  3. zatvorite aplikaciju i pokrenite novi instaler preko postojeće instalacije.
+
+  Podaci u `%APPDATA%` ostaju. Pri prvom pokretanju nove verzije, ako se šema baze menja, aplikacija prvo napravi
+  backup `analyst-…-pre-migrate-v<N>.sqlite3`, pa tek onda primeni migracije.
+* Automatsko (tiho) ažuriranje **nije** uključeno: traži potpisane pakete i ključ za potpisivanje ažuriranja, koji
+  još ne postoje.
 
 ## 8. Backup i vraćanje
 
-* Automatski backup baze pravi se jednom dnevno, pri pokretanju.
-* **Settings → System → Backups**: *Create backup* i *Restore* (uz potvrdu).
+* Automatski backup baze pravi se jednom dnevno, pri pokretanju, i pre svake migracije šeme (`pre-migrate`).
+* Uz svaki backup je manifest (`<ime>.json`) sa SHA-256, verzijom šeme, proverom integriteta i glavom paper lanca.
+* **Settings → System → Backups**: *Create backup*, *Verify* / *Verify all* i *Restore* (uz potvrdu). Izmenjen,
+  oštećen ili noviji backup se ne vraća; pre vraćanja se pravi sigurnosna kopija trenutne baze. Detalji:
+  [USER_GUIDE.md](USER_GUIDE.md).
 * Za ručni prenos na drugi računar kopirajte ceo folder iz tačke 5 dok je aplikacija zatvorena.
 
 ## 9. Deinstalacija
@@ -93,6 +104,29 @@ Windows **Settings → Apps → Installed apps → AdmiralBet Analyst → Uninst
 ne izaberete brisanje podataka aplikacije, folder `%APPDATA%\com.admiralbetanalyst.desktop\` ostaje i možete ga
 obrisati ručno. API ključeve brišete na stranici
 **Data Providers** (pre deinstalacije) ili u Credential Manager-u.
+
+## 9a. Provera instalera na Windows računaru (QA)
+
+Skripta `desktop/scripts/windows-qa.ps1` proverava instaler na pravoj Windows mašini i beleži svaku proveru kao
+PASS / FAIL / NOT RUN (sa razlogom): nadogradnju sa prethodne verzije, instalaciju, verziju, pokretanje, token, šemu,
+čuvanje podataka, WebView2 smoke test (sve strane, CSP, token), normalno zatvaranje, prinudno gašenje, ekran
+učitavanja kada backend ne može da se pokrene, deinstalaciju i ponovnu instalaciju. Isti postupak pokreće GitHub
+Actions posle svakog build-a.
+
+> **Upozorenje:** skripta instalira i deinstalira aplikaciju i upisuje QA red u bazu u
+> `%APPDATA%\com.admiralbetanalyst.desktop`. Na računaru sa pravim podacima prvo kopirajte taj folder, ili je
+> pokrenite na posebnom Windows nalogu.
+
+```powershell
+# PowerShell 7; za WebView2 smoke test još Node.js i: npm install --prefix C:\aba-qa playwright-core@1
+pwsh -File desktop\scripts\windows-qa.ps1 `
+  -Installer ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -ExpectedVersion 0.3.0 `
+  -PreviousInstaller ".\AdmiralBet Analyst_0.2.0_x64-setup.exe" `
+  -SmokeScript desktop\scripts\webview-smoke.cjs -NodeModules C:\aba-qa\node_modules -OutDir qa-evidence
+```
+
+Rezultat je u `qa-evidence\windows-qa.json`, uz logove i snimke ekrana. Ručno još proverite ono što skripta ne može:
+SmartScreen prozor, instalaciju na mašini bez WebView2 i Windows obaveštenja (toast).
 
 ## 10. Rešavanje problema
 

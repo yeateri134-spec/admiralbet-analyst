@@ -31,6 +31,15 @@ struct Backend {
     token: String,
 }
 
+/// Last message for the loading screen. A start-up error can happen before the loading screen has loaded its
+/// script, and a message evaluated into a page that is not ready is lost; the page asks for this state as soon
+/// as it is ready (command `splash_state`), so the error is always shown.
+#[derive(Default)]
+struct Splash {
+    status: Mutex<Option<String>>,
+    error: Mutex<Option<String>>,
+}
+
 fn new_token() -> String {
     let bytes: [u8; 32] = rand::random();
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -149,6 +158,11 @@ fn js_string(s: &str) -> String {
 }
 
 fn splash(app: &AppHandle, func: &str, msg: &str) {
+    let st = app.state::<Splash>();
+    match func {
+        "showError" => *st.error.lock().unwrap() = Some(msg.to_string()),
+        _ => *st.status.lock().unwrap() = Some(msg.to_string()),
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.eval(format!("window.{func} && window.{func}({})", js_string(msg)));
     }
@@ -156,6 +170,7 @@ fn splash(app: &AppHandle, func: &str, msg: &str) {
 
 /// Start the backend, wait until healthy, then load the UI. Runs on a worker thread.
 fn boot(app: AppHandle) {
+    *app.state::<Splash>().error.lock().unwrap() = None;
     std::thread::spawn(move || {
         splash(&app, "setStatus", "Starting analysis engine…");
         let port = match start_backend(&app) {
@@ -218,6 +233,14 @@ fn boot(app: AppHandle) {
 fn retry_backend(app: AppHandle) {
     log_line(&app, "retry requested");
     boot(app);
+}
+
+#[tauri::command]
+fn splash_state(app: AppHandle) -> serde_json::Value {
+    let st = app.state::<Splash>();
+    let status = st.status.lock().unwrap().clone();
+    let error = st.error.lock().unwrap().clone();
+    serde_json::json!({ "status": status, "error": error })
 }
 
 #[tauri::command]
@@ -284,7 +307,14 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Backend { child: Mutex::new(None), port: Mutex::new(0), token })
-        .invoke_handler(tauri::generate_handler![retry_backend, desktop_info, desktop_notify, open_data_dir])
+        .manage(Splash::default())
+        .invoke_handler(tauri::generate_handler![
+            retry_backend,
+            splash_state,
+            desktop_info,
+            desktop_notify,
+            open_data_dir
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
             let nav_handle = app.handle().clone();

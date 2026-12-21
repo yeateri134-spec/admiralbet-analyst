@@ -1,6 +1,7 @@
 """Loads datasets and active models (cached between runs)."""
 from __future__ import annotations
 
+import logging
 import threading
 from pathlib import Path
 
@@ -11,7 +12,9 @@ from ..data_collection.sports_data.football_data_uk import FootballDataUK
 from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
 from ..data_collection.sports_data.tennis_sackmann import TennisSackmann
 from ..db import Database
-from ..learning.registry import active_version, load_artifact
+from ..learning.registry import ArtifactIntegrityError, active_version, load_artifact
+
+log_ = logging.getLogger("aba.context")
 
 _lock = threading.Lock()
 _cache: dict = {}
@@ -54,7 +57,18 @@ def active_artifacts(db: Database) -> dict:
     out = {}
     for sport in ("football", "tennis", "basketball"):
         v = active_version(db, sport)
-        out[sport] = {"version": v["version"], "artifact": load_artifact(sport, v["version"])} if v else None
+        if not v:
+            out[sport] = None
+            continue
+        expected = v.get("artifact_sha256")
+        try:
+            art = load_artifact(sport, v["version"], expected)
+            integrity = "ok" if expected else "unverified (legacy)"
+        except ArtifactIntegrityError as e:
+            # fail closed: a model file that is not the registered one is never unpickled -> no model -> NO BET
+            log_.error(str(e))
+            art, integrity = None, "checksum mismatch"
+        out[sport] = {"version": v["version"], "artifact": art, "integrity": integrity}
     return out
 
 

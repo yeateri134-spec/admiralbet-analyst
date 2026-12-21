@@ -4,29 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AdmiralBet Analyst</title>
-<style>
-  :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; background: #0b0c0f; color: #d8dbe2;
-    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
-  .wrap { height: 100%; display: flex; align-items: center; justify-content: center; }
-  .card { width: 440px; text-align: center; }
-  .logo { width: 84px; height: 84px; margin: 0 auto 22px; border-radius: 18px; background: #13151a;
-    border: 1px solid #2a2e37; display: flex; align-items: center; justify-content: center; }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: .2px; color: #f1f2f5; }
-  .sub { color: #8a8f9c; font-size: 12px; margin-bottom: 28px; }
-  .bar { height: 3px; background: #1b1e25; border-radius: 3px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 35%; background: #ffb830; border-radius: 3px;
-    animation: slide 1.3s ease-in-out infinite; }
-  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
-  #status { margin-top: 14px; color: #8a8f9c; font-size: 12px; min-height: 18px; }
-  .err { display: none; margin-top: 20px; text-align: left; background: #1a1214; border: 1px solid #5a2a2f;
-    border-radius: 8px; padding: 14px; color: #f0b7bd; font-size: 12px; white-space: pre-wrap; }
-  .actions { display: none; margin-top: 14px; gap: 8px; justify-content: center; }
-  button { background: #1d2028; color: #e8e9ee; border: 1px solid #343946; border-radius: 6px; padding: 7px 14px;
-    font: inherit; cursor: pointer; }
-  button.primary { background: #ffb830; color: #111; border-color: #ffb830; font-weight: 600; }
-  .foot { margin-top: 34px; font-size: 11px; color: #5d6270; }
-</style>
+<link rel="stylesheet" href="splash.css" />
 </head>
 <body>
 <div class="wrap"><div class="card">
@@ -42,23 +20,6 @@
   </div>
   <div class="foot">Predictions are estimates, never certainties. The app never places bets or moves money. 18+</div>
 </div></div>
-<script>
-  const inv = (cmd, args) => window.__TAURI__ ? window.__TAURI__.core.invoke(cmd, args) : Promise.reject("no tauri");
-  window.setStatus = (m) => { document.getElementById("status").textContent = m; };
-  window.showError = (m) => {
-    document.getElementById("bar").style.display = "none";
-    document.getElementById("status").textContent = "The analysis engine could not start.";
-    const e = document.getElementById("err"); e.textContent = m; e.style.display = "block";
-    document.getElementById("actions").style.display = "flex";
-  };
-  document.getElementById("retry").onclick = () => {
-    document.getElementById("err").style.display = "none";
-    document.getElementById("actions").style.display = "none";
-    document.getElementById("bar").style.display = "block";
-    window.setStatus("Restarting…");
-    inv("retry_backend").catch(() => {});
-  };
-  document.getElementById("open").onclick = () => inv("open_data_dir").catch(() => {});
-</script>
+<script src="splash.js"></script>
 </body>
 </html>

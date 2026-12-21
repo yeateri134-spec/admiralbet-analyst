@@ -96,7 +96,7 @@ function Jobs({ refreshKey }: { refreshKey: number }) {
               <td className="tiny">{when(j.started_at || j.created_at)}</td><td>{j.kind}</td><td className="tiny muted">{j.trigger}</td>
               <td><JobStatus status={j.status} /></td><td className="tiny">{j.attempt}/{j.max_attempts}</td>
               <td className="tiny">{when(j.finished_at)}</td>
-              <td className="tiny" style={{ maxWidth: 360 }}>{j.error || j.result?.skipped || ""}</td>
+              <td className="tiny" style={{ maxWidth: 360 }}>{jobNote(j)}</td>
               <td><span className="row" style={{ gap: 6 }}>
                 <button className="btn small" onClick={() => setOpen(j.id)}>Log</button>
                 {JOB_ACTIVE.includes(j.status) && <button className="btn small danger" onClick={() => cancel(j.id)}>Cancel</button>}
@@ -176,6 +176,15 @@ function Notifications({ refreshKey }: { refreshKey: number }) {
           </tr>))}</tbody></table></div>)}
     </Section>
   );
+}
+
+/** One line for the jobs table. Results are free-form JSON: never render an object or a list directly. */
+function jobNote(j: any): string {
+  if (j.error) return String(j.error);
+  const sk = j.result?.skipped;
+  if (typeof sk === "string") return sk;
+  if (Array.isArray(sk)) return sk.length ? `${sk.length} event(s) not analysed` : "";
+  return "";
 }
 
 export default function Automation() {

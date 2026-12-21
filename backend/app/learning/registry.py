@@ -14,10 +14,18 @@ Promotion rules
   difference, 95% interval entirely below zero. A point estimate that is a little better (or worse) is not
   enough; there is no tolerance that lets a worse model through.
 * Manual promotion needs a written reason and is recorded in the audit log.
+
+Artifact integrity: artifacts are pickles, and loading a pickle runs code, so a model file is loaded only if its
+SHA-256 equals the one recorded in `model_versions` when it was registered. A file that was replaced or damaged is
+NOT loaded: the sport then has no usable model and the result is NO BET (fail closed). Versions registered before
+checksums existed (artifact_sha256 NULL) still load and are reported as "unverified (legacy)". This guards
+against a swapped or corrupted file; it is not protection against someone who can rewrite the database too.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import pickle
 from pathlib import Path
 
@@ -26,6 +34,8 @@ import pandas as pd
 
 from ..config import CONFIG
 from ..db import Database, utcnow
+
+log_ = logging.getLogger("aba.registry")
 
 MIN_EVAL_N = 1000
 MIN_COMMON_N = 1000
@@ -45,12 +55,46 @@ def save_artifact(sport: str, version: str, artifact) -> Path:
     return p
 
 
-def load_artifact(sport: str, version: str):
-    p = model_dir(sport) / f"{version}.pkl"
+def artifact_path(sport: str, version: str) -> Path:
+    return model_dir(sport) / f"{version}.pkl"
+
+
+def artifact_sha256(sport: str, version: str) -> str | None:
+    p = artifact_path(sport, version)
     if not p.exists():
         return None
-    with open(p, "rb") as f:
-        return pickle.load(f)
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+class ArtifactIntegrityError(RuntimeError):
+    pass
+
+
+def check_artifact(sport: str, version: str, expected_sha256: str | None) -> dict:
+    """status: ok | unverified (legacy) | missing | checksum mismatch."""
+    actual = artifact_sha256(sport, version)
+    if actual is None:
+        return {"status": "missing", "sha256": None}
+    if not expected_sha256:
+        return {"status": "unverified (legacy)", "sha256": actual}
+    if actual != expected_sha256:
+        return {"status": "checksum mismatch", "sha256": actual, "expected": expected_sha256}
+    return {"status": "ok", "sha256": actual}
+
+
+def load_artifact(sport: str, version: str, expected_sha256: str | None = None, *, require_checksum: bool = False):
+    """Load a registered artifact. With expected_sha256 the file is hashed first and a mismatch raises
+    ArtifactIntegrityError before anything is unpickled."""
+    p = artifact_path(sport, version)
+    if not p.exists():
+        return None
+    data = p.read_bytes()
+    if expected_sha256 is not None or require_checksum:
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected_sha256:
+            raise ArtifactIntegrityError(f"{sport} model {version}: file checksum {actual[:12]}… does not match "
+                                         f"the registered {str(expected_sha256)[:12]}…; not loaded")
+    return pickle.loads(data)
 
 
 def active_version(db: Database, sport: str) -> dict | None:
@@ -121,9 +165,10 @@ def register(db: Database, sport: str, version: str, metrics: dict, params: dict
         if decision == "active":
             c.execute("UPDATE model_versions SET status='retired' WHERE sport=? AND status='active'", (sport,))
         c.execute("INSERT OR REPLACE INTO model_versions(sport, version, created_at, status, metrics_json, params_json, "
-                  "oos_scores_json, validation_json) VALUES (?,?,?,?,?,?,?,?)",
+                  "oos_scores_json, validation_json, artifact_sha256) VALUES (?,?,?,?,?,?,?,?,?)",
                   (sport, version, utcnow(), decision, json.dumps(metrics), json.dumps(params or {}),
-                   json.dumps(oos_scores) if oos_scores else None, json.dumps(val)))
+                   json.dumps(oos_scores) if oos_scores else None, json.dumps(val),
+                   artifact_sha256(sport, version)))
     return {"version": version, "status": decision, "reason": why, "validation": validation["status"],
             "comparison": comparison}
 

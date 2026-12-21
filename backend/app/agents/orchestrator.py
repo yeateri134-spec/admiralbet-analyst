@@ -4,13 +4,22 @@ For every step: inputs are checked against the contract, the agent runs in a wor
 (cooperative cancellation via ctx.check()), outputs are checked against the contract, and the invariants
 below are verified. Every step is persisted (agent_steps) so the UI can show live progress.
 
-Invariants checked after every step:
-- probabilities and odds of priced selections change only in agents whose contract sets probabilities;
-- a selection can become qualified only in such an agent (every other agent can only demote).
-Violations fail the step and the previous values are restored.
+Isolation: an agent sees only the state keys its contract declares (requires + optional), and the bet candidates
+it sees are a deep copy. Its changes reach the shared state only when the step finishes in time and passes the
+invariants; a step that times out, is cancelled or breaks an invariant leaves the shared state exactly as it was,
+and from the moment a step is stopped its database handle refuses every call (a thread that outlives its step
+cannot write anything later).
+
+Invariants checked after every step of an agent whose contract does NOT set probabilities:
+- probabilities, prices and validation fields of existing selections are unchanged;
+- no selection became qualified (demotion is allowed);
+- no selection was added (a new object could carry any probability, so it is refused whether qualified or not);
+- every selection in 'final' is one of the candidates and is qualified.
+A violation fails the step and nothing it produced is applied.
 """
 from __future__ import annotations
 
+import copy
 import json
 import threading
 import time
@@ -23,7 +32,10 @@ from ..ticket_builder.builder import NO_BET_MESSAGE
 from .base import Agent, AgentContext, AgentSkip, Budget, Cancelled, StepResult
 from .pipeline import PIPELINE
 
-PROB_FIELDS = ("model_prob", "adjusted_prob", "ev", "odds", "fair_market_prob")
+PROB_FIELDS = ("model_prob", "adjusted_prob", "ev", "ev_raw", "edge", "odds", "implied_prob", "fair_market_prob",
+               "fair_odds", "model_weight", "model_weight_lo", "model_weight_hi", "conservative_prob",
+               "ev_conservative", "validation_status")
+CANDIDATE_KEYS = ("candidates", "final")       # state keys that hold BetCandidate objects
 
 _stop_requests: set[int] = set()
 _stop_lock = threading.Lock()
@@ -45,24 +57,46 @@ def mark_interrupted(db: Database) -> int:
     return n
 
 
-def _snapshot(state: dict) -> dict:
-    return {id(c): (tuple(getattr(c, f) for f in PROB_FIELDS), c.qualified) for c in state.get("candidates", [])}
+def _fingerprint(c) -> tuple:
+    return tuple(getattr(c, f, None) for f in PROB_FIELDS)
 
 
-def _check_invariants(agent: Agent, state: dict, before: dict) -> str | None:
+def _isolated_view(agent: Agent, state: dict) -> tuple[dict, dict]:
+    """The state as one agent may see it, and the pre-step fingerprint of every candidate copy it gets."""
+    keys = set(agent.contract.requires) | set(agent.contract.optional)
+    if "final" in keys:
+        keys.add("candidates")      # copied with 'final' so both keep pointing at the same objects (not ctx.get-able)
+    view = {k: state[k] for k in keys if k in state}
+    shared = {k: view[k] for k in CANDIDATE_KEYS if k in view}
+    if shared:
+        view.update(copy.deepcopy(shared))      # one deepcopy: 'final' keeps pointing into 'candidates'
+    origin = {id(c): (_fingerprint(c), c.qualified, c) for c in view.get("candidates", []) or []}
+    return view, origin
+
+
+def _check_invariants(agent: Agent, commit: dict, origin: dict) -> str | None:
+    """commit: the candidate keys as they would be after this step. Returns a violation message or None."""
+    if agent.contract.sets_probabilities:
+        return None
     problems = []
-    for c in state.get("candidates", []):
-        if id(c) not in before:
+    cands = commit.get("candidates", []) or []
+    for c in cands:
+        before = origin.get(id(c))
+        if before is None or before[2] is not c:
+            problems.append(f"added {getattr(c, 'event_label', '?')} {getattr(c, 'selection_label', '?')}"
+                            f"{' as qualified' if getattr(c, 'qualified', False) else ''}")
             continue
-        probs, qual = before[id(c)]
-        if not agent.contract.sets_probabilities:
-            if tuple(getattr(c, f) for f in PROB_FIELDS) != probs:
-                problems.append(f"changed probabilities of {c.event_label} {c.selection_label}")
-                for f, v in zip(PROB_FIELDS, probs):
-                    setattr(c, f, v)
-            if c.qualified and not qual:
-                problems.append(f"qualified {c.event_label} {c.selection_label}")
-                c.qualified = False
+        fp, qual, _ = before
+        if _fingerprint(c) != fp:
+            problems.append(f"changed probabilities of {c.event_label} {c.selection_label}")
+        if c.qualified and not qual:
+            problems.append(f"qualified {c.event_label} {c.selection_label}")
+    if "final" in commit:
+        ids = {id(c) for c in cands}
+        for c in commit["final"] or []:
+            if id(c) not in ids or not getattr(c, "qualified", False):
+                problems.append(f"'final' holds {getattr(c, 'event_label', '?')} "
+                                f"{getattr(c, 'selection_label', '?')}, which is not a qualified candidate")
     return ("contract violation: " + "; ".join(problems[:3])) if problems else None
 
 
@@ -111,18 +145,25 @@ class Orchestrator:
                     aborted = f"{c.title} could not run ({why})"
                 continue
             db.execute("UPDATE agent_steps SET status='running', started_at=? WHERE id=?", (utcnow(), sid))
-            before = _snapshot(state)
-            res, ms, calls = self._execute(a, state, settings, budget, L)
+            view, origin = _isolated_view(a, state)
+            res, ms, calls = self._execute(a, view, settings, budget, L)
             if res.status in ("ok", "warning"):
                 miss = [k for k in c.provides if k not in res.output]
                 extra = [k for k in res.output if k not in c.provides]
                 if miss or extra:
                     res = StepResult("failed", error=f"contract violation: missing {miss} undeclared {extra}")
             if res.status in ("ok", "warning", "skipped"):
-                state.update({k: v for k, v in res.output.items() if k in c.provides})
-            violation = _check_invariants(a, state, before)
-            if violation:
-                res = StepResult("failed", error=violation)
+                commit = {k: v for k, v in res.output.items() if k in c.provides}
+                # the agent's in-place changes to its candidate copies (demotions, notes) are kept too
+                for k in CANDIDATE_KEYS:
+                    if k in view and k not in commit:
+                        commit[k] = view[k]
+                check = {k: commit[k] for k in CANDIDATE_KEYS if k in commit}
+                violation = _check_invariants(a, check, origin) if check else None
+                if violation:
+                    res = StepResult("failed", error=violation)      # nothing of this step is applied
+                else:
+                    state.update(commit)
             self._finish(sid, res, ms, calls)
             L(f"{c.title}: {res.status}" + (f" ({res.error})" if res.error else "")
               + (f" ({res.summary.get('reason')})" if res.status == "skipped" and res.summary.get("reason") else ""))

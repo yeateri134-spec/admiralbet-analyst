@@ -1,12 +1,13 @@
 # Arhitektura
 
-## Slojevi (verzija 0.2 — desktop)
+## Slojevi (verzija 0.3 — desktop)
 
 ```
 ┌─ Tauri 2 ljuska (desktop/src-tauri, Rust) ───────────────────────────────────────────────────────────┐
 │ - pokreće backend (PyInstaller exe) na slučajnom slobodnom portu 127.0.0.1                            │
 │ - pravi slučajan token pri svakom pokretanju (ABA_API_TOKEN → window.__ABA_TOKEN__ → X-ABA-Token)     │
 │ - ekran učitavanja + Retry, jedna instanca, obaveštenja, otvaranje foldera (exports/backups/logs)     │
+│ - CSP za ekran učitavanja (tauri.conf.json); spoljni linkovi idu u sistemski pregledač                │
 │ - gašenje: backend izlazi kada se zatvori njegov stdin (i kada se ljuska sruši); desktop.log          │
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                │ HTTP 127.0.0.1:<port>, token obavezan
@@ -17,8 +18,9 @@
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                │ /api (FastAPI: api/main.py, routes_agents.py, routes_ui.py,
                                                │       routes_automation.py)
- core/  LocalOnlyMiddleware (Host allow-list, cross-site zabrana, token) · migracije šeme (v4) · JSON logovi ·
-        dnevni backup · ključevi u OS keyring-u · PDF
+ core/  LocalOnlyMiddleware (Host allow-list, cross-site zabrana, token) · SecurityHeadersMiddleware (CSP i
+        ostala zaglavlja) · migracije šeme (v10) · JSON logovi bez tajni · backup sa SHA-256 manifestom ·
+        ključevi u OS keyring-u · PDF
  agents/ Orchestrator: fiksni redosled, jednom po run-u (nema petlji), svaki korak u niti sa rokom,
          budžet API poziva (CallMeter) + vremenski budžet run-a, Stop korisnika i kill switch usred run-a,
          prekinuti run-ovi se pri pokretanju označavaju kao interrupted
@@ -49,6 +51,13 @@
 
 Pravila u kodu (`agents/base.py`): ugovor koji koristi LLM ne može imati `sets_probabilities`. Svaki agent
 deklariše šta zahteva i šta daje, a orkestrator proverava oba. Pad kritičnog agenta zaustavlja run bez tiketa.
+
+**Izolacija stanja (faza 6, M3, `agents/orchestrator.py`).** Agent radi nad kopijom samo onih ključeva stanja koje je
+deklarisao. Posle koraka orkestrator poredi kandidate sa originalom: agent koji ne postavlja verovatnoće ne sme da
+doda kandidata, da ga kvalifikuje, ni da promeni neko od polja verovatnoće, kvote, EV-a ili statusa validacije;
+`final` sme da sadrži samo kvalifikovane kandidate. Prekršaj obara korak i ništa se ne primenjuje. Filtriranje i
+spuštanje (npr. na ručnu proveru) i dalje rade. Nit koja prekorači rok ne može da menja stanje, a pristup bazi joj
+se odbija (`GuardedDB`).
 
 ## Domen
 
@@ -131,3 +140,7 @@ deklariše šta zahteva i šta daje, a orkestrator proverava oba. Pad kritičnog
 | Shrinkage ka tržištu | Tržište je najjači pojedinačni prediktor; težina modela se uči iz out-of-sample podataka. |
 | Zaključavanje preporuka bez backtesta | Specifikacija: agent mora biti testiran pre davanja preporuka. |
 | Bez dva para iz istog događaja | Ishodi su korelisani; množenje verovatnoća bi bilo pogrešno. |
+| Stroga CSP (faza 6) | Samo `'self'`, bez inline skripti i stilova, `object-src 'none'`, `frame-ancestors 'none'`; u desktop režimu još samo Tauri IPC. CSP nije `null`: ekran učitavanja je prebačen u spoljne `splash.css`/`splash.js` da bi to bilo moguće. |
+| Backup sa manifestom (faza 6) | SHA-256, šema, integritet i glave hash lanaca u `<ime>.json`; vraćanje odbija izmenjen, oštećen ili noviji backup, pravi sigurnosnu kopiju pre vraćanja i primenjuje migracije posle. Pre svake migracije šeme pravi se `pre-migrate` backup. |
+| Hash model artefakta (faza 6) | SHA-256 se beleži pri registraciji i proverava pre `pickle.loads`; izmenjen artefakt se ne učitava i njegov sport se preskače. |
+| Ručno ažuriranje (faza 6) | Bez ključa za potpisivanje ažuriranja nema bezbednog automatskog updater-a; ručna provera nudi samo link na izdanja ovog repozitorijuma i SHA-256 proveru. |

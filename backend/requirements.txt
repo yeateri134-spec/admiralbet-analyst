@@ -3,7 +3,7 @@ uvicorn>=0.30
 pandas>=2.2
 numpy>=1.26
 scipy>=1.13
-scikit-learn>=1.6
+scikit-learn>=1.10,<2   # LogisticRegression(alpha=...) needs the 1.10 API (tested: 1.10.0)
 tzdata>=2024.1
 xgboost>=2.1
 openpyxl>=3.1

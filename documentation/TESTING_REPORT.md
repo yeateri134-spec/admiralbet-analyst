@@ -1,8 +1,67 @@
-# Testing report — AdmiralBet Analyst 0.2.0
+# Testing report — AdmiralBet Analyst 0.3.0
 
-Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phases 1–4 on
+Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phases 1–6 on
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0e. Audit phase 6 (desktop production hardening), 2026-12-21
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` | **296 passed** in 107 s (272 after phase 5 + 24 in `test_phase6_hardening.py`) |
+| `test_phase6_hardening.py` and the agent tests repeated 5 times (threads, timeouts) | 40 passed every time |
+| `python -m pyflakes app tests/test_phase6_hardening.py`, `npx tsc --noEmit`, `npm run build` | clean; bundle 345.67 kB (100 kB gzip) |
+| Dependency audit | `pip-audit -r backend/requirements.txt`: no known vulnerabilities; `npm audit` (frontend, desktop): 0; `cargo audit` (437 crates): 0 vulnerabilities, the same 3 "unmaintained" warnings as before (zbus_names, zvariant, zvariant_derive; Linux D-Bus, no fixed release) |
+| Browser CSP QA (Playwright, Chromium, copy of the simulated QA database, scratch port) | all **19 routes** render under the strict CSP with **0 CSP violations and 0 page errors** (after fixing the Automation crash below); every response, including 403 and 404, carries the security headers; `/api` responses carry `Cache-Control: no-store` |
+| Backups through the API on that copy | manual backup: schema 10, manifest with SHA-256, integrity ok, paper chain head `432682953c1f…` = the head `/api/paper/verify` reports; no `-wal`/`-shm` next to the copy; list shows `unverified` until checked, `ok` after **Verify**; restoring an older auto backup (schema 9, no manifest, shown as `legacy`) returned `migrations_applied: [10]`, `integrity_after: ok`, a safety copy, and an audit entry `backup.restore` |
+| Migration v9 → v10 on that copy | version 10; column `model_versions.artifact_sha256`; indexes `ix_tickets_run`, `ix_tickets_open`; a `pre-migrate-v9` backup was taken first |
+| Performance, small simulated database | API responses 1–3 ms |
+| Performance, synthetic large database (86 MB: 3,004 events, 384k odds snapshots, 48k predictions, 3k tickets; SIMULATED, generator not in the repository) | overview 33 ms, predictions 45 ms (396 kB), odds monitor 30 ms, tickets 162 ms (2.5 MB, because the generator put all 3k tickets in one run), other pages < 40 ms; start-up including the automatic backup, its integrity check and the SHA-256 of 86 MB: < 1 s |
+| Agent state isolation (M3) overhead | one deep copy per step: 28 ms for 500 candidates, 93 ms for 2,000, 241 ms for 5,000 |
+| Linux Tauri release build (`cargo`, about 3 min) run under Xvfb with the development backend | dashboard v0.3.0 renders under the Tauri CSP; the per-launch token works; closing the window the way a window manager does (`WM_DELETE_WINDOW`) logs `backend stopped` and leaves no process; `kill -9` of the app: the backend exited by itself after 3 s; a backend that cannot start: the loading screen shows the error with **Retry** and **Open data folder** (after the fix below) |
+| `desktop/scripts/webview-smoke.cjs` dry run against headless Chromium | the flow works; the Tauri-only checks (`invoke`, desktop token) fail outside Tauri, as expected. In the Windows workflow it runs against the real WebView2 |
+| `desktop/scripts/windows-qa.ps1` | parsed with PowerShell 7.4.6 on Linux; runs only on Windows (CI or a physical PC) |
+
+What the phase 6 tests prove (simulated data, marked as such): the API's CSP is strict (`'self'` only, no inline
+script or style, `object-src 'none'`, `frame-ancestors 'none'`) and adds the Tauri IPC origin only in desktop mode;
+security headers are on every response including refusals; a backup gets a manifest (SHA-256, schema, integrity,
+paper and settlement chain heads), is written without WAL files, and a changed byte is detected and never restored;
+a damaged backup and one from a newer app version are refused; an older-schema backup is restored and migrated; a
+safety copy is taken before every restore; restore is refused with 409 while a job runs and is audited; a name that
+is not a backup (`evil.sqlite3`) gives 400, a missing one 404; prune keeps 14 regular and 3 pre-migration copies and
+removes their manifests; paths with non-ASCII characters and `#`/`?` work; the model artifact's SHA-256 is recorded
+at registration and checked before `pickle.loads`, a changed artifact is not loaded and its sport is skipped (fail
+closed), a legacy artifact without a hash is reported as unverified; an agent that is not a probability agent
+cannot add, qualify or change the probabilities of a candidate, cannot replace the candidate list, and `final` may
+hold only qualified candidates, while filtering and demoting still work; a step thread that outlives its timeout
+cannot change the run state and is refused database access; agents see only the state keys they declare; the update
+check offers only links to this repository's release page; secret values never reach the log, even inside a
+traceback.
+
+Found and fixed during QA:
+
+1. **Automation page crash (React error #31).** A job whose result has `skipped` as a list (a finished analysis lists
+   the events it did not analyse) was rendered as a React child. Phase 5 bug, seen only with such a job row in the
+   history. Now shown as "N event(s) not analysed".
+2. **Backup copies inherited WAL mode** and left `-wal`/`-shm` files beside them. Copies are now switched to
+   `journal_mode=DELETE`; prune also removes stray WAL files.
+3. **Loading screen stuck on "Starting…" (desktop shell race).** When the backend failed to start quickly, the error
+   was sent to the loading screen before its script had loaded, and was lost. The shell now keeps the last status and
+   error, and the loading screen asks for them when it loads (`splash_state`). Verified in the real Tauri window.
+4. **Restoring an older backup left the running app on the old schema.** Restore now applies the migrations and
+   refuses a backup from a newer version.
+5. Opening a backup read-only with special characters in its path was fragile; now uses a proper file URI (test
+   added).
+
+Not run in phase 6, with the reason:
+
+* **Physical Windows PC** (SmartScreen, WebView2 bootstrapper on a machine without WebView2, Windows toast
+  notifications, a real user's upgrade from 0.2.0): there is no Windows machine in this environment. The procedure is
+  `desktop/scripts/windows-qa.ps1` (INSTALL.md).
+* **Code signing** of the installer and of updates: needs a certificate and a signing key from the owner.
+* **Automatic updates**: not implemented (manual update with SHA-256 check; see KNOWN_LIMITATIONS 19).
+* The Windows CI run of the new installer QA (upgrade from 0.2.0, uninstall, reinstall, WebView2 smoke) starts
+  with the push of this phase; its result is recorded in a follow-up commit, below this list.
 
 ## 0d. Audit phase 5 (automation), 2026-12-21
 

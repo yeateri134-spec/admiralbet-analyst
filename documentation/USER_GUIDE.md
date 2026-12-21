@@ -160,6 +160,26 @@ Najčešći ispravan odgovor je **NO BET**.
   * izvori podataka (raspored automatizacije je na strani **Automation**);
   * sistem: self-test, logovi, backup/restore, folderi, provera ažuriranja.
 
+#### Backup i vraćanje (od 0.3.0)
+
+* Automatski backup se pravi jednom dnevno, a pre svake promene šeme baze i poseban `pre-migrate` backup. Čuva se
+  14 običnih i 3 `pre-migrate` kopije. **Create backup** pravi backup odmah i prikazuje njegov SHA-256.
+* Uz svaki backup je manifest: SHA-256, verzija šeme, provera integriteta i glava paper lanca (sa brojem paper
+  opklada). Glava lanca se može uporediti sa *Paper Trading → Verify chain*.
+* Kolona **Check**: *ok* (proveren i ispravan), *unverified* (još nije proveren u ovoj sesiji), *legacy* (stariji
+  backup bez manifesta; proverava se samo SQLite integritet), *checksum mismatch* (fajl je izmenjen posle pravljenja)
+  ili *damaged*. **Verify** proverava jedan backup, **Verify all** sve.
+* **Restore** je onemogućen za izmenjen ili oštećen backup, a odbija se i backup iz novije verzije aplikacije i
+  vraćanje dok neki posao radi. Pre vraćanja se automatski pravi sigurnosna kopija trenutne baze, a posle vraćanja
+  se primenjuju migracije. Vraćanje zamenjuje celu bazu, i audit log; samo vraćanje se upisuje u audit log.
+
+#### Ažuriranje (od 0.3.0)
+
+Automatskog ažuriranja nema. **Check for updates** proverava izdanja ovog GitHub repozitorijuma i nudi samo link na
+njihovu stranu, sa imenima i veličinama fajlova. Koraci: preuzmite instaler i `.sha256` fajl, proverite sumu
+(`Get-FileHash .\<instaler>.exe -Algorithm SHA256`), pa instalirajte preko postojeće verzije. Podaci ostaju, a pre
+migracije šeme pravi se backup. Detaljno: [INSTALL.md](INSTALL.md).
+
 ## Kill switch i limiti
 
 * **STOP SYSTEM** odmah zaustavlja analizu, automatizaciju i preporuke, uključujući run koji je u toku. Otkazuje i

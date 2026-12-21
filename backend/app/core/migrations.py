@@ -327,7 +327,17 @@ def _m9(conn: sqlite3.Connection) -> None:
         conn.execute(trig)
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9)]
+def _m10(conn: sqlite3.Connection) -> None:
+    """Phase 6: model artifacts (pickles) are only loaded when their SHA-256 matches the one recorded at
+    registration. Rows registered before this column existed stay NULL and are reported as unverified.
+    Plus two indexes on tickets (by run, open tickets)."""
+    _add_column(conn, "model_versions", "artifact_sha256", "TEXT")
+    # performance: the ticket page and settlement look tickets up by run and by open status
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_tickets_run ON tickets(run_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_tickets_open ON tickets(status) WHERE result IS NULL")
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10)]
 LATEST = MIGRATIONS[-1][0]
 
 

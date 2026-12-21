@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 20.12.2026, verzija 0.2.0 + faze 1–4 audita)
+# Poznata ograničenja (stanje 21.12.2026, verzija 0.3.0 + faze 1–6 audita)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -112,8 +112,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 14f. **Zamena starijih predloga.** Stariji nepotvrđeni tiket postaje „superseded“ samo ako je nova analiza ponovo
     procenila sve njegove mečeve, a nijedan ne počinje za manje od 10 minuta. Ostali stari predlozi ostaju i rešavaju
     se normalno.
-14g. **Desktop pop-up obaveštenja nisu proverena u pravom Windows prozoru** (samo API i prikaz u pregledaču); to je
-    deo faze 6.
+14g. **Desktop pop-up obaveštenja nisu proverena u pravom Windows prozoru** (samo API i prikaz u pregledaču). Faza 6
+    nije mogla da ih proveri: traži fizički Windows računar (stavka 20).
 
 ## AI (LLM)
 
@@ -130,23 +130,30 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 
 ## Desktop aplikacija
 
-18. **Instaler nije potpisan.** Windows SmartScreen upozorava pri instalaciji. Proverite SHA-256 sumu.
-19. **Nema automatskog ažuriranja.** Postoji samo ručna provera novog izdanja i ručna instalacija preko postojeće.
-20. **Windows build je proveren samo u CI-ju**, na `windows-latest` (GitHub Actions). Provereno je:
-    * tiha instalacija;
-    * pokretanje;
-    * backend zdrav za 2,4 s;
-    * token obavezan;
-    * nema zaostalog procesa posle gašenja.
-
-    Ručni test na fizičkom Windows računaru (SmartScreen, WebView2 bootstrapper na mašini bez WebView2,
-    obaveštenja) nije urađen.
-21. **Zaustavljanje run-a** čeka do 5 s. Ako se agent ne zaustavi na vreme, run se svejedno označava kao
-    prekinut, a njegov rezultat se odbacuje. Nit tog agenta može još kratko da radi u pozadini. Njen izlaz se ne
-    koristi, ali podaci koje je već sačuvala ostaju u bazi (npr. preuzete kvote, sa oznakom izvora).
-22. Posle tihe instalacije u CI-ju aplikacija je zatvorena prinudno, i backend se ugasio. Normalno zatvaranje
-    prozora i pad aplikacije provereni su na Linux build-u: backend se gasi za 1 s, odnosno 5 s. Normalno
-    zatvaranje na Windows-u ručno nije provereno.
+18. **Instaler nije potpisan** (nema Authenticode sertifikata). Windows SmartScreen upozorava pri instalaciji.
+    Proverite SHA-256 sumu (INSTALL.md). Potpisivanje traži sertifikat koji vlasnik projekta mora da obezbedi.
+19. **Nema automatskog ažuriranja.** Strategija je ručna i proverljiva: *Settings → Check for updates* nudi samo link
+    na stranu izdanja ovog repozitorijuma, sa imenima i veličinama fajlova i uputstvom (preuzmi, proveri SHA-256,
+    instaliraj preko postojeće; podaci ostaju, a pre migracije se pravi backup). Tauri updater nije uključen jer traži
+    ključ za potpisivanje ažuriranja (odluka vlasnika).
+20. **Fizičko testiranje na Windows računaru nije urađeno.** Windows build se proverava samo u CI-ju (GitHub Actions,
+    `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`: nadogradnja sa 0.2.0, instalacija, WebView2 smoke
+    test (sve strane, CSP, token), zatvaranje, prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna
+    instalacija. CI mašina već ima WebView2, pa **WebView2 bootstrapper na čistoj mašini nije proveren**; SmartScreen i
+    Windows toast obaveštenja takođe nisu. Aplikacija se ne proglašava spremnom za produkciju dok to ne prođe na
+    fizičkom računaru.
+21. **Zaustavljanje run-a** čeka do 5 s. Ako se agent ne zaustavi na vreme, run se označava kao prekinut, a rezultat
+    se odbacuje. Od faze 6 nit koja je prekoračila rok ne može da menja stanje run-a, a svaki njen sledeći pristup bazi
+    se odbija. **SQL naredba koja je već počela se ipak završi** (npr. upis preuzetih kvota sa oznakom izvora).
+22. Normalno zatvaranje, prinudno gašenje i neuspelo pokretanje provereni su na Linux build-u (Xvfb) i u Windows CI
+    skripti. Ručno na fizičkom Windows računaru nisu.
+22a. **Izolacija stanja agenata (M3) ima cenu:** jedna duboka kopija kandidata po koraku, izmereno 28 ms za 500,
+    93 ms za 2.000 i 241 ms za 5.000 kandidata. Za današnji obim (desetine do stotine) zanemarljivo.
+22b. **Backup:** stariji backup-ovi (pre 0.3.0) i model artefakti nemaju zabeležen SHA-256. Prikazuju se kao
+    „legacy“ / „unverified (legacy)“: proverava se samo integritet SQLite fajla. Glava paper lanca u manifestu služi za
+    poređenje, ali nije spoljno sidro: ko menja fajlove može promeniti i manifest.
+22c. **Vraćanje backup-a zamenjuje celu bazu, i audit log.** Pre vraćanja se automatski pravi sigurnosna kopija
+    trenutne baze, a samo vraćanje se upisuje u audit log vraćene baze. Vraćanje se odbija dok neki posao radi.
 
 ## Bezbednost
 
@@ -155,11 +162,15 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * Ostali lokalni procesi istog korisnika mogu da čitaju bazu u `%APPDATA%`. To je uobičajeno za desktop
       aplikacije.
     * Baza nije šifrovana.
-24. Audit zavisnosti (20.12.2026):
-    * `npm audit`: 0 ranjivosti;
-    * `pip-audit`: 0 ranjivosti;
-    * `cargo audit`: 0 ranjivosti i 3 upozorenja „unmaintained“ (zbus_names, zvariant, zvariant_derive), koja
-      dolaze sa Linux D-Bus zavisnostima Tauri-ja. Ispravka još ne postoji.
+24. Audit zavisnosti (21.12.2026, faza 6):
+    * `npm audit` (frontend i desktop): 0 ranjivosti;
+    * `pip-audit -r backend/requirements.txt`: 0 ranjivosti;
+    * `cargo audit` (437 paketa): 0 ranjivosti i 3 upozorenja „unmaintained“ (zbus_names, zvariant, zvariant_derive),
+      koja dolaze sa Linux D-Bus zavisnostima Tauri-ja. Ispravka još ne postoji.
+24a. **CSP i zaglavlja (faza 6).** API i UI šalju strogu CSP (samo `'self'`, bez inline koda) i `nosniff`,
+    `no-referrer`, `X-Frame-Options: DENY`, COOP/CORP, Permissions-Policy; `/api` odgovori se ne keširaju. Ekran
+    učitavanja ima sopstvenu CSP u `tauri.conf.json`. CSP nije `null` nigde. Logovi uklanjaju vrednosti ključeva i
+    tokena, i u traceback-u.
 25. **Audit trag:** izmene podešavanja, ručna aktivacija modela i ispravke korisničkih opklada upisuju se u
     `audit_log`, koji okidači štite od izmene i brisanja kroz aplikaciju. Ko ima pristup fajlu baze može ga
     menjati; spoljno sidrenje lanca još nije urađeno.

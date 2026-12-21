@@ -84,12 +84,34 @@ class Budget:
                 "llm_calls": self.llm_calls, "seconds": round(time.monotonic() - self.started, 1)}
 
 
+class GuardedDB:
+    """The database as an agent sees it. Once the step is stopped (timeout, user stop, kill switch) every call
+    raises Cancelled, so a worker thread that outlives its step cannot write anything afterwards. A statement
+    that is already running when the step is stopped completes (SQLite statements are not interruptible here)."""
+
+    def __init__(self, db: Database, cancel: threading.Event):
+        self._db, self._cancel = db, cancel
+
+    def __getattr__(self, name: str) -> Any:
+        attr = getattr(self._db, name)
+        if not callable(attr):
+            return attr
+        cancel = self._cancel
+
+        def guarded(*a, **kw):
+            if cancel.is_set():
+                raise Cancelled("step was stopped: database access refused")
+            return attr(*a, **kw)
+        return guarded
+
+
 class AgentContext:
     def __init__(self, db: Database, settings: dict, budget: Budget, state: dict, contract: Contract,
                  log: Callable[[str], None]):
-        self.db, self.settings, self.budget, self.state, self.contract = db, settings, budget, state, contract
-        self._log = log
         self.cancel = threading.Event()
+        self.db = GuardedDB(db, self.cancel)
+        self.settings, self.budget, self.state, self.contract = settings, budget, state, contract
+        self._log = log
         self.meter = budget.meter.child(contract.max_api_calls)
 
     def log(self, msg: str) -> None:

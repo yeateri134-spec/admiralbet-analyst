@@ -96,6 +96,7 @@ def sport_view(sport: str, hours: int = 168):
     return {"sport": sport, "events": rows, "dataset": context.dataset_status().get(sport),
             "model": {**mv, "metrics": _j(mv.pop("metrics_json"), {})} if mv else None,
             "evidence": _evidence(sport, a["artifact"]) if a else [],
+            "artifact_integrity": a.get("integrity") if a else None,
             "experimental": sport == "basketball",
             "tracked": {"predictions": tracked["n"] or 0, "settled": tracked["settled"] or 0,
                         "qualified": tracked["q"] or 0}}

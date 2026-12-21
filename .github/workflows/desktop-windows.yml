@@ -1,17 +1,21 @@
 # Builds the Windows desktop installer (NSIS .exe).
 # PyInstaller cannot cross-compile, so the backend sidecar must be frozen on Windows itself.
 # Every run: backend tests -> frontend build -> frozen backend -> smoke test of the frozen backend
-# -> Tauri NSIS installer -> uploaded as a workflow artifact. Tags v* also create a DRAFT release.
+# -> Tauri NSIS installer -> installer QA on the runner (desktop/scripts/windows-qa.ps1: upgrade from the previous
+# installer, install, WebView2 smoke test over CDP, graceful close, hard kill, failed start, uninstall, reinstall)
+# -> uploaded as workflow artifacts (installer + QA evidence). Tags v* also create a DRAFT release.
+# The installer is NOT code-signed (no certificate configured): Windows SmartScreen will warn on a real PC.
 name: Desktop installer (Windows)
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    branches: ["claude/elite-desktop-*"]
+    branches: ["claude/elite-desktop-*", "claude/quant-audit-*"]
 
 permissions:
   contents: write   # only used by the draft-release step on tags
+  actions: read     # download the previous installer artifact for the upgrade test
 
 concurrency:
   group: desktop-windows-${{ github.ref }}
@@ -93,37 +97,38 @@ jobs:
           npm ci
           npx tauri build --bundles nsis
 
-      - name: Install silently, launch, verify backend start and clean shutdown
+      - name: Fetch the previous installer (0.2.0) for the upgrade test
+        id: prev
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RUN_ID: "50648955698"   # run that built AdmiralBet Analyst 0.2.0 (branch claude/elite-desktop-*)
+        run: |
+          gh run download $env:PREVIOUS_RUN_ID --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D "$env:RUNNER_TEMP\prev"
+          $prev = Get-ChildItem "$env:RUNNER_TEMP\prev\*.exe" | Select-Object -First 1
+          $sha = Get-Content "$($prev.FullName).sha256" | ForEach-Object { ($_ -split "\s+")[0] }
+          $got = (Get-FileHash $prev.FullName -Algorithm SHA256).Hash.ToLower()
+          if ($sha -ne $got) { throw "previous installer checksum mismatch" }
+          "path=$($prev.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Installer and desktop QA (install, upgrade, WebView2 smoke, close, kill, uninstall)
         shell: pwsh
         run: |
+          npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
           $setup = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
-          Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter "*.exe" -ErrorAction SilentlyContinue |
-                 Where-Object { $_.Name -like "admiralbet*" -and $_.FullName -notlike "*\backend\*" } | Select-Object -First 1
-          if (-not $exe) { throw "installed app executable not found under LOCALAPPDATA" }
-          Write-Host "Installed: $($exe.FullName)"
-          $backend = Get-ChildItem (Split-Path $exe.FullName) -Recurse -Filter "aba-backend.exe" | Select-Object -First 1
-          if (-not $backend) { throw "bundled backend not found next to the app" }
-          $log = Join-Path $env:APPDATA "com.admiralbetanalyst.desktop\logs\desktop.log"
-          $app = Start-Process -FilePath $exe.FullName -PassThru
-          $healthy = $false
-          for ($i = 0; $i -lt 90 -and -not $healthy; $i++) {
-            Start-Sleep -Seconds 2
-            if (Test-Path $log) { $healthy = (Select-String -Path $log -Pattern "backend healthy" -Quiet) }
-          }
-          if (Test-Path $log) { Get-Content $log }
-          if (-not $healthy) { Get-ChildItem "$env:APPDATA\com.admiralbetanalyst.desktop" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName; Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue; throw "installed app did not report a healthy backend" }
-          $line = Select-String -Path $log -Pattern "port=(\d+)" | Select-Object -Last 1
-          $port = $line.Matches[0].Groups[1].Value
-          $h = Invoke-RestMethod "http://127.0.0.1:$port/api/health"
-          if (-not $h.ok) { throw "health check failed" }
-          try { Invoke-RestMethod "http://127.0.0.1:$port/api/overview" | Out-Null; throw "API answered without the per-launch token" }
-          catch { if ($_.Exception.Message -like "*without the per-launch token*") { throw } ; Write-Host "token required: OK" }
-          Stop-Process -Id $app.Id -Force
-          Start-Sleep -Seconds 8
-          $left = Get-Process -Name "aba-backend" -ErrorAction SilentlyContinue
-          if ($left) { $left | Format-Table Id, Path; throw "backend process left running after the app was closed" }
-          Write-Host "installed app: backend started, token enforced, no orphan process after exit"
+          $ver = (Get-Content desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          pwsh -File desktop/scripts/windows-qa.ps1 -Installer $setup.FullName -ExpectedVersion $ver `
+            -PreviousInstaller "${{ steps.prev.outputs.path }}" -OutDir qa-evidence `
+            -SmokeScript desktop/scripts/webview-smoke.cjs -NodeModules "$env:RUNNER_TEMP\qa\node_modules"
+          if ($LASTEXITCODE -ne 0) { throw "installer QA failed (see qa-evidence/windows-qa.json)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AdmiralBet-Analyst-Windows-QA-evidence
+          path: qa-evidence
+          if-no-files-found: warn
 
       - name: Checksum
         shell: pwsh

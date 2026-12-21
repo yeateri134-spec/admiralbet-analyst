@@ -898,3 +898,57 @@ brojao sopstveni posao.
 
 Faza 6 (desktop hardening): CSP (M5), M3, provera backup-a i vraćanja, strategija ažuriranja, Windows build i QA
 (uključujući pop-up obaveštenja i rad rasporeda). Potpisivanje instalera traži sertifikat i biće posebno pitanje.
+
+## 18. Status posle faze 6 (desktop hardening), 21.12.2026
+
+Samo lokalni podaci, bez plaćenih servisa. Testovi: `pytest` **296 passed** (+24 u `tests/test_phase6_hardening.py`,
+sve na simuliranim podacima; testovi faze 6 i agenata 5 puta zaredom bez greške); `pyflakes`, `tsc` i
+`npm run build` čisti; audit zavisnosti bez ranjivosti; browser QA svih 19 strana pod strogom CSP bez ijednog
+kršenja; Linux Tauri build u pravom prozoru (Xvfb). Detalji: `documentation/TESTING_REPORT.md`, 0e.
+**M3, M5, L1 i L2 su rešeni; L5 delimično.** Verzija aplikacije je 0.3.0 (šema baze v10).
+
+| Stavka | Status | Šta je urađeno | Dokaz (test) |
+|---|---|---|---|
+| CSP i bezbednosna zaglavlja (M5) | ✅ | API i UI: `default-src 'self'`, bez inline skripti i stilova, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`; u desktop režimu još samo Tauri IPC. Plus `nosniff`, `no-referrer`, `X-Frame-Options: DENY`, COOP/CORP, Permissions-Policy; `/api` bez keširanja. Zaglavlja su i na odbijenim zahtevima (403/404). Ekran učitavanja ima sopstvenu CSP u `tauri.conf.json` (inline kod prebačen u `splash.css`/`splash.js`). **CSP nije `null` nigde** | `test_csp_is_strict_and_desktop_only_adds_the_tauri_ipc`, `test_every_response_carries_the_security_headers`, `test_desktop_mode_headers_and_token`; browser QA 19 strana, 0 kršenja |
+| Invarijante orkestratora (M3) | ✅ | Agent radi nad kopijom samo deklarisanog stanja. Agent koji ne postavlja verovatnoće ne može da doda kandidata, kvalifikuje ga, promeni polja verovatnoće/kvote/EV-a/validacije, zameni listu kandidata, niti da u `final` stavi nekvalifikovanog. Prekršaj obara korak bez ikakve primene. Nit posle isteka roka ne menja stanje, a pristup bazi joj se odbija | `test_agent_that_adds_a_candidate_fails_and_nothing_is_applied`, `test_agent_that_returns_a_new_candidate_list_is_refused`, `test_final_must_be_qualified_candidates`, `test_filtering_and_demoting_are_still_allowed`, `test_late_thread_after_timeout_cannot_touch_state_or_database`, `test_agents_only_see_declared_state` |
+| Provera backup-a | ✅ | Manifest uz svaki backup: SHA-256, šema, integritet, glave paper i settlement lanca. Kopija bez WAL fajlova. Status *ok / unverified / legacy / checksum mismatch / damaged*; **Verify** i **Verify all** | `test_backup_has_manifest_with_checksum_schema_and_chain_head`, `test_changed_backup_is_detected_and_never_restored`, `test_damaged_backup_is_refused`, `test_backups_work_in_a_folder_with_spaces_hash_and_non_ascii_letters` |
+| Bezbedno vraćanje | ✅ | Odbija izmenjen, oštećen i noviji backup, i vraćanje dok posao radi (409). Pre vraćanja sigurnosna kopija; posle vraćanja migracije i provera integriteta; upis u audit log. Pre svake migracije šeme `pre-migrate` backup (čuvaju se 3) | `test_restoring_an_older_schema_backup_runs_the_migrations`, `test_backup_from_a_newer_app_is_refused`, `test_restore_api_refuses_while_a_job_runs_and_audits`, `test_database_is_backed_up_before_migrations_change_it`, `test_prune_keeps_pre_migration_copies_apart`, `test_prune_removes_manifests_too` |
+| Hash model artefakta (L2) | ✅ | SHA-256 se beleži pri registraciji (migracija v10) i proverava pre `pickle.loads`; izmenjen artefakt se ne učitava, a njegov sport se u analizi preskače (fail closed). Stari artefakti: „unverified (legacy)“ | `test_model_artifact_checksum_is_recorded_and_enforced` (i legacy artefakt) |
+| Sidro paper lanca (L5) | ⚠️ delimično | Glava lanca i broj opklada u manifestu svakog backup-a i u tabeli backup-ova. Pravo spoljno sidro (van računara) nije urađeno | `test_paper_chain_head_recorded_in_the_manifest` |
+| Tajne u logovima | ✅ | Vrednosti ključeva i tokena (keyring, env, token po pokretanju) uklanjaju se iz poruka i traceback-a | `test_logs_never_contain_secret_values_even_in_tracebacks` |
+| Strategija ažuriranja | ✅ ručna | Provera nudi samo link na izdanja ovog repozitorijuma, sa fajlovima i uputstvom (SHA-256, instalacija preko postojeće, backup pre migracije). Automatski updater nije uključen: traži ključ za potpisivanje (odluka vlasnika) | `test_update_check_only_links_to_the_repository_release_page` |
+| Windows QA | ⚠️ samo CI | `desktop/scripts/windows-qa.ps1` + `webview-smoke.cjs` u workflow-u: nadogradnja sa 0.2.0, instalacija, WebView2 smoke (19 strana, CSP, token), zatvaranje, prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna instalacija. **Fizički Windows računar nije testiran** | TESTING_REPORT 0e |
+| Potpisivanje instalera | ❌ | Traži Authenticode sertifikat (plaćen) | — |
+| Performanse | ✅ izmereno | Sintetička baza od 86 MB: strane 30–45 ms (tiketi 162 ms za 3k tiketa u jednom run-u), start sa backup-om i SHA-256 < 1 s; izolacija stanja 28–241 ms po koraku za 500–5.000 kandidata. Dodati indeksi `ix_tickets_run`, `ix_tickets_open` | TESTING_REPORT 0e |
+| L1 | ✅ | `scikit-learn>=1.10,<2` (testirana verzija; `alpha` u `LogisticRegression`) | ceo `pytest` na 1.10.0 |
+
+Greške nađene u QA i ispravljene: (1) strana Automation je pucala (React #31) kada rezultat posla ima listu pod
+`skipped` (greška iz faze 5); (2) kopije backup-a su nasleđivale WAL režim; (3) **ekran učitavanja je ostajao na
+„Starting…“** kada backend ne može da se pokrene, jer je greška stizala pre nego što se skripta ekrana učitala
+(utvrđeno i ispravljeno u pravom Tauri prozoru); (4) vraćanje starijeg backup-a je ostavljalo staru šemu; (5)
+putanje sa posebnim znakovima pri otvaranju backup-a samo za čitanje.
+
+### Status po pet kategorija posle faze 6 (samo promenjene komponente)
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| CSP i bezbednosna zaglavlja | ✅ | ✅ | ✅ svih 19 strana u Chromium-u i Tauri prozoru (Linux) | — | ⚠️ WebView2 samo u CI-ju |
+| Invarijante orkestratora (M3) | ✅ | ✅ | ⚠️ run-ovi na simuliranoj ponudi | — | ⚠️ |
+| Backup, provera, vraćanje | ✅ | ✅ | ⚠️ na kopiji QA baze (simulirani podaci); pravi korisnički podaci nisu vraćani | — | ⚠️ |
+| Hash model artefakta | ✅ | ✅ | ⚠️ artefakti iz testova | — | ⚠️ |
+| Ažuriranje (ručno) | ✅ | ✅ | ❌ nijedno izdanje još nije objavljeno | — | ❌ bez potpisa |
+| Windows instaler i QA | ✅ skripta i CI | ⚠️ CI (vidi rezultat run-a) | ❌ fizički računar | — | ❌ do fizičkog testa i potpisa |
+
+### Otvoreno posle faze 6
+
+* **Fizički Windows test** (SmartScreen, WebView2 bootstrapper na čistoj mašini, toast obaveštenja, nadogradnja kod
+  korisnika). Bez toga aplikacija nije spremna za produkciju.
+* **Potpisivanje instalera** (sertifikat) i **potpisana ažuriranja** (ključ za Tauri updater): odluka vlasnika.
+* L5: spoljno sidro hash lanca (npr. ručni izvoz glave lanca van računara).
+* M10 (ključ `clv` u tenis izveštaju) i L6 (naziv „Live Sports“).
+* SQL naredba koju je nit posle roka već započela se završi (dokumentovano, KNOWN_LIMITATIONS 21).
+
+### Sledeći prioritet
+
+Faza 7 (završni nezavisni audit): ponovni prolaz kroz sve nalaze, M10 i L6, konačna tabela pet kategorija i jasna
+lista onoga što traži fizički Windows test, sertifikat i prave podatke.

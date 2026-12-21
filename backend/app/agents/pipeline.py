@@ -97,6 +97,14 @@ def model_loader(ctx: AgentContext) -> StepResult:
     arts = data_ctx.active_artifacts(ctx.db)
     now = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
     models: dict = {}
+    w: list[str] = []
+    # a model file that does not match its registered checksum was not unpickled (context.active_artifacts);
+    # that sport gets no model at all in this run, so nothing about it can be recommended (fail closed)
+    broken = [k for k, v in arts.items() if v and v.get("integrity") == "checksum mismatch"]
+    for k in broken:
+        w.append(f"The {k} model file does not match the checksum recorded at registration; it was not loaded and "
+                 f"{k} is skipped in this run. Retrain the model (Settings, Data & Models) or restore a backup.")
+        data = {**data, k: data[k].iloc[0:0]}
     fb = data["football"]
     fa = arts["football"]["artifact"] if arts["football"] else None
     val_leagues = (getattr(fa, "metrics", {}) or {}).get("leagues") or list(s["sources.football_leagues"])
@@ -123,11 +131,13 @@ def model_loader(ctx: AgentContext) -> StepResult:
             status[sport] = {"rows": int(len(df)), "last_date": str(df["date"].max().date())}
     versions = {k: (v or {}).get("version") for k, v in arts.items()}
     ready = [k for k in ("football", "tennis", "basketball") if k in models]
-    w = [] if ready else ["No statistical datasets available: download data first (Settings, Data & Models)."]
+    if not ready:
+        w.append("No statistical datasets available: download data first (Settings, Data & Models).")
+    integrity = {k: (v or {}).get("integrity") for k, v in arts.items() if v}
     return StepResult("warning" if w else "ok", warnings=w,
                       output={"models": models, "mapper": Mapper(data), "model_versions": versions,
                               "datasets_status": status},
-                      summary={"models_ready": ready, "active_versions": versions})
+                      summary={"models_ready": ready, "active_versions": versions, "artifact_integrity": integrity})
 
 
 # ------------------------------------------------------------------------------------------- 4 data quality

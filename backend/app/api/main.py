@@ -39,7 +39,7 @@ from ..core import secrets as secrets_mod
 from ..core.backup import auto_backup_if_due
 from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
 from ..core.migrations import current_version
-from ..core.security import LocalOnlyMiddleware, api_token
+from ..core.security import LocalOnlyMiddleware, SecurityHeadersMiddleware, api_token
 from .routes_agents import router as agents_router
 from .routes_automation import router as automation_router
 from .routes_ui import router as ui_router
@@ -77,12 +77,13 @@ async def lifespan(app: FastAPI):
     log_.info("backend stopped")
 
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan)
 app.include_router(agents_router)
 app.include_router(automation_router)
 app.include_router(ui_router)
 app.add_middleware(LocalOnlyMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)   # outermost: also covers the 403s from LocalOnly
 
 
 def _j(s: str | None, default: Any = None):
@@ -152,8 +153,20 @@ def update_check():
     rel = r.json()
     latest = str(rel.get("tag_name", "")).lstrip("vV")
     newer = _version_tuple(latest) > _version_tuple(APP_VERSION)
+    # only a release page of the configured repository on github.com is ever offered as a link
+    url = str(rel.get("html_url") or "")
+    if not url.startswith(f"https://github.com/{repo}/releases/"):
+        url = None
+    assets = [{"name": a.get("name"), "bytes": a.get("size")} for a in rel.get("assets") or []
+              if str(a.get("name", "")).endswith((".exe", ".sha256", ".deb"))]
     return {**base, "status": "update_available" if newer else "up_to_date", "latest": latest,
-            "url": rel.get("html_url"), "published_at": rel.get("published_at")}
+            "url": url, "published_at": rel.get("published_at"), "assets": assets,
+            "how_to": ["Download the installer and its .sha256 file from the release page.",
+                       "Check the checksum: (Get-FileHash <installer> -Algorithm SHA256).Hash.ToLower() must equal "
+                       "the value in the .sha256 file.",
+                       "Close the app and run the installer: it updates in place and keeps your data.",
+                       "The first start of the new version backs up the database before it changes the schema "
+                       "(Settings, Backups: 'pre-migrate')."]}
 
 
 @app.get("/api/system/selftest")
@@ -228,16 +241,47 @@ def backups_list():
 
 @app.post("/api/system/backups")
 def backups_create():
-    return backup_mod.create_backup(get_db()._conn, "manual")
+    try:
+        return backup_mod.create_backup(get_db()._conn, "manual")
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+
+
+@app.post("/api/system/backups/verify")
+def backups_verify_all():
+    conn = get_db()._conn
+    return [backup_mod.verify_backup(conn, b["name"]) for b in backup_mod.list_backups(conn, check=False)]
+
+
+@app.post("/api/system/backups/{name}/verify")
+def backups_verify(name: str):
+    try:
+        return backup_mod.verify_backup(get_db()._conn, name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except FileNotFoundError:
+        raise HTTPException(404, "no such backup")
 
 
 @app.post("/api/system/backups/{name}/restore")
 def backups_restore(name: str):
+    db = get_db()
+    busy = db.query("SELECT kind FROM jobs WHERE status='running'")
+    if busy:
+        raise HTTPException(409, "a background job is running (" + ", ".join(sorted({b["kind"] for b in busy}))
+                            + "); wait for it to finish or cancel it, then restore")
     try:
-        r = backup_mod.restore_backup(get_db()._conn, name)
-    except (ValueError, FileNotFoundError) as e:
+        with db._lock:          # no other thread uses the connection while the database is replaced
+            r = backup_mod.restore_backup(db._conn, name)
+    except ValueError as e:
         raise HTTPException(400, str(e))
+    except FileNotFoundError:
+        raise HTTPException(404, "no such backup")
     context.invalidate()
+    if automation_mod.CURRENT is not None:
+        automation_mod.CURRENT.reconfigure()    # the restored database carries its own automation settings
+    audit(db, "backup.restore", {k: r[k] for k in ("restored", "safety_backup", "backup_status",
+                                                "migrations_applied")})
     return r
 
 

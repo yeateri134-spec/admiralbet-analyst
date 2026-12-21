@@ -201,14 +201,30 @@ class Database:
     def __init__(self, path: Path | str | None = None):
         self.path = Path(path) if path else CONFIG.db_path
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        existed = self.path.exists() and self.path.stat().st_size > 0
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
+        self.pre_migration_backup = self._backup_before_migrations() if existed else None
         self._conn.executescript(SCHEMA)
         from .core.migrations import migrate
         self.applied_migrations = migrate(self._conn)
+
+    def _backup_before_migrations(self) -> str | None:
+        """An app update that brings schema migrations first copies the database as it was (upgrade safety:
+        the copy can be restored with the previous app version if the new one misbehaves)."""
+        from .core.backup import create_backup
+        from .core.migrations import LATEST
+        c = self._conn
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
+            return None                                   # empty file: nothing to protect
+        has_versions = c.execute("SELECT 1 FROM sqlite_master WHERE name='schema_version'").fetchone()
+        cur = int(c.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] or 0) if has_versions else 0
+        if cur >= LATEST:
+            return None
+        return create_backup(c, f"pre-migrate-v{cur}")["name"]
 
     # -- low level -----------------------------------------------------------
     @contextmanager

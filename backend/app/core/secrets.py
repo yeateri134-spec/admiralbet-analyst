@@ -35,6 +35,7 @@ def store_available() -> bool:
 
 
 def get_secret(name: str) -> str | None:
+    from .logging_setup import register_secret
     if name not in KNOWN:
         return None
     kr = _keyring()
@@ -42,10 +43,13 @@ def get_secret(name: str) -> str | None:
         try:
             v = kr.get_password(SERVICE, name)
             if v:
+                register_secret(v)          # masked in every log line from now on
                 return v
         except Exception:  # noqa: BLE001
             pass
-    return os.environ.get(KNOWN[name][0]) or None
+    v = os.environ.get(KNOWN[name][0]) or None
+    register_secret(v)
+    return v
 
 
 def set_secret(name: str, value: str) -> None:
@@ -58,6 +62,8 @@ def set_secret(name: str, value: str) -> None:
     if kr is None:
         raise RuntimeError("No secure credential store available on this system; set the environment variable "
                            f"{KNOWN[name][0]} instead.")
+    from .logging_setup import register_secret
+    register_secret(value)
     kr.set_password(SERVICE, name, value)
 
 
