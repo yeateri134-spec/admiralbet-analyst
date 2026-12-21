@@ -56,12 +56,62 @@ Found and fixed during QA:
 Not run in phase 6, with the reason:
 
 * **Physical Windows PC** (SmartScreen, WebView2 bootstrapper on a machine without WebView2, Windows toast
-  notifications, a real user's upgrade from 0.2.0): there is no Windows machine in this environment. The procedure is
+  notifications on screen, a real user's upgrade from 0.2.0): there is no Windows machine in this environment. The
+  scripted part runs in CI (0e-ci below). The procedure is
   `desktop/scripts/windows-qa.ps1` (INSTALL.md).
 * **Code signing** of the installer and of updates: needs a certificate and a signing key from the owner.
 * **Automatic updates**: not implemented (manual update with SHA-256 check; see KNOWN_LIMITATIONS 19).
-* The Windows CI run of the new installer QA (upgrade from 0.2.0, uninstall, reinstall, WebView2 smoke) starts
-  with the push of this phase; its result is recorded in a follow-up commit, below this list.
+
+### 0e-ci. Windows installer QA in CI (GitHub Actions, `windows-latest`), 2026-12-21
+
+Workflow `.github/workflows/desktop-windows.yml`, script `desktop/scripts/windows-qa.ps1` with
+`desktop/scripts/webview-smoke.cjs`. The final run is
+[50800027507](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50800027507) on commit `f6fb4d9`:
+**success, 29 of 29 checks passed, 0 not run**. Backend tests on Windows: 296 passed. Installer
+`AdmiralBet Analyst_0.3.0_x64-setup.exe`, SHA-256 `cd483bcc9d7b54f686efdfd4f17bcdc53c5dba4df2538fc8f7b4c0a5d5976335`,
+artifact `AdmiralBet-Analyst-Windows-installer` (112.6 MB, kept until 2027-03-21); the QA evidence (JSON, logs,
+screenshots) is the artifact `AdmiralBet-Analyst-Windows-QA-evidence`.
+
+| Step | Checks (all PASS in the final run) |
+|---|---|
+| upgrade path | 0.2.0 installer (from run 50648955698, SHA-256 checked) installed, started healthy, closed; marker row written into its database (schema v4) |
+| new version | installed over 0.2.0 (exit code 0); registry DisplayVersion 0.3.0; bundled backend present; **no package of the previous version left in the backend folder**; healthy; `/api/health` 0.3.0; API refuses calls without the token; database migrated v4 → v10; marker row kept; phase 5 tables present |
+| WebView2 smoke, dashboard | attached to the installed app's WebView2 (Edge 158); Tauri bridge works under the CSP; installed version 0.3.0; `desktop_notify` accepted from the dashboard; `retry_backend` and `splash_state` refused from the dashboard by the ACL; CSP header present; token injected, 64 characters, read-only; API 200 with token, 403 without; **all 19 pages render, 0 CSP violations, 0 page errors** |
+| close | app exits on window close (`CloseMainWindow`); the shell stopped the backend cleanly; no backend process left |
+| hard kill | second start healthy; after `Stop-Process -Force` of the app the backend exits by itself |
+| failed start | reported, not a hang; WebView2 smoke of the loading screen: the error is shown, `splash.js` and `splash.css` run under the CSP, Retry and Open data folder offered, the CSP blocks network access; no backend process left |
+| uninstall | program files and registry entry removed (uninstaller finished, no file left); user database kept; no process left |
+| reinstall | starts healthy; uses the kept database (marker present); final close clean |
+
+Earlier runs of the same QA failed, and each failure was traced and fixed. Five of these issues were in the product,
+and two of those (issues 3 and 6 below) had shipped in 0.2.0:
+
+1. Run 50782521562: the non-ASCII backup path test used `?`, which Windows does not allow in file names (test
+   fixed; 1 of 296 tests).
+2. Run 50784307753: the QA marker went into `audit_log`, which the 0.2.0 database does not have (QA script fixed).
+   The same run showed the WebView2 smoke test could not attach and the reinstall did not start.
+3. Run 50787555391 (with diagnostics): **installing 0.3.0 over 0.2.0 left the old version's Python package files in
+   the backend folder** (`apscheduler-3.11.3.dist-info` next to 3.11.4), and the uninstaller left them behind (11
+   files). Fixed with NSIS hooks that remove the bundled backend folder (only if it holds `aba-backend.exe`) before
+   installing and before uninstalling. The reinstall failure came from the QA script leaving empty environment
+   variables; the shell now also treats an empty `ABA_DEV_BACKEND`/`ABA_PYTHON` as unset.
+4. Runs 50787555391 and 50791984157: WebView2 did not open the remote debugging port, neither with
+   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` nor with the per-app policy value: Tauri (wry) passes its own browser
+   arguments, and the browser process showed no `--remote-debugging-port`. The shell now has an explicit QA switch,
+   `ABA_WEBVIEW_REMOTE_DEBUGGING_PORT` (port number only, logged; KNOWN_LIMITATIONS 24b).
+5. Run 50796268854: **the dashboard's desktop commands were refused by Tauri's ACL** ("Command desktop_info not allowed
+   by ACL"). Tauri refuses app commands from a remote origin (the dashboard is served from 127.0.0.1) unless a
+   capability allows them, and the frontend ignores the error. As a result, desktop pop-up notifications and the
+   "Open folder" buttons did nothing in the desktop app, in 0.2.0 too. Fixed with an app manifest (`build.rs`) and
+   two capabilities: the dashboard may call only `desktop_info`, `desktop_notify` and `open_data_dir`, and the local
+   loading screen only its own commands. On Linux (Xvfb) the loading screen still shows the error and Retry works
+   under the new ACL.
+6. The same run: the smoke test's own deliberate no-token request was logged by the page as an error. It is now made
+   from outside the page.
+
+Still not verified, with the reason: the Windows toast actually appearing on screen (the CI runner has no interactive
+desktop; the command is accepted); SmartScreen and the WebView2 bootstrapper on a machine without WebView2 (the CI
+image already has WebView2 and does not show SmartScreen for a silent install); a physical PC.
 
 ## 0d. Audit phase 5 (automation), 2026-12-21
 

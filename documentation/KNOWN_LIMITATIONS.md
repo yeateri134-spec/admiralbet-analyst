@@ -112,8 +112,9 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 14f. **Zamena starijih predloga.** Stariji nepotvrđeni tiket postaje „superseded“ samo ako je nova analiza ponovo
     procenila sve njegove mečeve, a nijedan ne počinje za manje od 10 minuta. Ostali stari predlozi ostaju i rešavaju
     se normalno.
-14g. **Desktop pop-up obaveštenja nisu proverena u pravom Windows prozoru** (samo API i prikaz u pregledaču). Faza 6
-    nije mogla da ih proveri: traži fizički Windows računar (stavka 20).
+14g. **Desktop pop-up obaveštenja:** do faze 6 nisu radila u desktop aplikaciji, jer je Tauri ACL odbijao komandu sa
+    dashboard-a (ispravljeno u 0.3.0). Windows CI potvrđuje da je komanda prihvaćena; da se toast zaista pojavi na
+    ekranu nije viđeno (CI nema interaktivnu radnu površinu; stavka 20).
 
 ## AI (LLM)
 
@@ -137,16 +138,16 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     instaliraj preko postojeće; podaci ostaju, a pre migracije se pravi backup). Tauri updater nije uključen jer traži
     ključ za potpisivanje ažuriranja (odluka vlasnika).
 20. **Fizičko testiranje na Windows računaru nije urađeno.** Windows build se proverava samo u CI-ju (GitHub Actions,
-    `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`: nadogradnja sa 0.2.0, instalacija, WebView2 smoke
-    test (sve strane, CSP, token), zatvaranje, prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna
-    instalacija. CI mašina već ima WebView2, pa **WebView2 bootstrapper na čistoj mašini nije proveren**; SmartScreen i
-    Windows toast obaveštenja takođe nisu. Aplikacija se ne proglašava spremnom za produkciju dok to ne prođe na
-    fizičkom računaru.
+    `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`, posle svakog build-a; poslednji run 29/29: nadogradnja
+    sa 0.2.0, instalacija, WebView2 smoke test instalirane aplikacije (sve strane, CSP, token, ACL), zatvaranje,
+    prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna instalacija. CI mašina već ima WebView2, pa **WebView2
+    bootstrapper na čistoj mašini nije proveren**; SmartScreen i toast na ekranu takođe nisu. Aplikacija se ne
+    proglašava spremnom za produkciju dok to ne prođe na fizičkom računaru.
 21. **Zaustavljanje run-a** čeka do 5 s. Ako se agent ne zaustavi na vreme, run se označava kao prekinut, a rezultat
     se odbacuje. Od faze 6 nit koja je prekoračila rok ne može da menja stanje run-a, a svaki njen sledeći pristup bazi
     se odbija. **SQL naredba koja je već počela se ipak završi** (npr. upis preuzetih kvota sa oznakom izvora).
-22. Normalno zatvaranje, prinudno gašenje i neuspelo pokretanje provereni su na Linux build-u (Xvfb) i u Windows CI
-    skripti. Ručno na fizičkom Windows računaru nisu.
+22. Normalno zatvaranje, prinudno gašenje i neuspelo pokretanje provereni su na Linux build-u (Xvfb) i u Windows CI-ju
+    (instalirana aplikacija). Ručno na fizičkom Windows računaru nisu.
 22a. **Izolacija stanja agenata (M3) ima cenu:** jedna duboka kopija kandidata po koraku, izmereno 28 ms za 500,
     93 ms za 2.000 i 241 ms za 5.000 kandidata. Za današnji obim (desetine do stotine) zanemarljivo.
 22b. **Backup:** stariji backup-ovi (pre 0.3.0) i model artefakti nemaju zabeležen SHA-256. Prikazuju se kao

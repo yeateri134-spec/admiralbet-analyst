@@ -904,7 +904,9 @@ Faza 6 (desktop hardening): CSP (M5), M3, provera backup-a i vraćanja, strategi
 Samo lokalni podaci, bez plaćenih servisa. Testovi: `pytest` **296 passed** (+24 u `tests/test_phase6_hardening.py`,
 sve na simuliranim podacima; testovi faze 6 i agenata 5 puta zaredom bez greške); `pyflakes`, `tsc` i
 `npm run build` čisti; audit zavisnosti bez ranjivosti; browser QA svih 19 strana pod strogom CSP bez ijednog
-kršenja; Linux Tauri build u pravom prozoru (Xvfb). Detalji: `documentation/TESTING_REPORT.md`, 0e.
+kršenja; Linux Tauri build u pravom prozoru (Xvfb); **Windows CI QA instalera: 29 od 29 provera** (nadogradnja sa
+0.2.0, WebView2 smoke instalirane aplikacije, zatvaranje, prinudno gašenje, neuspelo pokretanje, deinstalacija,
+ponovna instalacija). Detalji: `documentation/TESTING_REPORT.md`, 0e i 0e-ci.
 **M3, M5, L1 i L2 su rešeni; L5 delimično.** Verzija aplikacije je 0.3.0 (šema baze v10).
 
 | Stavka | Status | Šta je urađeno | Dokaz (test) |
@@ -917,7 +919,9 @@ kršenja; Linux Tauri build u pravom prozoru (Xvfb). Detalji: `documentation/TES
 | Sidro paper lanca (L5) | ⚠️ delimično | Glava lanca i broj opklada u manifestu svakog backup-a i u tabeli backup-ova. Pravo spoljno sidro (van računara) nije urađeno | `test_paper_chain_head_recorded_in_the_manifest` |
 | Tajne u logovima | ✅ | Vrednosti ključeva i tokena (keyring, env, token po pokretanju) uklanjaju se iz poruka i traceback-a | `test_logs_never_contain_secret_values_even_in_tracebacks` |
 | Strategija ažuriranja | ✅ ručna | Provera nudi samo link na izdanja ovog repozitorijuma, sa fajlovima i uputstvom (SHA-256, instalacija preko postojeće, backup pre migracije). Automatski updater nije uključen: traži ključ za potpisivanje (odluka vlasnika) | `test_update_check_only_links_to_the_repository_release_page` |
-| Windows QA | ⚠️ samo CI | `desktop/scripts/windows-qa.ps1` + `webview-smoke.cjs` u workflow-u: nadogradnja sa 0.2.0, instalacija, WebView2 smoke (19 strana, CSP, token), zatvaranje, prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna instalacija. **Fizički Windows računar nije testiran** | TESTING_REPORT 0e |
+| Windows QA | ✅ CI, ❌ fizički PC | `desktop/scripts/windows-qa.ps1` + `webview-smoke.cjs` posle svakog build-a: nadogradnja sa 0.2.0 (podaci sačuvani, šema v4 → v10, bez starih paketa), WebView2 smoke instalirane aplikacije (19 strana, 0 kršenja CSP-a, 0 grešaka, token, ACL), zatvaranje bez zaostalog procesa, prinudno gašenje, ekran greške, deinstalacija (podaci ostaju, nijedan fajl programa), ponovna instalacija. Run 50800027507: **29/29**. **Fizički Windows računar nije testiran** | TESTING_REPORT 0e-ci |
+| **Desktop komande sa dashboard-a (nova greška, ispravljena)** | ✅ | Tauri ACL je odbijao komande aplikacije sa 127.0.0.1, pa **desktop pop-up obaveštenja i dugmad „Open folder“ nisu radili u desktop aplikaciji (i u 0.2.0)**; frontend je grešku prećutkivao. Sada app manifest + dva capability-ja: dashboard sme samo `desktop_info`, `desktop_notify`, `open_data_dir`; ekran učitavanja samo svoje komande | WebView2 smoke: `desktop_notify` prihvaćen, `retry_backend`/`splash_state` odbijeni sa dashboard-a |
+| **Stari fajlovi posle nadogradnje (nova greška, ispravljena)** | ✅ | Instalacija preko stare verzije je ostavljala Python pakete stare verzije pored novih, a deinstalacija ih nije brisala. NSIS hook-ovi brišu backend folder (samo ako sadrži `aba-backend.exe`) pre instalacije i deinstalacije | provera „no stale package“ i „uninstaller finished, no file left“ u CI-ju |
 | Potpisivanje instalera | ❌ | Traži Authenticode sertifikat (plaćen) | — |
 | Performanse | ✅ izmereno | Sintetička baza od 86 MB: strane 30–45 ms (tiketi 162 ms za 3k tiketa u jednom run-u), start sa backup-om i SHA-256 < 1 s; izolacija stanja 28–241 ms po koraku za 500–5.000 kandidata. Dodati indeksi `ix_tickets_run`, `ix_tickets_open` | TESTING_REPORT 0e |
 | L1 | ✅ | `scikit-learn>=1.10,<2` (testirana verzija; `alpha` u `LogisticRegression`) | ceo `pytest` na 1.10.0 |
@@ -926,23 +930,28 @@ Greške nađene u QA i ispravljene: (1) strana Automation je pucala (React #31) 
 `skipped` (greška iz faze 5); (2) kopije backup-a su nasleđivale WAL režim; (3) **ekran učitavanja je ostajao na
 „Starting…“** kada backend ne može da se pokrene, jer je greška stizala pre nego što se skripta ekrana učitala
 (utvrđeno i ispravljeno u pravom Tauri prozoru); (4) vraćanje starijeg backup-a je ostavljalo staru šemu; (5)
-putanje sa posebnim znakovima pri otvaranju backup-a samo za čitanje.
+putanje sa posebnim znakovima pri otvaranju backup-a samo za čitanje; (6) **ACL je blokirao desktop komande
+dashboard-a** (pop-up obaveštenja i „Open folder“ nisu radili u desktop aplikaciji); (7) **nadogradnja je ostavljala
+pakete stare verzije** u backend folderu; (8) ljuska je prazan `ABA_DEV_BACKEND` tretirala kao postavljen. (6)–(8)
+je našao tek Windows QA instalirane aplikacije; (6) i (7) postoje i u 0.2.0.
 
 ### Status po pet kategorija posle faze 6 (samo promenjene komponente)
 
 | Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
 |---|---|---|---|---|---|
-| CSP i bezbednosna zaglavlja | ✅ | ✅ | ✅ svih 19 strana u Chromium-u i Tauri prozoru (Linux) | — | ⚠️ WebView2 samo u CI-ju |
+| CSP i bezbednosna zaglavlja | ✅ | ✅ | ✅ svih 19 strana u Chromium-u, Tauri prozoru (Linux) i WebView2 instalirane aplikacije (Windows CI) | — | ⚠️ do fizičkog Windows testa |
 | Invarijante orkestratora (M3) | ✅ | ✅ | ⚠️ run-ovi na simuliranoj ponudi | — | ⚠️ |
 | Backup, provera, vraćanje | ✅ | ✅ | ⚠️ na kopiji QA baze (simulirani podaci); pravi korisnički podaci nisu vraćani | — | ⚠️ |
 | Hash model artefakta | ✅ | ✅ | ⚠️ artefakti iz testova | — | ⚠️ |
 | Ažuriranje (ručno) | ✅ | ✅ | ❌ nijedno izdanje još nije objavljeno | — | ❌ bez potpisa |
-| Windows instaler i QA | ✅ skripta i CI | ⚠️ CI (vidi rezultat run-a) | ❌ fizički računar | — | ❌ do fizičkog testa i potpisa |
+| Windows instaler i QA | ✅ skripta i CI | ✅ CI 29/29 | ❌ fizički računar | — | ❌ do fizičkog testa i potpisa |
+| Desktop obaveštenja i „Open folder“ (ACL) | ✅ | ✅ CI (komanda prihvaćena) | ❌ toast na ekranu nije viđen | — | ❌ do fizičkog testa |
 
 ### Otvoreno posle faze 6
 
-* **Fizički Windows test** (SmartScreen, WebView2 bootstrapper na čistoj mašini, toast obaveštenja, nadogradnja kod
-  korisnika). Bez toga aplikacija nije spremna za produkciju.
+* **Fizički Windows test** (SmartScreen, WebView2 bootstrapper na čistoj mašini, toast obaveštenja na ekranu,
+  nadogradnja kod korisnika). Skriptovani deo prolazi u CI-ju (29/29), ali bez fizičkog testa aplikacija nije spremna
+  za produkciju.
 * **Potpisivanje instalera** (sertifikat) i **potpisana ažuriranja** (ključ za Tauri updater): odluka vlasnika.
 * L5: spoljno sidro hash lanca (npr. ručni izvoz glave lanca van računara).
 * M10 (ključ `clv` u tenis izveštaju) i L6 (naziv „Live Sports“).
