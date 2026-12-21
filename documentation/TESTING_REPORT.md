@@ -30,10 +30,12 @@ a physical PC with Windows 10/11**. Simulated input: a made-up API key and a bud
 | [50900891028](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50900891028) | failed: 1 passed, 4 failed, 1 not run. The script did not click the installer (a fault in the script) |
 | [50902790033](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50902790033) | failed: 32 passed, 1 failed (notification not seen on the screen), 1 not run (SmartScreen) |
 | [50903957523](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50903957523) | 32 passed, 0 failed, 2 not run. The control notification shows that this machine draws none |
-| [50904904613](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50904904613) | **33 passed, 0 failed, 1 not run** (the notification on the screen) |
+| [50904904613](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50904904613) | 33 passed, 0 failed, 1 not run (the notification on the screen) |
+| [50905882513](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50905882513) | the full workflow on `1c693c5`: **306 backend tests passed on Windows, installer QA 29 of 29 (0 not run), walk-through 33 passed, 0 failed, 1 not run** (the notification on the screen). Installer SHA-256 `39e15fba0dec888bed276c79fb1b033240594baf3bbc833b1c6e4a90ef4d7599` |
 
-These runs used the installer of run 50896318357. The walk-through is now the second job of
-`.github/workflows/desktop-windows.yml` and runs after every installer build.
+The first four runs used the installer of run 50896318357. The walk-through is now the second job of
+`.github/workflows/desktop-windows.yml` and runs after every installer build; the last run used the installer it had
+just built.
 
 Problems found while writing it, all in the test and not in the application: PowerShell 7 UI Automation does not
 report the buttons of a classic installer window, so the first run clicked nothing (now plain window messages); and
