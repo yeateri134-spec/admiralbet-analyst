@@ -172,6 +172,18 @@ try {
   Write-Host "$($os.Caption) $($os.Version); session $((Get-Process -Id $PID).SessionId), interactive $([Environment]::UserInteractive), explorer $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
   if ((Get-UninstallEntry) -or (Test-Path $DataDir)) { throw "the app or its data already exists on this machine; nothing was changed" }
 
+  if ($DisposableMachine) {
+    # a new Windows account is in "quiet time" for its first hour and draws no notification banners; an ordinary PC is not
+    $quiet = "HKCU:\Software\Policies\Microsoft\Windows\CurrentVersion\QuietHours"
+    New-Item -Path $quiet -Force | Out-Null
+    Set-ItemProperty $quiet -Name Enable -Value 0 -Type DWord
+    Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force          # the shell reads the policy when it starts
+    for ($i = 0; $i -lt 20 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+    Start-Sleep 5
+    Write-Host "quiet time switched off by policy, explorer restarted: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
+  }
+
   # ------------------------------------------------------------------ 1. machine without WebView2
   $before = Get-WebView2Version
   if (-not $before) { Record "machine has no WebView2 before the installation" "PASS" }
@@ -209,7 +221,7 @@ try {
   }
   $state = "SmartScreen setting '$ss', policy '$pol', turned on for this test: $turnedOn"
   $known = @(Get-TopWindows | ForEach-Object { try { $_.Current.NativeWindowHandle } catch { } })
-  Start-Process cmd.exe -ArgumentList "/c start `"`" `"$dl`"" -WindowStyle Hidden
+  Start-Process explorer.exe -ArgumentList "`"$dl`""            # the same path as a double click
   $warning = ""; $fresh = @()
   for ($i = 0; $i -lt 40 -and -not $warning; $i++) {
     Start-Sleep -Milliseconds 700
@@ -227,7 +239,6 @@ try {
   Write-Host "smartscreen.exe running: $([bool](Get-Process smartscreen -ErrorAction SilentlyContinue)); $state"
   Get-Process -Name "downloaded-setup" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Get-Process -Name "smartscreen" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Get-Process -Name "cmd" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*downloaded-setup*" } | Stop-Process -Force -ErrorAction SilentlyContinue
   if ($warning) { Record "Windows warns about the downloaded unsigned installer" "PASS" "$state; $($warning.Substring(0, [Math]::Min(300, $warning.Length)))" }
   else { Record "Windows warns about the downloaded unsigned installer" "NOT RUN" "no warning on this machine ($state); new windows: $(($fresh | Select-Object -Unique -First 4) -join ' ## ')" }
 
@@ -268,7 +279,7 @@ try {
     if ($t.onScreen) { Record "the notification appeared on the screen" "PASS" "$($t.screenText)" }
     elseif ($t.control -eq "not shown") {
       # the same machine does not draw a notification of Windows PowerShell either, so nothing can be said about the app
-      Record "the notification appeared on the screen" "NOT RUN" "this machine draws no notification banners at all (a control notification from Windows PowerShell was accepted and not drawn either)"
+      Record "the notification appeared on the screen" "NOT RUN" "this machine draws no notification banners at all (notification state $($t.userState), 6 = quiet time; a control notification from Windows PowerShell was accepted and not drawn either)"
     } else { Record "the notification appeared on the screen" "FAIL" "control notification: $($t.control) $($t.controlText)" }
   } else { Record "Windows notification" "FAIL" "the watcher wrote no result" }
   $folders = @((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.LocationURL } catch { } })

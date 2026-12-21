@@ -217,6 +217,11 @@ def test_documentation_references_exist():
         for mod in set(re.findall(r"python -m (app(?:\.\w+)+)", t)):
             if importlib.util.find_spec(mod) is None:
                 problems.append(f"{d.name}: module {mod}")
+    # guides that the application itself sends the user to
+    for p in [*(root / "backend" / "app").rglob("*.py"), *(root / "frontend" / "src").rglob("*.ts*")]:
+        for ref in set(re.findall(r"\b(\w+/[A-Z_]+\.md)\b", p.read_text(encoding="utf-8"))):
+            if not (root / ref).exists():
+                problems.append(f"{p.name}: guide {ref}")
     assert problems == []
 
 

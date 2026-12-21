@@ -140,7 +140,7 @@ def update_check():
     repo = str(get_db().get_settings().get("update.repo") or "")
     base = {"current": APP_VERSION, "repo": repo,
             "note": "Updates are installed manually from the release page. Signed automatic updates are not "
-                    "enabled (they need a project signing key; see docs/INSTALL.md)."}
+                    "enabled (they need a project signing key; see documentation/INSTALL.md)."}
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         return {**base, "status": "not_configured", "message": "update.repo must look like owner/name"}
     try:
