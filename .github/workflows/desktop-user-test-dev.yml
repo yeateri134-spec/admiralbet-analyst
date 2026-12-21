@@ -1,0 +1,39 @@
+# Temporary: runs only the user walk-through against an installer that was already built (fast iterations).
+name: Windows user test (dev)
+on:
+  push:
+    branches: ["claude/windows-user-test-*"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: user-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-user-test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 50896318357 --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D "$env:RUNNER_TEMP\setup"
+      - name: User walk-through
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\setup\*.exe" | Select-Object -First 1
+          pwsh -File desktop/scripts/windows-user-test.ps1 -Installer $setup.FullName -ExpectedVersion 0.3.0 `
+            -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -OutDir user-test-evidence -RemoveWebView2
+          if ($LASTEXITCODE -ne 0) { throw "user test failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: user-test-evidence
+          path: user-test-evidence
+          if-no-files-found: warn
