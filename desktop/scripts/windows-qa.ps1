@@ -68,6 +68,57 @@ function Wait-NoBackend([int]$Seconds) {
   }
   return $false
 }
+function Get-AppWebViews {
+  # WebView2 processes of THIS app only (its user data folder is under %LOCALAPPDATA%\<app id>)
+  @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*$AppId*" })
+}
+function Wait-NoWebView([int]$Seconds) {
+  # a WebView2 browser process left from an earlier start would be reused, and it ignores new browser arguments
+  for ($i = 0; $i -lt $Seconds; $i++) {
+    if ((Get-AppWebViews).Count -eq 0) { return 0 }
+    Start-Sleep -Seconds 1
+  }
+  $left = Get-AppWebViews
+  $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  return $left.Count
+}
+function Show-Diagnostics([string]$Title, [int]$LogFrom) {
+  Write-Host "----- diagnostics: $Title"
+  Write-Host "desktop.log (this start):"
+  Log-Lines $LogFrom | Select-Object -Last 25 | ForEach-Object { Write-Host "  $_" }
+  $stderr = Join-Path $DataDir "logs\backend-stderr.log"
+  if (Test-Path $stderr) {
+    Write-Host "backend-stderr.log (last 15 lines):"
+    Get-Content $stderr -Tail 15 | ForEach-Object { Write-Host "  $_" }
+  }
+}
+function Show-CdpDiagnostics {
+  Write-Host "----- diagnostics: WebView2 remote debugging"
+  $listen = @(Get-NetTCPConnection -State Listen -LocalPort 9222 -ErrorAction SilentlyContinue)
+  Write-Host "  port 9222 listening: $($listen.Count -gt 0) $(($listen | ForEach-Object { 'pid ' + $_.OwningProcess }) -join ', ')"
+  try { Write-Host "  /json/version: $((Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:9222/json/version).Content)" }
+  catch { Write-Host "  /json/version: $($_.Exception.Message)" }
+  Get-AppWebViews | Where-Object { $_.CommandLine -notlike "*--type=*" } | ForEach-Object {
+    $cl = $_.CommandLine
+    $flags = ([regex]::Matches($cl, "--[a-z0-9-]+(=[^ ""]*)?") | ForEach-Object { $_.Value } |
+      Where-Object { $_ -notlike "--user-data-dir*" }) -join " "
+    Write-Host "  browser process $($_.ProcessId) parent $($_.ParentProcessId): $flags"
+  }
+  Write-Host "  WEBVIEW2 environment variables of this script: $((Get-ChildItem env: | Where-Object Name -like 'WEBVIEW2*' | ForEach-Object { $_.Name }) -join ', ')"
+}
+function Wait-Uninstalled([string]$Dir, [int]$Seconds) {
+  # the NSIS uninstaller copies itself to %TEMP% and keeps deleting files after the first process has returned
+  for ($i = 0; $i -lt $Seconds; $i++) {
+    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "Un_*" -or $_.Name -like "Au_*" })
+    $files = if (Test-Path $Dir) { @(Get-ChildItem $Dir -Recurse -File -ErrorAction SilentlyContinue) } else { @() }
+    if ((-not (Get-UninstallEntry)) -and $running.Count -eq 0 -and $files.Count -eq 0) { return $true }
+    Start-Sleep -Seconds 1
+  }
+  Write-Host "uninstall still not finished after $Seconds s: uninstaller processes $($running.Count), files left $($files.Count)"
+  $files | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.FullName)" }
+  return $false
+}
 function Log-Lines([int]$From) {
   if (-not (Test-Path $LogFile)) { return @() }
   return @(Get-Content $LogFile | Select-Object -Skip $From)
@@ -83,6 +134,10 @@ function Install([string]$Path) {
 function Start-App([switch]$Cdp, [hashtable]$ExtraEnv = @{}, [int]$TimeoutS = 180, [switch]$ExpectFailure) {
   $exe = Get-AppExe
   if (-not $exe) { throw "installed app executable not found" }
+  if ($Cdp) {
+    $killed = Wait-NoWebView 30
+    if ($killed -gt 0) { Write-Host "stopped $killed WebView2 process(es) left from an earlier start" }
+  }
   $from = Log-Count
   $saved = @{}
   $envs = @{} + $ExtraEnv
@@ -99,6 +154,8 @@ function Start-App([switch]$Cdp, [hashtable]$ExtraEnv = @{}, [int]$TimeoutS = 18
   }
   $m = (Log-Lines $from | Select-String -Pattern "port=(\d+)" | Select-Object -Last 1)
   if ($m) { $port = [int]$m.Matches[0].Groups[1].Value }
+  if (-not $healthy -and -not $ExpectFailure) { Show-Diagnostics "start did not become healthy" $from }
+  if ($Cdp) { Start-Sleep -Seconds 3; Show-CdpDiagnostics }
   return [pscustomobject]@{ Proc = $proc; Port = $port; Healthy = $healthy; Failed = $failed; LogFrom = $from }
 }
 
@@ -202,7 +259,7 @@ try {
   Assert "backend exits by itself after the app was killed (no orphan)" (Wait-NoBackend 20)
 
   # ------------------------------------------------------------------ 5. loading screen when the backend cannot start
-  $a = Start-App -Cdp -ExtraEnv @{ "ABA_DEV_BACKEND" = "C:\aba-qa-no-such-backend"; "ABA_PYTHON" = "C:\aba-qa-no-such-python.exe" } -TimeoutS 60
+  $a = Start-App -Cdp -ExtraEnv @{ "ABA_DEV_BACKEND" = "C:\aba-qa-no-such-backend"; "ABA_PYTHON" = "C:\aba-qa-no-such-python.exe" } -TimeoutS 60 -ExpectFailure
   Assert "start-up failure is reported (not a hang)" $a.Failed
   Run-Smoke "splash"
   Stop-Process -Id $a.Proc.Id -Force -ErrorAction SilentlyContinue
@@ -212,12 +269,8 @@ try {
   $dir = Get-InstallDir
   $un = (Get-UninstallEntry).UninstallString -replace '"', ''
   Start-Process -FilePath $un -ArgumentList "/S" -Wait
-  $gone = $false
-  for ($i = 0; $i -lt 60 -and -not $gone; $i++) {
-    Start-Sleep -Seconds 1
-    $gone = (-not (Get-UninstallEntry)) -and (-not (Test-Path (Join-Path $dir $exe.Name)))
-  }
-  Assert "uninstall removes the program and its registry entry" $gone $dir
+  $gone = Wait-Uninstalled $dir 120
+  Assert "uninstall removes the program and its registry entry (uninstaller finished)" $gone $dir
   Assert "uninstall keeps the user's data (database)" (Test-Path $DbFile) $DbFile
   Assert "no app or backend process after uninstall" ((Wait-NoBackend 5) -and -not (Get-Process | Where-Object { $_.Path -like "$dir*" }))
 

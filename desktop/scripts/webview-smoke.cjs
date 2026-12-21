@@ -23,11 +23,12 @@ const ROUTES = ["/", "/live", "/odds", "/predictions", "/value-bets", "/tickets"
   fs.mkdirSync(outDir, { recursive: true });
   const res = { mode, checks: [], violations: [], errors: [] };
   const check = (name, ok, detail = "") => { res.checks.push({ name, ok: !!ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`); };
-  let browser;
+  let browser, lastError = "";
   for (let i = 0; i < 60 && !browser; i++) {
-    try { browser = await chromium.connectOverCDP("http://127.0.0.1:9222", { timeout: 5000 }); } catch { await sleep(2000); }
+    try { browser = await chromium.connectOverCDP("http://127.0.0.1:9222", { timeout: 5000 }); }
+    catch (e) { lastError = String(e.message || e).split("\n")[0].slice(0, 300); await sleep(2000); }
   }
-  if (!browser) { check("attach to WebView2 over CDP", false); return finish(res); }
+  if (!browser) { check("attach to WebView2 over CDP", false, lastError); return finish(res); }
   const ctx = browser.contexts()[0];
   const want = (u) => (mode === "app" ? u.startsWith("http://127.0.0.1:") : /^(https?:\/\/tauri\.localhost|tauri:)/.test(u));
   let page;
