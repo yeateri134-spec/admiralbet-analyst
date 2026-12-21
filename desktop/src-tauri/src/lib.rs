@@ -322,7 +322,25 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let nav_handle = app.handle().clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            // Installer QA only: WebView2 remote debugging on 127.0.0.1:<port> when the person or script that starts
+            // the app sets ABA_WEBVIEW_REMOTE_DEBUGGING_PORT. wry passes its own browser arguments, so WebView2's
+            // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS variable is not applied; this is the same switch, limited to a
+            // port number, and logged. Never set by the app or the installer. Windows only.
+            if let Some(port) = std::env::var("ABA_WEBVIEW_REMOTE_DEBUGGING_PORT")
+                .ok()
+                .and_then(|p| p.trim().parse::<u16>().ok())
+                .filter(|p| *p >= 1024)
+            {
+                if cfg!(windows) {
+                    builder = builder.additional_browser_args(&format!(
+                        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                         --autoplay-policy=no-user-gesture-required --remote-debugging-port={port}"
+                    ));
+                    log_line(&handle, &format!("WebView2 remote debugging enabled on 127.0.0.1:{port} (QA switch)"));
+                }
+            }
+            builder
                 .title("AdmiralBet Analyst")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(1100.0, 700.0)

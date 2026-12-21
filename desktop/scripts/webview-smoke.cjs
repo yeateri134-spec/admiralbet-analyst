@@ -1,6 +1,6 @@
 // Desktop smoke test of the INSTALLED app, inside its real WebView2 window (Windows).
 //
-// The app is started with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 (test runs only;
+// The app is started with ABA_WEBVIEW_REMOTE_DEBUGGING_PORT=9222 (the shell's QA switch, test runs only;
 // the product never enables remote debugging) and this script attaches to that window over CDP.
 //
 //   node webview-smoke.cjs app    <out dir> <expected version>   - the dashboard served by the bundled backend
