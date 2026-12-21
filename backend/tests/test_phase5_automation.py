@@ -252,18 +252,55 @@ def test_a_retry_does_not_run_after_cancel_or_the_kill_switch(db):
     def fn(log):
         calls.append(1)
         raise RetryableError("down")
-    a = r.start("retry-cancel", fn, policy=Policy(3, 0.2, 10))
-    b = r.start("retry-stop", fn, policy=Policy(3, 0.2, 10))
-    for _ in range(100):
+    # audit phase 7: the backoff was 0.2 s, shorter than thread start-up jitter on a loaded machine (a full run
+    # once saw one job retry before the other reached retry_wait). 1.5 s leaves the test about timing-free.
+    a = r.start("retry-cancel", fn, policy=Policy(3, 1.5, 10))
+    b = r.start("retry-stop", fn, policy=Policy(3, 1.5, 10))
+    for _ in range(300):
         if {r.get(a["id"])["status"], r.get(b["id"])["status"]} == {"retry_wait"}:
             break
         time.sleep(0.01)
+    assert {r.get(a["id"])["status"], r.get(b["id"])["status"]} == {"retry_wait"} and len(calls) == 2
     r.cancel(a["id"])
     db.set_settings({"risk.system_stopped": True})
-    time.sleep(0.6)
+    time.sleep(2.0)                                 # past both retry times
     assert r.get(a["id"])["status"] == "cancelled"
     assert r.get(b["id"])["status"] == "cancelled" and "kill switch" in r.get(b["id"])["error"]
     assert len(calls) == 2                          # one attempt each, no retry ran
+
+
+def test_a_kill_switch_written_while_a_retry_starts_still_stops_it(db, monkeypatch):
+    """Audit phase 7: the stop can be committed between the retry's kill-switch check and its move to 'running'
+    (the move waits on the write lock of the stop itself). Simulated deterministically: the check reads a running
+    system and the stop is written right after it. No attempt may start."""
+    r = JobRunner()
+    calls = []
+
+    def fn(log):
+        calls.append(1)
+        raise RetryableError("down")
+    pol = Policy(3, 30, 10)                       # the real timer never fires during the test
+    j = r.start("retry-race", fn, policy=pol)
+    for _ in range(300):
+        if r.get(j["id"])["status"] == "retry_wait":
+            break
+        time.sleep(0.01)
+    assert r.get(j["id"])["status"] == "retry_wait" and len(calls) == 1
+    real = db.get_settings
+    seen = []
+
+    def racing_get_settings():
+        st = real()
+        seen.append(bool(st.get("risk.system_stopped")))
+        if len(seen) == 1:
+            db.set_settings({"risk.system_stopped": True})    # committed just after the check read it
+        return st
+    monkeypatch.setattr(db, "get_settings", racing_get_settings)
+    r._retry(j["id"], fn, pol, 10)
+    time.sleep(0.3)
+    row = r.get(j["id"])
+    assert seen[0] is False and row["status"] == "cancelled" and "kill switch" in row["error"]
+    assert len(calls) == 1                          # the retry never ran
 
 
 def test_cancel_all_for_the_kill_switch(db):

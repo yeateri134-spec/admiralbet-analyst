@@ -301,6 +301,14 @@ class JobRunner:
                        "next_retry_at=NULL WHERE id=? AND status='retry_wait'", (utcnow(), utcnow(), jid)).rowcount
         if n != 1:
             return
+        # Audit phase 7: the kill switch may have been written between the check above and this transition (the
+        # UPDATE can wait on the write lock held by the very write that stops the system). SQLite serialises
+        # writes, so a read after our UPDATE sees any stop committed before it; a stop committed later finds
+        # the job 'running' and is handled by cancel_all. Either way no attempt starts after the stop.
+        if db.get_settings().get("risk.system_stopped"):
+            db.execute("UPDATE jobs SET status='cancelled', finished_at=?, error=? WHERE id=? AND status='running'",
+                       (utcnow(), "system stopped (kill switch) before the retry", jid))
+            return
         with self._lock:
             self._fn[jid] = fn
         lines = (row["log"] or "").split("\n") if row["log"] else []

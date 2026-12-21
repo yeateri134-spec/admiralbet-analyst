@@ -78,7 +78,10 @@ async def lifespan(app: FastAPI):
 
 
 APP_VERSION = "0.3.0"
-app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan)
+# Audit phase 7: no /docs or /redoc (Swagger/ReDoc load scripts from a CDN, which the CSP blocks anyway) and the
+# OpenAPI schema lives under /api, so the host check and, in desktop mode, the per-launch token protect it.
+app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
 app.include_router(agents_router)
 app.include_router(automation_router)
 app.include_router(ui_router)

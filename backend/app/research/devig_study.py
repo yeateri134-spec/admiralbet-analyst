@@ -146,8 +146,9 @@ def gate_effect(rates: pd.DataFrame | None, n_boot: int = 300) -> dict:
     """How the choice of de-vig method moves the model-vs-market blend weight (the evidence gate), using the
     cached walk-forward Dixon-Coles predictions (research cache `rates_main8`)."""
     if rates is None or rates.empty:
-        return {"status": "not run: research cache rates_main8 missing "
-                          "(python -m app.research.football_lab rates --name main8)"}
+        from . import cache
+        return {"status": f"not run: research cache rates_main8 {cache.status('rates_main8')} "
+                          "(rebuild: python -m app.research.football_lab rates --name main8)"}
     from ..backtesting.metrics import blend_evidence
     from ..probability_engine.football.dixon_coles import markets_from_matrix, score_matrix
     r = rates.dropna(subset=["lam_g", "mu_g"]).copy()

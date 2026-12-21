@@ -1,5 +1,4 @@
 """Backtest tests on SIMULATED leagues with known truth (never shown as real data)."""
-import json
 import numpy as np
 import pandas as pd
 import pytest
@@ -18,7 +17,6 @@ def simulate_with_odds(seed=0, seasons=("2122", "2223", "2324", "2425"), n_teams
         att = att * 0.8 + rng.normal(0, 0.12, n_teams)
         de = de * 0.8 + rng.normal(0, 0.1, n_teams)
         start = pd.Timestamp(f"20{s[:2]}-08-10")
-        k = 0
         for rnd in range(2 * (n_teams - 1)):
             perm = rng.permutation(n_teams)
             for j in range(0, n_teams, 2):

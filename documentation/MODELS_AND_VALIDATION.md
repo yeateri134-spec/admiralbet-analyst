@@ -342,16 +342,19 @@ kojima je aktivni model validiran.
 
 | Model (ocena 2019–2026, 28.733 meča, oba igrača ≥ 20 mečeva) | log loss | tačnost |
 |---|---|---|
-| Ranking logistički benchmark | 0.6397 | 63.0% |
+| Ranking logistički benchmark (bez intercepta, faza 7) | 0.6387 | 63.0% |
 | Elo samo ukupni | 0.6298 | — |
-| Surface Elo (stari K) | 0.6267 | 64.6% |
+| Surface Elo (stari K) | 0.6266 | 64.6% |
 | **Surface Elo, K=200 (podešeno na 2013–2018)** | **0.6251** | — |
 
-Surface Elo prema rangiranju: Δ −0.0131, CI [−0.0168, −0.0091]. Podešeni K prema starom: Δ −0.0015,
+Surface Elo (stari K) prema rangiranju: Δ −0.0121, CI [−0.0158, −0.0082] (faza 7; ranije prijavljeno −0.0131 sa
+benchmarkom čiji je intercept zavisio od nasumične orijentacije redova, vidi `tools/audit_phase7/README.md`).
+Podešeni K prema starom: Δ −0.0015,
 CI [−0.0021, −0.0010]. Finija pretraga (K=125, težina podloge 0.4) bila je malo bolja na periodu za podešavanje,
 ali na 2019+ nije značajno bolja (CI [−0.0029, +0.0001]), pa je zadržan K=200. Poboljšanje je malo (~0.2%).
-ECE 0.016 (produkcijski backtest 2012–2026, n = 57.564). Kalibracija nije uključena jer nije smanjila log loss
-za > 0.002.
+ECE 0.027 (produkcijski backtest 2012–2026, n = 57.564 meča, obe strane; ponovljeno i nezavisno izračunato u fazi 7;
+ranije navedenih 0.016 nije ponovljivo sa trenutnim kodom i podacima). Kalibracija bi smanjila log loss sa 0.6170
+na 0.6154, odnosno za 0.0016, što je ispod praga od 0.002, pa nije uključena (nested izbor ni za jednu godinu).
 
 **Ograničenje:** arhiva **nema kvote**, pa ne postoji poređenje sa tržištem ni dokaz w > 0. Tenis zato ne daje
 preporuke. Arhiva se završava u junu 2026. Licenca CC BY-NC-SA: samo nekomercijalno.

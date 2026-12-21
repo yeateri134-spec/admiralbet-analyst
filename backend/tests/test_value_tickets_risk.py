@@ -8,8 +8,7 @@ from app.domain import ModelPrediction, OfferedOdd
 from app.odds_monitor.monitor import check_value_changes, detect_moves, first_seen_map, odds_history
 from app.risk_management.risk import RiskManager
 from app.ticket_builder.builder import NO_BET_MESSAGE, build_tickets, evaluate_combo
-from app.value_detection.devig import (devig_multiplicative, devig_power, devig_shin, fair_probabilities,
-                                       overround)
+from app.value_detection.devig import (devig_multiplicative, devig_power, devig_shin, overround)
 from app.value_detection.engine import best_per_event, evaluate_event
 
 

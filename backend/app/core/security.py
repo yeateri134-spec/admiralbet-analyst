@@ -44,12 +44,16 @@ def _host_name(host_header: str) -> str:
 
 
 def check_request(method: str, path: str, headers: dict) -> tuple[bool, str]:
-    """Pure function (unit-testable). headers: lower-case names."""
-    if not path.startswith("/api"):
-        return True, ""
+    """Pure function (unit-testable). headers: lower-case names.
+
+    The Host allow-list applies to every path (audit phase 7: before, static files and FastAPI's schema pages were
+    served to any Host, so a DNS-rebinding page could read them). The Origin checks and the token apply to /api
+    only: the webview loads the dashboard's files by navigation, which cannot carry a custom header."""
     host = _host_name(headers.get("host", ""))
     if host not in LOOPBACK:
         return False, "host not allowed"
+    if not path.startswith("/api"):
+        return True, ""
     if path in OPEN_PATHS:
         return True, ""
     if method.upper() not in SAFE_METHODS:

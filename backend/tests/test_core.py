@@ -13,7 +13,9 @@ def test_host_allow_list_blocks_dns_rebinding():
     assert check_request("GET", "/api/overview", {"host": "127.0.0.1:8000"})[0]
     assert check_request("GET", "/api/overview", {"host": "localhost:5173"})[0]
     assert not check_request("GET", "/api/overview", {"host": "evil.example.com"})[0]
-    assert check_request("GET", "/", {"host": "evil.example.com"})[0]          # static files untouched
+    # audit phase 7: the host allow-list now covers static files too (DNS rebinding could read them before)
+    assert not check_request("GET", "/", {"host": "evil.example.com"})[0]
+    assert check_request("GET", "/", {"host": "127.0.0.1:8000"})[0]           # no token needed for the files
 
 
 def test_cross_site_writes_refused():

@@ -38,7 +38,12 @@ def run_variant(df: pd.DataFrame, surface_weight=0.5, k_num=250.0, k_off=5.0, k_
 
 
 def rank_benchmark(rows: pd.DataFrame) -> np.ndarray:
-    """Logistic regression on log(rank_loser) - log(rank_winner), oriented randomly, fitted on prior years."""
+    """Logistic regression on log(rank_loser) - log(rank_winner), oriented randomly, fitted on prior years.
+
+    No intercept (audit phase 7): with a random orientation the true intercept is 0 by symmetry, and the test rows
+    are all scored from the winner's side, so a fitted intercept only adds seed noise that shifts every
+    prediction the same way (log loss 0.6397 / 0.6436 / 0.6416 for orientation seeds 0 / 1 / 2). Without it the
+    likelihood does not depend on the orientation at all, so the benchmark is deterministic."""
     x = (np.log(rows["lrank"].fillna(2000)) - np.log(rows["wrank"].fillna(2000))).to_numpy()
     p = np.full(len(rows), np.nan)
     years = rows["year"].to_numpy()
@@ -49,7 +54,7 @@ def rank_benchmark(rows: pd.DataFrame) -> np.ndarray:
         tr, te = years < Y, years == Y
         if tr.sum() < 2000:
             continue
-        m = LogisticRegression(max_iter=300).fit(X[tr], y[tr])
+        m = LogisticRegression(max_iter=300, fit_intercept=False).fit(X[tr], y[tr])
         p[te] = m.predict_proba(x[te][:, None])[:, 1]       # prob. that the actual winner wins
     return p
 

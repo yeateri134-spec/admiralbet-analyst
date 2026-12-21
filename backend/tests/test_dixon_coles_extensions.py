@@ -1,7 +1,6 @@
 """Dixon-Coles extensions: newcomer prior and alternative count columns."""
 import numpy as np
 import pandas as pd
-import pytest
 from scipy.optimize import check_grad
 
 from app.probability_engine.football import dixon_coles as dcm

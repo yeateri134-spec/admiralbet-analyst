@@ -93,12 +93,8 @@ class FootballArtifact:
         with open(path, "wb") as f:
             pickle.dump(self, f)
 
-    @staticmethod
-    def load(path: Path) -> "FootballArtifact | None":
-        if not path.exists():
-            return None
-        with open(path, "rb") as f:
-            return pickle.load(f)
+    # No load() here (audit phase 7): artifacts are read only through learning.registry.load_artifact, which checks
+    # the registered SHA-256 before unpickling.
 
 
 def _nan(x) -> bool:
