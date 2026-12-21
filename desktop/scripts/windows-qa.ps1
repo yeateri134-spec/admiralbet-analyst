@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Runs the installed app for real and records every check as PASS / FAIL / NOT RUN (with the reason):
-    1. upgrade path: install the PREVIOUS installer (if given), run it, write a marker row, close it;
+    1. upgrade path: install the PREVIOUS installer (if given), run it, write a marker row (settings table), close it;
     2. install the NEW installer over it (or clean), check version, registry entry, start-up, health,
        per-launch token, schema version, that the marker survived (database persistence);
     3. WebView2 smoke test over CDP (pages, CSP, token, Tauri bridge) - needs Node + playwright-core;
@@ -155,7 +155,8 @@ try {
     $c = Close-App $a
     Assert "previous version closes" $c.Exited $c.How
     $prevSchema = Db-Query "SELECT MAX(version) FROM schema_version"
-    $marked = Db-Exec "INSERT INTO audit_log(created_at, action, payload_json) VALUES ('2000-01-01T00:00:00+00:00','qa.upgrade-marker','{}')"
+    # a settings row exists in every schema version (0.2.0 is v4, before audit_log); unknown keys are ignored by the app
+    $marked = Db-Exec "INSERT OR REPLACE INTO settings(key, value_json) VALUES ('qa.upgrade-marker', '1')"
     Assert "marker row written into the previous version's database" $marked "schema v$prevSchema"
     $upgradeTested = $marked
   } else {
@@ -181,7 +182,7 @@ try {
   $schema = Db-Query "SELECT MAX(version) FROM schema_version"
   Assert "database migrated to the current schema" ([int]$schema -ge 10) "schema v$schema"
   if ($upgradeTested) {
-    $n = Db-Query "SELECT COUNT(*) FROM audit_log WHERE action='qa.upgrade-marker'"
+    $n = Db-Query "SELECT COUNT(*) FROM settings WHERE key='qa.upgrade-marker'"
     Assert "upgrade kept the existing database (marker row present)" ($n -eq "1") "markers: $n"
   }
   $bk = Db-Query "SELECT COUNT(*) FROM sqlite_master WHERE name='jobs'"
@@ -225,7 +226,7 @@ try {
   $a = Start-App
   Assert "reinstall starts healthy" $a.Healthy
   if ($upgradeTested) {
-    $n = Db-Query "SELECT COUNT(*) FROM audit_log WHERE action='qa.upgrade-marker'"
+    $n = Db-Query "SELECT COUNT(*) FROM settings WHERE key='qa.upgrade-marker'"
     Assert "reinstall uses the kept database" ($n -eq "1") "markers: $n"
   }
   $c = Close-App $a

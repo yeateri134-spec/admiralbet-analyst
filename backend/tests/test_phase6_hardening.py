@@ -4,6 +4,7 @@ Covers: security headers / CSP on every response, backup checksums and restore s
 and the orchestrator isolation invariants (M3). All data here is SIMULATED test data.
 """
 import json
+import os
 import sqlite3
 import time
 
@@ -334,7 +335,9 @@ def test_agents_only_see_declared_state(adb):
 
 
 def test_backups_work_in_a_folder_with_spaces_hash_and_non_ascii_letters(tmp_path):
-    d = tmp_path / "Đorđe Petrović #1 ?x"
+    # '#', '%' and '?' end the path part of a file URI; '?' is not allowed in Windows file names at all
+    name = "Đorđe Petrović #1 %20 & (x)" + ("" if os.name == "nt" else " ?x")
+    d = tmp_path / name
     d.mkdir()
     db = Database(d / "analyst.sqlite3")
     b = backup.create_backup(db._conn)
