@@ -10,12 +10,13 @@
 │ - gašenje: backend izlazi kada se zatvori njegov stdin (i kada se ljuska sruši); desktop.log          │
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                │ HTTP 127.0.0.1:<port>, token obavezan
-┌──────────────────────── React UI (frontend/, 18 strana) ─────────────────────────────────────────────┐
+┌──────────────────────── React UI (frontend/, 19 strana) ─────────────────────────────────────────────┐
 │ Dashboard · Live Sports · Football/Basketball/Tennis/Other · AI Predictions · Value Bets · AI Ticket   │
 │ Builder · Match Research · Odds Intelligence · Research Lab · Model Intelligence · Paper Trading ·    │
-│ Performance Center · AI Agents · Data Providers · Settings      (Ctrl+K pretraga, RUN FULL AI ANALYSIS)│
+│ Performance Center · Automation · AI Agents · Data Providers · Settings  (Ctrl+K, 🔔, RUN FULL ANALYSIS)│
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
-                                               │ /api (FastAPI: api/main.py, routes_agents.py, routes_ui.py)
+                                               │ /api (FastAPI: api/main.py, routes_agents.py, routes_ui.py,
+                                               │       routes_automation.py)
  core/  LocalOnlyMiddleware (Host allow-list, cross-site zabrana, token) · migracije šeme (v4) · JSON logovi ·
         dnevni backup · ključevi u OS keyring-u · PDF
  agents/ Orchestrator: fiksni redosled, jednom po run-u (nema petlji), svaki korak u niti sa rokom,
@@ -51,12 +52,33 @@ deklariše šta zahteva i šta daje, a orkestrator proverava oba. Pad kritičnog
 
 ## Domen
 
-(Funkcije iz `pipeline/` danas pozivaju agenti. Ručni poslovi — preuzimanje, trening, settlement — idu kroz
-`pipeline/jobs.py`, a najviše jedan posao po vrsti radi u isto vreme.)
+(Funkcije iz `pipeline/` danas pozivaju agenti.)
+
+### Automatizacija i poslovi (faza 5)
+
+* `pipeline/jobs.py`: **trajni poslovi** u tabeli `jobs` (migracija v9). Baza sama dozvoljava najviše jedan aktivan
+  posao po vrsti (delimični jedinstveni indeks nad `running`/`retry_wait`) i jedan posao po ključu idempotentnosti.
+  Ponovni pokušaj samo za prolazne greške (mreža, privremeno nedostupan izvor), sa eksponencijalnim backoff-om i
+  limitom pokušaja po vrsti. Timeout i otkazivanje su kooperativni: posao staje na sledećoj liniji loga, a red se
+  zatvara uslovnim UPDATE-om, pa se kasni rezultat odbacuje. Pri pokretanju `recover()`: `running` → `interrupted`;
+  settlement i dnevni izveštaj se nastavljaju (sledeći pokušaj, isti red), analiza ne; čekajući retry se ponovo
+  zakazuje. Kill switch otkazuje sve aktivne poslove.
+* `pipeline/automation.py`: APScheduler (BackgroundScheduler). Pet zadataka: `analysis`, `settlement`, `odds_watch`,
+  `provider_health`, `daily_report`. Pre starta: kill switch → pauza (`automation.paused`) → dnevni limit spoljnih
+  poziva (`core/api_usage.py`, po beogradskom danu) → ima li posla. Ključ slota (`vrsta:broj_slota x interval`,
+  odnosno `daily_report:dan`) sprečava dvostruko izvršavanje istog slota, i posle restarta.
+* `pipeline/tasks.py`: funkcije poslova, idempotentne. `settlement` preuzima rezultate samo kad neki meč čeka i
+  rešava u jednoj transakciji po događaju (uslovni UPDATE-ovi); `odds_watch` radi samo lokalno.
+* `notifications.py`: obaveštenja u tabeli `alerts` (naslov, nivo, ključ deduplikacije, link, `delivered_at`);
+  `/api/notifications/desktop` vraća svako obaveštenje za pop-up samo jednom.
+* `learning/daily_report.py`: jedan izveštaj po danu u `daily_reports` (okidači zabranjuju izmenu i brisanje,
+  SHA-256 sadržaja); TRACKED, PAPER i REAL odvojeno.
+* Ponovljena analiza: `agents/pipeline.py::supersede_open_proposals` označava starije nepotvrđene tikete čije je
+  sve noge nova analiza ponovo procenila kao `superseded`; settlement i statistika ih ne broje.
 
 ```
  ┌──────────────────────────────────────────────────────┬───────────────────────────────────────────────┐
- │ pipeline/  daily.py  (Daily Analysis)   training.py (download → backtest → registry)   jobs.py (APScheduler)│
+ │ pipeline/  daily.py · training.py · jobs.py (trajni poslovi) · automation.py (APScheduler) · tasks.py      │
  └───┬──────────────┬───────────────┬───────────────┬────────────────┬─────────────────┬─────────────────┘
      │              │               │               │                │                 │
  data_collection  probability_   value_          ticket_         risk_            odds_monitor
@@ -71,6 +93,7 @@ deklariše šta zahteva i šta daje, a orkestrator proverava oba. Pad kritičnog
  SQLite (<app-data>/analyst.sqlite3): events, odds_snapshots, event_mapping, predictions, tickets,
  analysis_runs, model_versions, backtest_runs, alerts, user_bets, paper_bets, settings,
  + v2–v4: agent_runs, agent_steps, provider_health, data_points (poreklo), saved_items, llm_calls, schema_version
+ + v9: jobs, api_usage, daily_reports
 ```
 
 ## Tok analize (domen; u v0.2 ga izvršavaju agenti iznad)

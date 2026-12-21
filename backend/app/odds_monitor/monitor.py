@@ -77,6 +77,8 @@ def check_value_changes(db: Database, min_ev: float) -> list[dict]:
                + (" - VALUE NO LONGER MEETS THRESHOLD." if status == "value_gone" else "."))
         changes.append({"prediction_id": p["id"], "event_id": p["event_id"], "status": status, "message": msg,
                         "old_odds": p["odds"], "new_odds": cur["odds"], "old_ev": p["ev"], "new_ev": new_ev})
-        if not db.one("SELECT 1 FROM alerts WHERE message=?", (msg,)):
-            db.add_alert("warning" if status == "value_gone" else "info", status, msg, p["event_id"])
+        from ..notifications import notify
+        notify(db, status, "warning" if status == "value_gone" else "info",
+               "Value no longer meets the threshold" if status == "value_gone" else "Price changed", msg,
+               dedup_key=f"value:{p['id']}:{cur['odds']}", event_id=p["event_id"], link="/value-bets")
     return changes

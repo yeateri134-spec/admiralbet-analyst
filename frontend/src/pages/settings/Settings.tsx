@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, desktop, isDesktop, post, put, when } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, refreshAll, useApi } from "../../components/ui";
 
-type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" | "text" | "select"; options?: [string, string][] };
+export type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" | "text" | "select"; options?: [string, string][] };
 
 const RISK: Field[] = [
   { key: "risk.max_budget", label: "Maximum budget", hint: "Total money you allow yourself to plan with. Stake suggestions are disabled until set." },
@@ -38,14 +39,13 @@ const AI: Field[] = [
   { key: "llm.language", label: "Summary language", type: "select", options: [["en", "English"], ["sr", "Srpski (latinica)"]] },
 ];
 const AUTO: Field[] = [
-  { key: "automation.refresh_minutes", label: "Periodic refresh (minutes, 0 = off, min 15)" },
   { key: "sources.football_seasons_back", label: "Football seasons of history" },
   { key: "sources.tennis_years_back", label: "Tennis years of history" },
   { key: "sources.admiralbet_web_enabled", label: "Enable AdmiralBet web source (only after checking the site's terms)", type: "bool" },
   { key: "update.repo", label: "Update check: GitHub repository (owner/name)", type: "text" },
 ];
 
-function Form({ fields, values, onChange }: { fields: Field[]; values: any; onChange: (k: string, v: any) => void }) {
+export function Form({ fields, values, onChange }: { fields: Field[]; values: any; onChange: (k: string, v: any) => void }) {
   return (
     <div className="form-grid">{fields.map((f) => (
       <label key={f.key} className="field">{f.label}
@@ -179,7 +179,8 @@ export default function Settings() {
         <div className="tiny muted" style={{ marginBottom: 10 }}>Sends only the computed explanation of the prediction you open (match, market, odds, model and market estimates, EV, filter reasons, source names) to the Anthropic API. A summary containing any number that is not in that explanation, or calling a selection certain, is discarded.</div>
         <Form fields={AI} values={vals} onChange={change} /></div>
       <div className="card">
-        <h2>Automation &amp; sources</h2>
+        <h2>Data sources</h2>
+        <div className="banner info">Schedules, pause, notifications and the daily cap on external calls are on the <Link to="/automation">Automation</Link> page.</div>
         <Form fields={AUTO} values={vals} onChange={change} />
         <div className="row" style={{ marginTop: 12 }}>
           <button className="btn" onClick={async () => setProbe(await post("/sources/admiralbet/probe"))}>Probe AdmiralBet website (robots.txt + reachability)</button>

@@ -52,3 +52,36 @@ def status(db: Database) -> list[dict]:
                     "enabled": bool(s[en]) if en else p.implemented,
                     "enable_setting": en, "health": health.get(p.key)})
     return out
+
+
+CHECKABLE = ("the_odds_api", "api_football")
+
+
+def check(db: Database, key: str) -> dict:
+    """Connectivity check of one provider: exactly one request of its quota. Raises KeyError for a provider
+    without a check. Errors come back as ok=False with a credential-free message."""
+    from datetime import date
+
+    from .base import CallMeter, ProviderError
+    meter = CallMeter(limit=1)
+    try:
+        if key == "the_odds_api":
+            n = len(the_odds_api.TheOddsAPI(db, secrets_mod.get_secret(key) or "", meter).sports())
+            return {"provider": key, "ok": True, "message": f"{n} sports listed", "calls": meter.used}
+        if key == "api_football":
+            r = api_football.APIFootball(db, secrets_mod.get_secret(key) or "", meter).fixtures_on(
+                date.today().isoformat())
+            return {"provider": key, "ok": True, "message": f"{len(r['fixtures'])} fixtures today",
+                    "calls": meter.used}
+    except ProviderError as e:
+        return {"provider": key, "ok": False, "message": str(e), "calls": meter.used}
+    raise KeyError(key)
+
+
+def configured_and_enabled(db: Database, key: str) -> bool:
+    s = db.get_settings()
+    info = BY_KEY[key]
+    keys = {k["name"]: k for k in secrets_mod.status()}
+    has_key = info.requires_secret is None or bool(keys.get(info.requires_secret, {}).get("configured"))
+    en = ENABLE_SETTING.get(key)
+    return has_key and (bool(s[en]) if en else info.implemented)

@@ -116,6 +116,16 @@ export function NoBet({ why }: { why?: ReactNode }) {
   );
 }
 
+/** A job is active while it runs or waits for its next attempt. */
+export const JOB_ACTIVE = ["running", "retry_wait"];
+const JOB_KIND: Record<string, "good" | "warn" | "bad" | "info" | ""> = {
+  done: "good", skipped: "", running: "info", retry_wait: "warn", failed: "bad", timeout: "bad",
+  cancelled: "", interrupted: "bad",
+};
+export function JobStatus({ status }: { status: string }) {
+  return <Badge kind={JOB_KIND[status] ?? ""}>{status.replace("_", " ")}</Badge>;
+}
+
 /** Starts a background job and shows its live log until it finishes. */
 export function JobButton({ label, path, onDone, kind = "primary", confirm }: {
   label: string; path: string; onDone?: (job: any) => void; kind?: "primary" | "" | "danger"; confirm?: string;
@@ -133,7 +143,7 @@ export function JobButton({ label, path, onDone, kind = "primary", confirm }: {
       timer.current = window.setInterval(async () => {
         const s = await api(`/jobs/${j.id}`);
         setJob(s);
-        if (s.status !== "running") {
+        if (!JOB_ACTIVE.includes(s.status)) {
           if (timer.current) window.clearInterval(timer.current);
           onDone?.(s);
         }
@@ -144,14 +154,14 @@ export function JobButton({ label, path, onDone, kind = "primary", confirm }: {
   };
   return (
     <div style={{ width: "100%" }}>
-      <button className={`btn ${kind}`} onClick={start} disabled={job?.status === "running"}>
-        {job?.status === "running" ? `${label}…` : label}
+      <button className={`btn ${kind}`} onClick={start} disabled={JOB_ACTIVE.includes(job?.status)}>
+        {job?.status === "running" ? `${label}…` : job?.status === "retry_wait" ? `${label} (retry pending)` : label}
       </button>
       {err && <div className="banner bad" style={{ marginTop: 8 }}>{err}</div>}
       {job && (
         <div style={{ marginTop: 10 }}>
           <div className="row tiny">
-            <Badge kind={job.status === "done" ? "good" : job.status === "failed" ? "bad" : "info"}>{job.status}</Badge>
+            <JobStatus status={job.status} />
             <span className="muted">{job.kind}</span>
           </div>
           <div className="joblog mono" style={{ marginTop: 6 }}>{(job.log || []).join("\n") || "starting…"}
@@ -209,6 +219,13 @@ function useSaver() {
     } catch (e: any) { setMsg(<span className="tiny neg">{e.message}</span>); }
   };
   return { msg, save };
+}
+
+/** Saves a file produced by the backend (desktop: exports folder; browser: download). */
+export function SaveFileButton({ postPath, getPath, label }: { postPath: string; getPath: string; label: string }) {
+  const { msg, save } = useSaver();
+  return (<span className="row no-print" style={{ gap: 6 }}>
+    <button className="btn small" onClick={() => save(postPath, getPath)}>{label}</button>{msg}</span>);
 }
 
 export function ExportButton({ dataset, label = "Export CSV" }: { dataset: string; label?: string }) {

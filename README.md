@@ -17,7 +17,7 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
 * **Instalacija:** [documentation/INSTALL.md](documentation/INSTALL.md). Instaler pravi GitHub Actions
   (`.github/workflows/desktop-windows.yml`): testovi → PyInstaller backend → NSIS instaler → tiha instalacija i
   provera pokretanja na Windows-u → artifact **AdmiralBet-Analyst-Windows-installer** sa SHA-256.
-* **Korišćenje:** [documentation/USER_GUIDE.md](documentation/USER_GUIDE.md) opisuje 18 strana, RUN FULL AI ANALYSIS,
+* **Korišćenje:** [documentation/USER_GUIDE.md](documentation/USER_GUIDE.md) opisuje 19 strana, RUN FULL AI ANALYSIS,
   kill switch, izvoze i AI sažetak.
 * **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
 * **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
@@ -54,7 +54,7 @@ backend/app/
   learning/          registry modela, settlement, paper ledger (hash lanac), izveštaji
   research/          OOS istraživanja (football_lab, tennis_lab) — ne menjaju produkciju
   api/               FastAPI (main, routes_agents, routes_ui)
-frontend/src/        React + TypeScript, 18 strana (Dashboard … Settings)
+frontend/src/        React + TypeScript, 19 strana (Dashboard … Settings)
 documentation/       INSTALL, USER_GUIDE, KNOWN_LIMITATIONS, TESTING_REPORT, ARCHITECTURE, MODELS_AND_VALIDATION,
                      DATA_SOURCES, ADMIRALBET_INTEGRATION, DEVELOPMENT_PLAN, RISKS_AND_LIMITATIONS
 AUDIT_REPORT.md      audit pre ove faze razvoja i status nalaza

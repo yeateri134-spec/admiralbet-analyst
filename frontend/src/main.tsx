@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import "./styles.css";
-import { api, notify, post } from "./api";
+import { api, isDesktop, notify, post, when } from "./api";
 import { REFRESH_EVENT, refreshAll } from "./components/ui";
 import Overview from "./pages/dashboard/Overview";
 import LiveSports from "./pages/dashboard/LiveSports";
@@ -20,6 +20,7 @@ import PaperTrading from "./pages/analytics/PaperTrading";
 import PerformanceCenter from "./pages/analytics/Performance";
 import Agents from "./pages/system/Agents";
 import Providers from "./pages/system/Providers";
+import AutomationPage from "./pages/system/Automation";
 import Settings from "./pages/settings/Settings";
 
 export const NAV: [string, [string, string][]][] = [
@@ -30,7 +31,7 @@ export const NAV: [string, [string, string][]][] = [
     ["/research", "Match Research"], ["/odds", "Odds Intelligence"]]],
   ["Research", [["/lab", "Quantitative Research Lab"], ["/models", "Model Intelligence"]]],
   ["Tracking", [["/paper", "Paper Trading"], ["/performance", "Performance Center"]]],
-  ["System", [["/agents", "AI Agents"], ["/providers", "Data Providers"], ["/settings", "Settings"]]],
+  ["System", [["/automation", "Automation"], ["/agents", "AI Agents"], ["/providers", "Data Providers"], ["/settings", "Settings"]]],
 ];
 
 const STEP_KIND: Record<string, string> = {
@@ -204,6 +205,69 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   );
 }
 
+const LEVEL_KIND: Record<string, string> = { critical: "bad", warning: "warn", info: "info" };
+
+/** The bell: unread notifications from background jobs. In the desktop app it also shows each new notification
+ *  at or above the configured level once as a system pop-up. */
+function NotificationBell() {
+  const [data, setData] = useState<any>(null);
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const load = () => api("/notifications?limit=15").then(setData).catch(() => undefined);
+  useEffect(() => {
+    load();
+    const desktopPoll = async () => {
+      if (!isDesktop()) return;
+      try {
+        const items = await post("/notifications/desktop");
+        for (const n of items) notify(n.title, n.message);
+        if (items.length) load();
+      } catch { /* backend not reachable yet */ }
+    };
+    desktopPoll();
+    const t1 = window.setInterval(load, 30000);
+    const t2 = window.setInterval(desktopPoll, 30000);
+    window.addEventListener(REFRESH_EVENT, load);
+    return () => { window.clearInterval(t1); window.clearInterval(t2); window.removeEventListener(REFRESH_EVENT, load); };
+  }, []);
+  const unread = data?.unread || 0;
+  const worst = data?.unread_by_level?.critical ? "bad" : data?.unread_by_level?.warning ? "warn" : "";
+  const readAll = async () => { await post("/notifications/read", {}); load(); };
+  const go = async (n: any) => {
+    if (!n.is_read) await post("/notifications/read", { ids: [n.id] });
+    setOpen(false); load();
+    if (n.link) nav(n.link);
+  };
+  return (
+    <>
+      <button className={`chip ${worst}`} style={{ cursor: "pointer", background: "transparent" }} onClick={() => setOpen(!open)}
+        title={unread ? `${unread} unread notification(s)` : "No unread notifications"} aria-label="Notifications">
+        <span className="d" />🔔 {unread || ""}
+      </button>
+      {open && (
+        <div className="drawer" style={{ width: 380 }}>
+          <div className="card-head" style={{ padding: "12px 14px 0" }}>
+            <h2>Notifications</h2>
+            <div className="row" style={{ gap: 6 }}>
+              {unread > 0 && <button className="btn small" onClick={readAll}>Mark all read</button>}
+              <button className="btn small" onClick={() => setOpen(false)}>Hide</button>
+            </div>
+          </div>
+          <div style={{ padding: "4px 14px 12px" }}>
+            {!data?.items?.length && <div className="tiny muted">No notifications.</div>}
+            {data?.items?.map((n: any) => (
+              <div key={n.id} onClick={() => go(n)} style={{ cursor: "pointer", padding: "8px 0", borderBottom: "1px solid var(--border)", opacity: n.is_read ? 0.55 : 1 }}>
+                <div className="row" style={{ gap: 6 }}><span className={`badge ${LEVEL_KIND[n.level] || ""}`}>{n.level}</span><b>{n.title}</b></div>
+                <div className="tiny muted" style={{ marginTop: 3 }}>{n.message}</div>
+                <div className="tiny muted">{when(n.created_at)}</div>
+              </div>))}
+            <button className="btn small" style={{ marginTop: 8 }} onClick={() => { setOpen(false); nav("/automation"); }}>Automation &amp; all notifications</button>
+          </div>
+        </div>)}
+    </>
+  );
+}
+
 function TopBar() {
   const [palette, setPalette] = useState(false);
   const [risk, setRisk] = useState<any>(null);
@@ -230,6 +294,7 @@ function TopBar() {
           : <span className="chip"><span className="d" style={{ background: "var(--good)" }} />RISK LIMITS OK</span>)}
       <span style={{ flex: 1 }} />
       {ver && <span className="tiny muted">v{ver}</span>}
+      <NotificationBell />
       <RunAnalysis />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
@@ -269,6 +334,7 @@ function App() {
             <Route path="/models" element={<ModelIntel />} />
             <Route path="/paper" element={<PaperTrading />} />
             <Route path="/performance" element={<PerformanceCenter />} />
+            <Route path="/automation" element={<AutomationPage />} />
             <Route path="/agents" element={<Agents />} />
             <Route path="/providers" element={<Providers />} />
             <Route path="/settings" element={<Settings />} />

@@ -100,6 +100,16 @@ DEFAULT_SETTINGS: dict = {
     "sources.football_seasons_back": 4,
     "sources.tennis_years_back": 4,
     "automation.refresh_minutes": 0,   # 0 = periodic refresh disabled
+    # --- automation (audit phase 5): every job ends with prepared tickets at most; it never places a bet -----
+    "automation.paused": False,             # True = no scheduled job starts (manual runs still allowed)
+    "automation.settlement_hours": 6,       # results + settlement; 0 = off. Downloads only when something is due
+    "automation.odds_watch_minutes": 15,    # local checks: closing capture, odds moves, value changes; 0 = off
+    "automation.health_hours": 24,          # provider checks (only enabled providers with a key); 0 = off
+    "automation.daily_report": True,        # one report per local day
+    "automation.report_hour": 8,            # local hour (Europe/Belgrade) of the daily report
+    "automation.max_api_calls_per_day": 100,   # cap on external calls by scheduled jobs per local day (0: none)
+    "notifications.desktop": True,          # show notifications as desktop pop-ups (desktop app only)
+    "notifications.min_level": "warning",   # lowest level shown as a pop-up: info | warning | critical
     # --- agents and external providers -------------------------------------
     "agents.max_api_calls_per_run": 20,        # hard cap on external calls in one analysis run (all providers)
     "agents.max_run_seconds": 900,             # wall-clock budget for one run
@@ -155,6 +165,11 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "sources.football_seasons_back": (1, 30),
     "sources.tennis_years_back": (1, 30),
     "automation.refresh_minutes": (0, 1440),
+    "automation.settlement_hours": (0, 48),
+    "automation.odds_watch_minutes": (0, 1440),
+    "automation.health_hours": (0, 168),
+    "automation.report_hour": (0, 23),
+    "automation.max_api_calls_per_day": (0, 5000),
     "agents.max_api_calls_per_run": (0, 200),
     "agents.max_run_seconds": (60, 7200),
     "providers.the_odds_api.max_calls_per_run": (0, 50),
@@ -169,9 +184,11 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
 SETTING_CHOICES: dict[str, tuple[str, ...]] = {
     "filter.devig_method": ("power", "shin", "multiplicative"),
     "llm.language": ("en", "sr"),
+    "notifications.min_level": ("info", "warning", "critical"),
     "providers.the_odds_api.regions": ("eu", "uk", "us", "us2", "au", "eu,uk", "uk,eu"),
 }
 MIN_AUTOMATION_MINUTES = 15
+MIN_ODDS_WATCH_MINUTES = 5
 
 
 class SettingsError(ValueError):
@@ -222,6 +239,9 @@ def validate_settings(values: dict, current: dict | None = None) -> dict:
     rm = merged["automation.refresh_minutes"]
     if 0 < rm < MIN_AUTOMATION_MINUTES:
         raise SettingsError(f"automation.refresh_minutes must be 0 (off) or at least {MIN_AUTOMATION_MINUTES}")
+    ow = merged["automation.odds_watch_minutes"]
+    if 0 < ow < MIN_ODDS_WATCH_MINUTES:
+        raise SettingsError(f"automation.odds_watch_minutes must be 0 (off) or at least {MIN_ODDS_WATCH_MINUTES}")
     if not (merged["tickets.conservative_max_legs"] <= merged["tickets.balanced_max_legs"]
             <= merged["tickets.higher_risk_max_legs"]):
         raise SettingsError("ticket leg limits must satisfy conservative <= balanced <= higher-risk")

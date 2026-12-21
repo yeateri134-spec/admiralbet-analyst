@@ -556,12 +556,66 @@ def final_decision(ctx: AgentContext) -> StepResult:
 
 
 # ------------------------------------------------------------------------------------------- 11 tickets
+SUPERSEDE_MIN_LEAD = timedelta(minutes=10)
+
+
+def _leg_start(db, leg: dict) -> datetime | None:
+    raw = leg.get("start_time")
+    if not raw:
+        row = db.one("SELECT start_time FROM events WHERE id=?", (leg.get("event_id"),))
+        raw = row["start_time"] if row else None
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def supersede_open_proposals(db, run_id, evaluated_event_ids: set, now: datetime | None = None) -> int:
+    """Mark older proposals that a newer analysis replaced as 'superseded'.
+
+    Only tickets still 'proposed' (not accepted or rejected by the user), unsettled, from another run, whose
+    every leg starts more than 10 minutes from now and whose every leg's match this run evaluated again.
+    The row is kept unchanged apart from its status, so the history stays auditable; settlement and the
+    ticket statistics ignore superseded tickets, which prevents counting one proposal several times."""
+    if not evaluated_event_ids:
+        return 0
+    now = now or datetime.now(timezone.utc)
+    ids = []
+    for t in db.query("SELECT id, legs_json FROM tickets WHERE status='proposed' AND result IS NULL AND "
+                      "(run_id IS NULL OR run_id != ?)", (run_id,)):
+        try:
+            legs = json.loads(t["legs_json"]) or []
+        except (TypeError, ValueError):
+            continue
+        if not legs or any(leg.get("event_id") not in evaluated_event_ids for leg in legs):
+            continue
+        starts = [_leg_start(db, leg) for leg in legs]
+        if any(s is None or s - now <= SUPERSEDE_MIN_LEAD for s in starts):
+            continue
+        ids.append(t["id"])
+    n = 0
+    with db.tx() as c:
+        for i in ids:
+            n += c.execute("UPDATE tickets SET status='superseded' WHERE id=? AND status='proposed' AND "
+                           "result IS NULL", (i,)).rowcount
+    return n
+
+
 @agent(name="ticket_optimizer", title="Ticket Optimization",
        role="Builds Conservative / Balanced / Higher-risk tickets and best singles from final selections only, "
             "with correlation control; records qualified selections as paper bets (simulation).",
-       requires=("final", "risk_status", "analysis_run_id"), provides=("tickets", "new_paper_bets"), timeout_s=120)
+       requires=("final", "risk_status", "analysis_run_id"), optional=("candidates",),
+       provides=("tickets", "new_paper_bets"), timeout_s=120)
 def ticket_optimizer(ctx: AgentContext) -> StepResult:
     final = ctx.get("final")
+    # a repeated (e.g. scheduled) run re-proposes tickets for the same matches; the older, still unconfirmed
+    # proposals whose every leg this run re-evaluated are marked 'superseded' so that settlement and the
+    # performance statistics count each proposal once (never deleted, never re-priced)
+    superseded = supersede_open_proposals(ctx.db, ctx.get("analysis_run_id"),
+                                          {c.event_id for c in ctx.opt("candidates", []) or []})
     # paper ledger: the best final selection per event, once per event (correlated selections excluded)
     new_paper = record_qualified(ctx.db, best_per_event(final), ctx.settings)
     validated = strategy_validated(ctx.db)
@@ -589,7 +643,7 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
     return StepResult("ok", output={"tickets": {"stored": stored, "by_category": by_cat, "message": tk["message"]},
                                     "new_paper_bets": new_paper},
                       summary={"tickets": stored, "by_category": by_cat, "new_paper_bets": new_paper,
-                               "message": tk["message"], "pool_size": tk.get("pool_size", 0),
+                               "superseded_proposals": superseded, "message": tk["message"], "pool_size": tk.get("pool_size", 0),
                                "rejected_combinations": {k: v for k, v in rejected.items() if v},
                                "report": rep})
 

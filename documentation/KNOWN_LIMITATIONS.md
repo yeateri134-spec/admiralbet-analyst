@@ -94,6 +94,27 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 14. LightGBM, CatBoost, bayesovski modeli i neuronske mreže nisu testirani. Detekcija drift-a nije
     implementirana. Retrening ide samo ručno, kroz walk-forward i potvrdu verzije.
 
+## Automatizacija (faza 5)
+
+14a. **Raspored radi samo dok je aplikacija otvorena.** Nema Windows servisa ni zadatka u OS-u. Propušteni slotovi se
+    ne nadoknađuju, osim dnevnog izveštaja (pravi se pri sledećem pokretanju, ako je sat izveštaja prošao). Nedovršeni
+    settlement i dnevni izveštaj se nastavljaju pri sledećem pokretanju; prekinuta analiza ostaje „interrupted“.
+14b. **Praćenje kvota je samo lokalno.** Automatsko osvežavanje AdmiralBet kvota nije moguće (nema dozvoljenog
+    automatskog izvora). Posao „Odds and event monitoring“ samo podseća kada treba ručno uvesti cene (closing capture),
+    javlja nestanak vrednosti posle uvoza i pomake na praćenim selekcijama.
+14c. **Prekid posla je kooperativan.** Python nit ne može da se ubije: posao se zaustavlja na sledećem koraku. Ako
+    visi u mrežnom pozivu, staje tek posle timeout-a tog poziva; red je već zatvoren kao `timeout`/`cancelled`, a kasni
+    rezultat se odbacuje.
+14d. **Dnevni limit spoljnih poziva važi za zakazane poslove.** Ručna pokretanja se broje, ali ih limit ne blokira
+    (njih ograničavaju limiti po run-u i po provajderu).
+14e. **Retrening je namerno ručan.** Automatizacija ne trenira i ne aktivira modele (pravilo: nijedan model ne postaje
+    produkcioni samo zbog dobrog backtesta, i parametri se ne menjaju na osnovu nekoliko tiketa).
+14f. **Zamena starijih predloga.** Stariji nepotvrđeni tiket postaje „superseded“ samo ako je nova analiza ponovo
+    procenila sve njegove mečeve, a nijedan ne počinje za manje od 10 minuta. Ostali stari predlozi ostaju i rešavaju
+    se normalno.
+14g. **Desktop pop-up obaveštenja nisu proverena u pravom Windows prozoru** (samo API i prikaz u pregledaču); to je
+    deo faze 6.
+
 ## AI (LLM)
 
 15. **LLM se ne koristi za verovatnoće.** Jedina LLM funkcija je opcioni tekstualni sažetak u prozoru *Why?*.

@@ -291,7 +291,7 @@ def test_migration_v8_and_the_history_keeps_the_conservative_values(tmp_path):
     cols = {r["name"] for r in db.query("PRAGMA table_info(predictions)")}
     hcols = {r["name"] for r in db.query("PRAGMA table_info(prediction_history)")}
     assert {"conservative_prob", "ev_conservative"} <= cols and {"conservative_prob", "ev_conservative"} <= hcols
-    assert migrations.LATEST == 8
+    assert migrations.LATEST >= 8 and 8 in {v for v, _ in migrations.MIGRATIONS}
     db.insert("events", dict(id=1, sport="football", league="E0", home="H1", away="A1",
                              start_time=(NOW + timedelta(days=1)).isoformat(), status="scheduled", source="test",
                              created_at=utcnow()))

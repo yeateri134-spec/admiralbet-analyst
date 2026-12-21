@@ -75,8 +75,8 @@ def _main(argv=None) -> int:
         from .pipeline.training import run_research
         print(json.dumps(run_research(db), indent=2, default=str))
     elif args.cmd == "settle":
-        from .api.main import _settle
-        print(_settle(print))
+        from .pipeline.tasks import settlement_fn
+        print(json.dumps(settlement_fn(print), indent=2, default=str))
     elif args.cmd == "serve":
         import uvicorn
         uvicorn.run("app.api.main:app", host=args.host, port=args.port)

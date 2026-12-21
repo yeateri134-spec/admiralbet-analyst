@@ -842,3 +842,59 @@ Bet365 pre-match 1X2, power de-vig, prag EV 3%. Dokaz o težini modela: w = 0, C
 
 Faza 5 (automatizacija): trajni poslovi i raspored, praćenje kvota, paper automatizacija, settlement, izveštaji i
 obaveštenja, bez automatskog klađenja.
+
+## 17. Status posle faze 5 (automatizacija), 21.12.2026
+
+Samo lokalni podaci, bez plaćenih servisa; QA nije napravio nijedan spoljni zahtev. Testovi: `pytest` **272 passed**
+(+41 u `tests/test_phase5_automation.py`, +1 u `tests/test_pipeline.py`, svi na simuliranim podacima ili simuliranim
+funkcijama poslova; `test_phase5_automation.py` 5 puta zaredom bez greške); `pyflakes`, `tsc` i `npm run build` čisti;
+migracija v8 → v9 proverena na kopiji QA baze iz faze 4; zakazani poslovi i stvarni restart procesa provereni na
+pokrenutom backendu; browser QA bez grešaka (`documentation/TESTING_REPORT.md`, 0d). **M7 je rešen.**
+
+| Stavka | Status | Šta je urađeno | Dokaz (test) |
+|---|---|---|---|
+| Trajni poslovi (M7) | ✅ | Tabela `jobs` (migracija v9): vrsta, okidač, status, pokušaj, rok, log (poslednjih 300 linija, upis najviše jednom u sekundi uz heartbeat), rezultat, greška. **Baza sama** sprečava dva aktivna posla iste vrste (delimični jedinstveni indeks) i dva posla sa istim ključem idempotentnosti. Posao čiji je pokušaj propao oslobađa ključ (zapis ostaje), pa neuspeli dnevni izveštaj može ponovo istog dana | `test_one_active_job_per_kind_is_enforced_by_the_database`, `test_same_idempotency_key_runs_once`, `test_a_failed_key_can_be_tried_again_and_keeps_its_record` |
+| Retry i backoff | ✅ | Samo prolazne greške (mreža, privremeno nedostupan izvor): eksponencijalni backoff (settlement 300 s → 600 s, najviše 3 pokušaja; provera provajdera 2; preuzimanja 3). Odbijen zahtev (401/403/429, robots.txt) i logička greška se ne ponavljaju | `test_retryable_error_is_retried_with_backoff_then_succeeds`, `test_backoff_doubles_each_attempt`, `test_non_retryable_errors_fail_at_once`, `test_max_attempts_are_respected` |
+| Timeout i otkazivanje | ✅ | Rok po vrsti (analiza = rok run-a + 120 s). Posao staje na sledećem koraku; red se zatvara uslovno, pa se kasni rezultat odbacuje. Analiza se zaustavlja sopstvenim mehanizmom orkestratora. **Cancel** na strani Automation; kill switch otkazuje sve aktivne poslove i sprečava čekajući retry | `test_timeout_closes_the_job_and_discards_a_late_result`, `test_timeout_stops_a_cooperative_job`, `test_cancel_a_running_job`, `test_cancel_uses_the_kinds_own_stop_mechanism`, `test_a_retry_does_not_run_after_cancel_or_the_kill_switch`, `test_cancel_all_for_the_kill_switch` |
+| Restart (dokaz koji M7 traži) | ✅ | Pri pokretanju: `running` → `interrupted`; settlement i dnevni izveštaj se nastavljaju u istom redu (sledeći pokušaj), analiza ne; čekajući retry se ponovo zakazuje. Nastavljeni settlement ne rešava ništa dvaput. Provereno i na stvarnom procesu (TESTING_REPORT 0d) | `test_restart_marks_running_jobs_interrupted_and_resumes_only_resumable_kinds`, `test_restart_rearms_a_waiting_retry`, `test_interrupted_settlement_resumes_without_settling_twice` |
+| Raspored | ✅ | 5 zadataka: analiza (podrazumevano isključena, najmanje 15 min), rezultati i settlement (6 h), praćenje kvota i događaja (15 min, najmanje 5), provera provajdera (24 h), dnevni izveštaj (8:05 po Beogradu, uz nadoknadu pri kasnom pokretanju). Pre starta: kill switch → pauza → dnevni limit spoljnih poziva → ima li posla. Isti vremenski slot najviše jednom, i posle restarta | `test_gate_order_kill_switch_pause_cap_then_work`, `test_a_time_slot_runs_once`, `test_schedule_respects_minimum_intervals_and_off` |
+| Pauza / zaustavljanje | ✅ | **Pause automation / Resume** (upis u audit log): nijedan zakazani posao ne počinje, ručno pokretanje ostaje. Kill switch zaustavlja sve, i ručno | `test_paused_tick_starts_no_job`, `test_automation_endpoints` |
+| Kontrolisan broj API poziva | ✅ | `api_usage` po lokalnom danu (Beograd): upisuje se svaki spoljni poziv (provajderi u analizi, preuzimanje rezultata, provera provajdera, ručno preuzimanje). Zakazan posao koji bi mogao da pređe dnevni limit (100) ne počinje. Bez uključenog provajdera analiza i praćenje ne prave nijedan spoljni poziv | `test_external_call_ledger_and_cap`, `test_provider_check_makes_no_call_when_nothing_is_configured`, `test_settlement_job_skips_and_makes_no_call_when_nothing_is_due` |
+| Praćenje kvota i događaja | ✅ lokalno | Podsetnik za closing capture (jednom po meču i prozoru), nestanak vrednosti posle nove cene, značajni pomaci samo na praćenim selekcijama, dnevni limit gubitka. **Automatsko osvežavanje AdmiralBet kvota nije moguće** (nema dozvoljenog automatskog izvora; samo ručni uvoz) | `test_odds_watch_reminds_about_closing_capture_once_and_makes_no_external_call`, `test_odds_watch_reports_a_value_change_once` |
+| Settlement bez duplikata | ✅ | Preuzima rezultate samo kad meč čeka. Jedna transakcija po događaju; događaj, predikcije i tiketi se menjaju uslovnim UPDATE-om, pa dva istovremena settlement-a rešavaju sve tačno jednom. Prolazna greška izvora → retry; odbijen izvor → bez ponavljanja | `test_settling_twice_or_concurrently_settles_once`, `test_settlement_job_asks_for_a_retry_on_a_source_error_but_not_on_the_last_attempt`, `test_settlement_job_does_not_retry_a_refused_source` |
+| **Duplirani tiketi u statistici (nova greška, ispravljena)** | ✅ | Ponovljena analiza je pravila nove „proposed“ tikete za iste mečeve, a settlement i statistika su rešavali i brojali svaki, pa bi raspored umnožio isti predlog. Sada se stariji nepotvrđeni predlog čije je sve noge nova analiza ponovo procenila (a nijedna ne počinje za < 10 min) označava **superseded**: red ostaje, ne rešava se i ne broji. Prihvaćeni tiketi ostaju. Odluka je moguća samo na otvorenom tiketu (inače 409) | `test_a_newer_analysis_supersedes_older_proposals_only_when_it_re_evaluated_every_leg`, `test_settlement_and_statistics_ignore_superseded_tickets`, `test_rerun_supersedes_the_earlier_proposals_and_keeps_one_live_set`, `test_ticket_decision_only_on_open_tickets` |
+| Paper automatizacija | ✅ (postojeće + raspored) | Paper opklade nastaju u analizi (jedna po događaju, pre početka, hash lanac) i rešavaju se zakazanim settlement-om. Ponovljena analiza ne pravi novu paper opkladu ni duplu predikciju. Validacija ostaje NOT VALIDATED dok svi kriterijumi ne prođu | `test_rerun_supersedes_the_earlier_proposals_and_keeps_one_live_set` |
+| Dnevni izveštaj | ✅ | Jedan po lokalnom danu, nepromenljiv (okidači) sa SHA-256; analiza, TRACKED, PAPER i REAL odvojeno, closing capture, poslovi i greške, spoljni pozivi, šta traži pažnju; Markdown | `test_daily_report_once_per_day_append_only_and_separated`, `test_daily_report_lists_failed_jobs_as_needing_attention` |
+| Obaveštenja | ✅ | Tabela `alerts` proširena (naslov, ključ deduplikacije, link, isporučeno); nivoi info / warning / critical; zvonce u traci; desktop pop-up jednom, od podešenog nivoa (najviše 5 odjednom). Ne sadrže ključeve ni predlog uloga | `test_notifications_are_deduplicated_and_shown_on_the_desktop_once`, `test_desktop_pop_ups_are_capped_and_can_be_turned_off`, `test_notification_report_and_usage_endpoints` |
+| Retrening | namerno ručno | Automatizacija ne trenira i ne aktivira modele (direktiva: model ne postaje produkcioni samo zbog dobrog backtesta, parametri se ne menjaju posle nekoliko tiketa) | — |
+| UI | ✅ | Nova strana **Automation** (stanje, Pause/Resume, raspored, Run now, podešavanja, obaveštenja, istorija poslova sa logom i Cancel, dnevni izveštaji); zvonce i desktop pop-up; JobButton prati i čekanje na retry | browser QA (TESTING_REPORT 0d) |
+
+Greške nađene u QA i ispravljene: (1) završena analiza je beležena kao `skipped`, jer njen rezultat ima listu
+preskočenih mečeva pod ključem `skipped`; (2) neuspeli posao je zadržavao ključ idempotentnosti; (3) izveštaj je
+brojao sopstveni posao.
+
+### Status po pet kategorija posle faze 5 (samo promenjene komponente)
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| Trajni poslovi, retry, timeout, otkazivanje, restart | ✅ | ✅ | ⚠️ stvaran restart procesa na kopiji baze; dugotrajan rad (dani) nije posmatran | — (mehanika, ne model) | ⚠️ |
+| Raspored, pauza, limit spoljnih poziva | ✅ | ✅ | ⚠️ zakazani poslovi pokrenuti sami na kopiji baze (praćenje, izveštaj); preuzimanje i provera provajdera po rasporedu nisu pokrenuti (bez spoljnih zahteva u QA) | — | ⚠️ |
+| Praćenje kvota (lokalno) | ✅ | ✅ | ❌ nema stvarnih AdmiralBet cena u QA bazi | — | ⚠️ |
+| Settlement bez duplikata, zamena predloga | ✅ | ✅ | ⚠️ settlement na stvarnim rezultatima proveren u ranijim fazama; zamena samo na simuliranim podacima | — | ⚠️ |
+| Dnevni izveštaj | ✅ | ✅ | ✅ napravljen po rasporedu na kopiji baze | — | ⚠️ |
+| Obaveštenja (zvonce, pop-up) | ✅ | ✅ | ⚠️ zvonce u pregledaču; pop-up u pravom Windows prozoru nije proveren | — | ❌ do Windows testa |
+
+### Otvoreno posle faze 5
+
+* Raspored radi samo dok je aplikacija otvorena (nema servisa u OS-u); propušteni slotovi se ne nadoknađuju, osim
+  dnevnog izveštaja.
+* Prekid posla je kooperativan; posao koji visi u mrežnom pozivu staje tek posle timeout-a tog poziva.
+* Dnevni limit spoljnih poziva važi za zakazane poslove; ručna pokretanja se broje, ali ih ne blokira.
+* Praćenje kvota može samo da podseti na ručni uvoz (nema automatskog AdmiralBet izvora).
+* Desktop pop-up i ceo raspored treba proveriti u Windows aplikaciji (faza 6).
+* M10, L1, L2, L5, L6 iz ranijih faza.
+
+### Sledeći prioritet
+
+Faza 6 (desktop hardening): CSP (M5), M3, provera backup-a i vraćanja, strategija ažuriranja, Windows build i QA
+(uključujući pop-up obaveštenja i rad rasporeda). Potpisivanje instalera traži sertifikat i biće posebno pitanje.

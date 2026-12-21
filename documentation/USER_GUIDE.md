@@ -15,6 +15,7 @@ Najčešći ispravan odgovor je **NO BET**.
 | Pretraga (**Ctrl+K**) | Strane, događaji i predikcije. Strelice biraju, Enter otvara. |
 | `READ-ONLY` | Podsetnik da aplikacija ne postavlja opklade i ne pomera novac. |
 | Status rizika | `RISK LIMITS OK`, broj upozorenja ili `SYSTEM STOPPED` (kill switch). |
+| 🔔 (zvonce) | Nepročitana obaveštenja pozadinskih poslova (od faze 5). Klik otvara listu; klik na stavku vodi na stranu na koju se odnosi. Boja: žuto za *warning*, crveno za *critical*. U desktop aplikaciji se svako novo obaveštenje od podešenog nivoa prikaže i kao sistemski pop-up, samo jednom. |
 | **RUN FULL AI ANALYSIS** | Pokreće ceo lanac agenata (vidi niže). Otvara panel sa napretkom i dugmetom **Stop run**. |
 
 ## Tipičan dan
@@ -27,7 +28,10 @@ Najčešći ispravan odgovor je **NO BET**.
    Svaki uvoz ostaje u **Import history** sa SHA-256 otiskom sadržaja.
 2. **RUN FULL AI ANALYSIS**: izaberite vremenski prozor (npr. 48 h) i pokrenite analizu. Panel prikazuje svakog
    agenta redom. **Stop run** prekida analizu, a delimični rezultat se odbacuje.
-3. Na kraju stiže obaveštenje sa rezultatom: broj kvalifikovanih selekcija i tiketa, ili **NO BET**.
+3. Na kraju stiže obaveštenje sa rezultatom: broj kvalifikovanih selekcija i tiketa, ili **NO BET**. Ako ponovo
+   pokrenete analizu (ručno ili po rasporedu), stariji nepotvrđeni tiketi za iste mečeve dobijaju status
+   **superseded**: ne rešavaju se i ne ulaze u statistiku, da se isti predlog ne bi brojao više puta. Tiket koji ste
+   prihvatili ostaje.
 4. **Value Bets** i **AI Ticket Builder**: pregled. Dugme **Why?** objašnjava svaku selekciju: kvota, procena
    modela, EV, razlozi i izvori podataka.
 5. **Pre početka mečeva sa paper opkladom ili kvalifikovanom selekcijom**: otvorite **Odds Intelligence → Closing
@@ -38,7 +42,7 @@ Najčešći ispravan odgovor je **NO BET**.
    **Performance Center → Real** (*Won*, *Lost*, *Void*). Ako je tiket dobijen, a jedna noga je vraćena (push/void),
    izaberite **Won (void leg)…** i upišite kvotu koju je kladionica stvarno isplatila.
 
-## Strane (18)
+## Strane (19)
 
 ### Overview
 * **Dashboard**: sažetak poslednje analize, broj kvalifikovanih selekcija, upozorenja, status modela i podataka.
@@ -117,6 +121,28 @@ Najčešći ispravan odgovor je **NO BET**.
   opklada i 95% CI iznad nule.
 
 ### System
+* **Automation** (od faze 5): zakazani poslovi i njihovo stanje.
+  * Traka stanja: **ACTIVE**, **PAUSED** ili **SYSTEM STOPPED** (kill switch). **Pause automation** zaustavlja
+    pokretanje zakazanih poslova (oni koji rade se završe); ručno pokretanje i dalje radi. **Resume** ih vraća.
+  * **Schedule**: pet zadataka. *Analysis* (podrazumevano isključena), *Results and settlement* (na 6 h; preuzima
+    rezultate samo kad neki meč čeka rešenje), *Odds and event monitoring* (na 15 min; samo lokalne provere: podseća
+    na closing capture, javlja nestanak vrednosti i pomake na praćenim selekcijama, i dnevni limit gubitka),
+    *Provider checks* (na 24 h; samo provajderi koje ste uključili sa ključem) i *Daily report* (jednom dnevno, u
+    podešeni sat po beogradskom vremenu). Za svaki: sledeće pokretanje, poslednja provera i razlog ako posao nije
+    pokrenut, poslednji posao, greške u 24 h i **Run now**.
+  * Pre svakog zakazanog posla proverava se redom: kill switch, pauza, dnevni limit spoljnih poziva, ima li posla.
+    Isti vremenski slot se ne izvršava dva puta, ni posle restarta.
+  * **Schedule & notification settings**: intervali (0 = isključeno), sat dnevnog izveštaja, dnevni limit spoljnih
+    poziva zakazanih poslova (100), desktop pop-up i najniži nivo pop-up-a (*warning*).
+  * **Job history**: svi poslovi (i analiza, preuzimanja i trening) sa statusom (*done*, *skipped*, *failed*,
+    *timeout*, *cancelled*, *interrupted*, *retry wait*), pokušajem i logom. **Cancel** zaustavlja posao na
+    sledećem koraku ili otkazuje čekanje na ponovni pokušaj.
+  * **Daily reports**: jedan izveštaj dnevno (analiza, TRACKED, PAPER i REAL odvojeno, closing capture, poslovi,
+    spoljni pozivi, šta traži pažnju). Izveštaj se ne može menjati (proverava se kontrolna suma). **Save as
+    Markdown** ga čuva u folder exports.
+  * Automatizacija se završava pripremljenim tiketima i izveštajima. Nikad ne postavlja opkladu.
+  * Raspored radi samo dok je aplikacija otvorena. Nedovršeni settlement i izveštaj se nastave pri sledećem
+    pokretanju; prekinuta analiza se ne nastavlja.
 * **AI Agents**: poslednji run-ovi i koraci svakog agenta (trajanje, API pozivi, upozorenja). Tu su i *ugovori*
   agenata: šta svaki sme. Samo statistički agent *Value Detection* sme da postavlja verovatnoće. LLM nikad ne
   postavlja verovatnoće.
@@ -131,12 +157,13 @@ Najčešći ispravan odgovor je **NO BET**.
   * value filter i završne provere;
   * budžeti agenata (maksimalan broj API poziva i trajanje run-a);
   * AI sažeci;
-  * automatizacija;
+  * izvori podataka (raspored automatizacije je na strani **Automation**);
   * sistem: self-test, logovi, backup/restore, folderi, provera ažuriranja.
 
 ## Kill switch i limiti
 
-* **STOP SYSTEM** odmah zaustavlja analizu, automatizaciju i preporuke, uključujući run koji je u toku.
+* **STOP SYSTEM** odmah zaustavlja analizu, automatizaciju i preporuke, uključujući run koji je u toku. Otkazuje i
+  sve pozadinske poslove koji rade ili čekaju ponovni pokušaj.
 * Kada se dostigne dnevni limit gubitka, nema novih predloga uloga tog dana, a gornja traka prikazuje
   upozorenje.
 * Nema Martingale sistema, nema jurenja gubitaka, nema automatskih uplata ni opklada.

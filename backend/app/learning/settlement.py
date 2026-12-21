@@ -92,15 +92,21 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
         if res is None:
             continue
         hg, ag = res
-        db.execute("UPDATE events SET status='finished', home_score=?, away_score=? WHERE id=?", (hg, ag, e["id"]))
-        settled_events += 1
-        for p in db.query("SELECT * FROM predictions WHERE event_id=? AND result IS NULL", (e["id"],)):
-            won = outcome_won(p["market"], p["selection"], p["line"], hg, ag)
-            co = closing_odds(db, e["id"], p["market"], p["selection"], p["line"], e["start_time"], gap)
-            db.execute("UPDATE predictions SET result=?, won=?, closing_odds=?, settled_at=? WHERE id=?",
-                       ("push" if won is None else ("won" if won else "lost"), None if won is None else int(won),
-                        co, utcnow(), p["id"]))
-            settled_preds += 1
+        # One transaction per event, and every write is conditional on nothing being settled yet: two settlement
+        # runs at the same time (or a retry after a crash) cannot settle anything twice (audit phase 5).
+        with db.tx() as c:
+            if c.execute("UPDATE events SET status='finished', home_score=?, away_score=? WHERE id=? AND "
+                         "status='scheduled'", (hg, ag, e["id"])).rowcount != 1:
+                continue
+            settled_events += 1
+            for p in [dict(r) for r in c.execute("SELECT * FROM predictions WHERE event_id=? AND result IS NULL",
+                                                 (e["id"],)).fetchall()]:
+                won = outcome_won(p["market"], p["selection"], p["line"], hg, ag)
+                co = closing_odds(db, e["id"], p["market"], p["selection"], p["line"], e["start_time"], gap)
+                settled_preds += c.execute(
+                    "UPDATE predictions SET result=?, won=?, closing_odds=?, settled_at=? WHERE id=? AND result IS NULL",
+                    ("push" if won is None else ("won" if won else "lost"), None if won is None else int(won),
+                     co, utcnow(), p["id"])).rowcount
     # tickets
     settled_tickets = 0
     for t in db.query("SELECT * FROM tickets WHERE status IN ('proposed','accepted_by_user') AND result IS NULL"):
@@ -127,9 +133,8 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
                 payout = None
         else:
             continue
-        db.execute("UPDATE tickets SET result=?, payout_odds=?, settled_at=? WHERE id=?",
-                   (result, payout, utcnow(), t["id"]))
-        settled_tickets += 1
+        settled_tickets += db.execute("UPDATE tickets SET result=?, payout_odds=?, settled_at=? WHERE id=? AND "
+                                      "result IS NULL", (result, payout, utcnow(), t["id"])).rowcount
     from .paper import settle_paper
     settled_paper = settle_paper(db)
     log(f"settled {settled_events} events, {settled_preds} predictions, {settled_tickets} tickets, "

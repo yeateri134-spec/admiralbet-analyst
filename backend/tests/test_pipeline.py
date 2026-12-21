@@ -95,3 +95,52 @@ def test_settlement_flow(env):
     ("SPREAD", "1", -5.5, 100, 96, False), ("TOTAL", "O", 200.0, 100, 100, None)])
 def test_outcomes(m, s, l, hg, ag, exp):
     assert settlement.outcome_won(m, s, l, hg, ag) is exp
+
+
+# ---------------------------------------------------------------- audit phase 5: repeated runs (SIMULATED data)
+def _rerun_offer(df):
+    start = (datetime.now(timezone.utc) + timedelta(days=1)).astimezone(timezone(timedelta(hours=1)))
+    teams = sorted(set(df["home"]))
+    rows = ["sport,league,start_time,home,away,market,selection,line,odds"]
+    for i in range(0, 16, 2):
+        for sel, o in (("1", 2.60), ("X", 3.40), ("2", 2.90), ("3+", 2.05), ("0-2", 1.80)):
+            rows.append(f"football,SIM League,{start.strftime('%Y-%m-%d %H:%M')},{teams[i]},{teams[i + 1]},,{sel},,{o}")
+    p = ManualImportProvider()
+    assert not p.import_text("\n".join(rows)).errors
+    return p.fetch_offers()
+
+
+def test_rerun_supersedes_the_earlier_proposals_and_keeps_one_live_set(env):
+    db, df, _ = env
+    store_offers(db, _rerun_offer(df))
+    first = daily.run_daily_analysis(db, log=lambda *a: None)
+    # a SIMULATED proposal of the first run on two of the offered matches (whether the model qualifies anything
+    # on simulated data is not the point here)
+    evs = db.query("SELECT id, start_time FROM events ORDER BY id LIMIT 2")
+    run1 = db.one("SELECT MAX(id) id FROM analysis_runs")["id"]
+    db.insert("tickets", dict(run_id=run1, created_at="sim", category="balanced", total_odds=6.0, est_prob=0.2,
+                              est_ev=0.05, legs_json=json.dumps([{"event_id": e["id"], "market": "1X2", "selection": "1",
+                                                                  "line": None, "start_time": e["start_time"]}
+                                                                 for e in evs])))
+    second = daily.run_daily_analysis(db, log=lambda *a: None)
+    assert second["events_analysed"] >= 8
+    assert "error" not in first and "error" not in second
+    runs = [r["id"] for r in db.query("SELECT id FROM analysis_runs ORDER BY id")]
+    by_run = {rid: db.query("SELECT status FROM tickets WHERE run_id=?", (rid,)) for rid in runs}
+    # the first run's proposals (if it made any) were all replaced: every leg was re-evaluated by run 2
+    assert by_run[runs[0]] and all(t["status"] == "superseded" for t in by_run[runs[0]])
+    assert all(t["status"] == "proposed" for t in by_run[runs[-1]])
+    live = db.one("SELECT COUNT(*) n FROM tickets WHERE status IN ('proposed','accepted_by_user')")["n"]
+    assert live == len(by_run[runs[-1]])
+    step = db.one("SELECT output_json FROM agent_steps WHERE agent='ticket_optimizer' ORDER BY id DESC LIMIT 1")
+    assert step is not None
+    from app.learning.reports import performance
+    assert performance(db)["tickets"] == []        # nothing settled yet, and superseded ones never will be
+    # predictions are not duplicated by the rerun either (one row per event/market/selection/line)
+    dup = db.one("SELECT COUNT(*) n FROM (SELECT event_id, market, selection, IFNULL(line,-999) l, COUNT(*) c "
+                 "FROM predictions GROUP BY 1,2,3,4 HAVING c > 1)")["n"]
+    assert dup == 0
+    # and paper bets stay one per event
+    assert db.one("SELECT COUNT(*) n FROM paper_bets")["n"] == db.one("SELECT COUNT(DISTINCT event_id) n FROM paper_bets")["n"]
+    print(json.dumps({"tickets_run1": len(by_run[runs[0]]), "tickets_run2": len(by_run[runs[-1]]),
+                      "qualified": [first.get("qualified_bets"), second.get("qualified_bets")]}))

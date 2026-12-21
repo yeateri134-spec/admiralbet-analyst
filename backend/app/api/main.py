@@ -27,11 +27,11 @@ from ..db import get_db
 from ..domain import MARKETS, selection_label
 from ..learning.registry import promote
 from ..learning.reports import INSUFFICIENT, performance
-from ..learning.settlement import settle
 from ..odds_monitor.monitor import detect_moves, odds_history
 from ..pipeline import context
-from ..pipeline.daily import run_daily_analysis
-from ..pipeline.jobs import Automation, get_job, list_jobs, start_job
+from ..pipeline import automation as automation_mod
+from ..pipeline import tasks
+from ..pipeline.jobs import RUNNER, get_job, list_jobs, start_job
 from ..pipeline.training import train_football, train_tennis
 from ..risk_management.risk import AlreadySettled, RiskManager
 from ..core import backup as backup_mod
@@ -41,25 +41,10 @@ from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
 from ..core.migrations import current_version
 from ..core.security import LocalOnlyMiddleware, api_token
 from .routes_agents import router as agents_router
+from .routes_automation import router as automation_router
 from .routes_ui import router as ui_router
 
-automation: Automation | None = None
-
-
-def _refresh(log):
-    return run_daily_analysis(get_db(), log=log, trigger="scheduled")
-
-
-def _settle(log):
-    db = get_db()
-    s = db.get_settings()
-    try:
-        FootballDataUK().download(list(s["sources.football_leagues"]), seasons_for(0), log=log)
-    except Exception as e:  # noqa: BLE001
-        log(f"football results refresh failed: {e}")
-    context.invalidate()
-    d = context.load_datasets()
-    return settle(db, d["football"], d["tennis"], log=log)
+automation: automation_mod.Automation | None = None
 
 
 @asynccontextmanager
@@ -79,15 +64,23 @@ async def lifespan(app: FastAPI):
     n = mark_interrupted(db)
     if n:
         log_.warning(f"{n} analysis run(s) were interrupted when the app last closed; marked as interrupted")
-    automation = Automation(db, _refresh, _settle)
+    automation_mod.register_jobs()
+    rec = RUNNER.recover()
+    if rec["interrupted"] or rec["retries_rearmed"]:
+        log_.warning(f"jobs after restart: {rec['interrupted']} interrupted, resumed {rec['resumed']}, "
+                     f"{rec['retries_rearmed']} retries re-armed")
+    automation = automation_mod.Automation(db)
+    automation_mod.CURRENT = automation
     yield
     automation.shutdown()
+    automation_mod.CURRENT = None
     log_.info("backend stopped")
 
 
 APP_VERSION = "0.2.0"
 app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan)
 app.include_router(agents_router)
+app.include_router(automation_router)
 app.include_router(ui_router)
 app.add_middleware(LocalOnlyMiddleware)
 
@@ -394,7 +387,15 @@ class Decision(BaseModel):
 def ticket_decision(ticket_id: int, d: Decision):
     if d.decision not in ("accepted_by_user", "rejected_by_user"):
         raise HTTPException(400, "invalid decision")
-    get_db().execute("UPDATE tickets SET status=? WHERE id=?", (d.decision, ticket_id))
+    # only an open, unsettled ticket can be decided on: a settled one is final, and a superseded proposal was
+    # replaced by a newer analysis of the same matches (decide on the newer ticket instead)
+    n = get_db().execute("UPDATE tickets SET status=? WHERE id=? AND result IS NULL AND status IN "
+                         "('proposed','accepted_by_user','rejected_by_user')", (d.decision, ticket_id)).rowcount
+    if n != 1:
+        row = get_db().one("SELECT status, result FROM tickets WHERE id=?", (ticket_id,))
+        if not row:
+            raise HTTPException(404, "ticket not found")
+        raise HTTPException(409, f"ticket is {row['result'] or row['status']}; it can no longer be decided on")
     return {"ok": True, "note": "Recorded only. Place the ticket yourself on AdmiralBet if you decide to play it."}
 
 
@@ -573,6 +574,7 @@ def risk_status():
 @app.post("/api/system/stop")
 def stop():
     st = RiskManager(get_db()).set_stopped(True)
+    st["jobs_cancelled"] = RUNNER.cancel_all("system stopped (kill switch)")
     if automation:
         automation.reconfigure()
     return st
@@ -591,7 +593,8 @@ def start():
 def analysis_run(hours: int = 72):
     if get_db().get_settings()["risk.system_stopped"]:
         raise HTTPException(409, "System is stopped (kill switch).")
-    return start_job("analysis", lambda log: run_daily_analysis(get_db(), hours, log=log))
+    s = get_db().get_settings()
+    return start_job("analysis", tasks.analysis_fn(hours, "manual"), timeout_s=float(s["agents.max_run_seconds"]) + 120)
 
 
 @app.get("/api/analysis/runs")
@@ -663,12 +666,23 @@ def research_studies():
 
 @app.post("/api/settle")
 def settle_now():
-    return start_job("settlement", _settle)
+    if get_db().get_settings()["risk.system_stopped"]:
+        raise HTTPException(409, "System is stopped (kill switch).")
+    return start_job("settlement", tasks.settlement_fn)
 
 
 @app.get("/api/jobs")
-def jobs():
-    return list_jobs()
+def jobs(limit: int = 50, kind: str | None = None):
+    return list_jobs(limit, kind)
+
+
+@app.post("/api/jobs/{jid}/cancel")
+def job_cancel(jid: str):
+    j = RUNNER.cancel(jid)
+    if not j:
+        raise HTTPException(404)
+    audit(get_db(), "job.cancel", {"job": jid, "kind": j["kind"]})
+    return j
 
 
 @app.get("/api/jobs/{jid}")
@@ -696,7 +710,9 @@ def data_download(sport: str):
         raise HTTPException(400, "football or tennis")
 
     def run(log):
+        from ..core import api_usage
         r = fn(log)
+        api_usage.charge(get_db(), "football_data_uk" if sport == "football" else "tennis_data_uk", len(r["files"]))
         context.invalidate()
         return r
     return start_job(f"download-{sport}", run)

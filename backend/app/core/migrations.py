@@ -278,7 +278,56 @@ def _m8(conn: sqlite3.Connection) -> None:
         _add_column(conn, table, "ev_conservative", "REAL")
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8)]
+def _m9(conn: sqlite3.Connection) -> None:
+    """Automation (audit phase 5, finding M7): background jobs are persisted with their state, attempts, log and an
+    idempotency key; the database itself allows one active job per kind and one job per idempotency key. External
+    calls are counted per local day. Alerts become notifications (title, de-duplication key, desktop delivery).
+    Daily reports are append-only, one per local day."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        trigger TEXT NOT NULL DEFAULT 'manual',   -- manual | scheduled | resume
+        status TEXT NOT NULL,                     -- running | retry_wait | done | failed | timeout | cancelled | interrupted
+        attempt INTEGER NOT NULL DEFAULT 1,
+        max_attempts INTEGER NOT NULL DEFAULT 1,
+        idempotency_key TEXT,
+        created_at TEXT NOT NULL,
+        started_at TEXT, finished_at TEXT, heartbeat_at TEXT, next_retry_at TEXT,
+        timeout_s REAL,
+        cancel_requested INTEGER NOT NULL DEFAULT 0,
+        result_json TEXT, error TEXT, log TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_jobs_one_active_per_kind ON jobs(kind) WHERE status IN ('running', 'retry_wait');
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_jobs_idempotency ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_jobs_created ON jobs(created_at);
+    CREATE TABLE IF NOT EXISTS api_usage (
+        day TEXT NOT NULL,                        -- local day (Europe/Belgrade)
+        source TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, source)
+    );
+    CREATE TABLE IF NOT EXISTS daily_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        report_json TEXT NOT NULL,
+        sha256 TEXT NOT NULL
+    )
+    """)
+    for col, decl in (("title", "TEXT"), ("dedup_key", "TEXT"), ("delivered_at", "TEXT"), ("link", "TEXT")):
+        _add_column(conn, "alerts", col, decl)
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_alerts_dedup ON alerts(dedup_key) WHERE dedup_key IS NOT NULL")
+    for trig in (
+        """CREATE TRIGGER IF NOT EXISTS daily_reports_immutable BEFORE UPDATE ON daily_reports
+           BEGIN SELECT RAISE(ABORT, 'daily reports are append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS daily_reports_no_delete BEFORE DELETE ON daily_reports
+           BEGIN SELECT RAISE(ABORT, 'daily reports are append-only'); END""",
+    ):
+        conn.execute(trig)
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9)]
 LATEST = MIGRATIONS[-1][0]
 
 

@@ -8,9 +8,8 @@ from fastapi import APIRouter, HTTPException
 from ..agents.orchestrator import contracts, request_stop, run_detail
 from ..core import secrets as secrets_mod
 from ..db import get_db
-from ..pipeline.daily import run_daily_analysis
 from ..pipeline.jobs import start_job
-from ..providers import api_football, registry, the_odds_api
+from ..providers import registry, the_odds_api
 from ..providers.base import CallMeter, ProviderError
 
 router = APIRouter()
@@ -31,7 +30,9 @@ def agents_run(hours: int = 72):
         raise HTTPException(400, "hours must be between 1 and 336")
     if get_db().get_settings()["risk.system_stopped"]:
         raise HTTPException(409, "System is stopped (kill switch).")
-    return start_job("analysis", lambda log: run_daily_analysis(get_db(), hours, log=log, trigger="manual"))
+    from ..pipeline import tasks
+    return start_job("analysis", tasks.analysis_fn(hours, "manual"),
+                     timeout_s=float(get_db().get_settings()["agents.max_run_seconds"]) + 120)
 
 
 @router.get("/api/agents/runs")
@@ -83,19 +84,14 @@ def providers_health(limit: int = 100):
 @router.post("/api/providers/{key}/check")
 def provider_check(key: str):
     """User-triggered connectivity check. Uses one request of the provider's quota."""
+    from ..core import api_usage
     db = get_db()
-    meter = CallMeter(limit=1)
     try:
-        if key == "the_odds_api":
-            n = len(the_odds_api.TheOddsAPI(db, secrets_mod.get_secret(key) or "", meter).sports())
-            return {"provider": key, "ok": True, "message": f"{n} sports listed"}
-        if key == "api_football":
-            from datetime import date
-            r = api_football.APIFootball(db, secrets_mod.get_secret(key) or "", meter).fixtures_on(date.today().isoformat())
-            return {"provider": key, "ok": True, "message": f"{len(r['fixtures'])} fixtures today"}
-    except ProviderError as e:
-        return {"provider": key, "ok": False, "message": str(e)}
-    raise HTTPException(400, "no connectivity check for this provider")
+        r = registry.check(db, key)
+    except KeyError:
+        raise HTTPException(400, "no connectivity check for this provider")
+    api_usage.charge(db, key, r.pop("calls", 0))
+    return r
 
 
 @router.get("/api/providers/the_odds_api/sports")

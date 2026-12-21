@@ -4,6 +4,51 @@ Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit 
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
 
+## 0d. Audit phase 5 (automation), 2026-12-21
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` | **272 passed** in 91 s (230 after phase 4 + 41 in `test_phase5_automation.py` + 1 in `test_pipeline.py`) |
+| `test_phase5_automation.py` repeated 5 times (it uses threads and short timeouts) | 41 passed every time (6.9–7.2 s) |
+| `python -m pyflakes app tests/test_phase5_automation.py tests/test_pipeline.py`, `npx tsc --noEmit`, `npm run build` | clean |
+| Migration v8 → v9 on a copy of the phase 4 simulated QA database | version 9; tables `jobs`, `api_usage`, `daily_reports`; indexes `ux_jobs_one_active_per_kind`, `ux_jobs_idempotency`, `ux_alerts_dedup`; the 6 existing tickets kept; `PRAGMA integrity_check` ok |
+| Scheduler on a running backend (copy of that database, scratch port; results download and provider checks switched off so no external request was made) | odds monitoring started by itself at its first slot (60 s after start), daily report by the catch-up job (start after the report hour): both `done`, trigger `scheduled`; 1 notification ("Daily report …", info); "Run now" started a separate manual job (no slot key). One run per slot is shown by `test_a_time_slot_runs_once`, not by this QA |
+| Real process restart (backend stopped, two job rows left `running` — marked SIMULATED in their log — then started again) | startup log: "jobs after restart: 2 interrupted, resumed ['crash-settle'], 0 retries re-armed"; the settlement job ran again as attempt 2 (trigger `resume`) and ended `skipped` ("nothing to settle"); the analysis job stayed `interrupted` (analysis is never resumed) |
+| Analysis run through the API on that copy (no dataset or model there) | 0 events evaluated, NO BET; `superseded_proposals: 0`: the 6 older proposals stay proposed because nothing re-evaluated their matches (correct: only a run that re-evaluated every leg replaces a proposal) |
+| Browser QA (Playwright, Chromium) | Automation page: state banner, 4 tiles, schedule with next run / last check / last job, Run now, settings form, notifications, job history with log modal, daily reports list; Pause shows "No scheduled job starts", Resume restores; daily report modal shows TRACKED, PAPER, REAL separately, "checksum OK" and "never added together"; bell drop-down lists the notification; Settings links to the Automation page; Tickets, Odds and Dashboard still render; no page or console errors |
+
+What the phase 5 tests prove (all with simulated data or simulated job functions, marked as such): one active job
+per kind enforced by the database index itself; one job per idempotency key, while a key whose job failed can be
+tried again; retry only for retryable errors, with doubling backoff (10 s → next attempt about 10 s later) and the
+attempt limit; a refused source (`SourceBlocked`) and a logic error fail at once; a timeout closes the job and a
+result that arrives later is discarded; cancel stops a running job at its next log line, cancels a waiting retry,
+and the kill switch prevents a pending retry; restart: running → interrupted, settlement resumed, analysis not,
+a waiting retry re-armed; two concurrent settlements of the same match settle it exactly once, and a resumed
+settlement after a crash finds nothing left to settle and downloads nothing; the scheduler's gate order (kill switch,
+pause, daily call cap, work to do); one run per time slot; the call ledger is per Belgrade day; notifications are
+de-duplicated, each desktop pop-up is returned once and only from the configured level; the closing-capture
+reminder and a value change are reported once; the daily report is stored once per day, cannot be changed or
+deleted, keeps TRACKED / PAPER / REAL apart and exports to Markdown; a newer analysis supersedes only proposals
+whose every leg it re-evaluated (not the user's accepted ones, not legs starting within 10 minutes) and settlement
+and the ticket statistics ignore superseded tickets; a decision is accepted only on an open ticket; the API
+endpoints. `test_pipeline.py::test_rerun_supersedes_the_earlier_proposals_and_keeps_one_live_set` runs the real
+orchestrator twice on a simulated offer: the first run's proposal is superseded, no prediction is duplicated and
+paper bets stay one per event.
+
+Found and fixed during QA: (1) a finished analysis was recorded as `skipped` because its summary lists skipped events
+under the key `skipped` (only a reason text now means skipped; regression test added); (2) a failed job kept its
+idempotency key, so a failed daily report could not be made again that day (the key is now released, the failed
+record kept); (3) the report counted its own running job.
+
+QA incident (no effect on data): the first QA backend was started with `ABA_DATA_DIR` but without `ABA_DB_PATH`, so
+it opened the repository's local development database (`data/analyst.sqlite3`, gitignored, empty: 0 rows in every
+table) instead of the copy. It was stopped before its first scheduled job; it had only applied migrations 7–9
+(additive). Verified read-only afterwards: no job, notification, report, ticket or audit row.
+
+Not run in phase 5: a results download or provider check by the scheduler (switched off in QA to make no external
+request; both paths are covered by tests with simulated sources); desktop pop-ups in the real Tauri window and any
+Windows test (phase 6); a long-running schedule (hours or days).
+
 ## 0c. Audit phase 4 (value and ticket engine), 2026-12-20
 
 | Check | Result |
