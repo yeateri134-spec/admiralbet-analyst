@@ -4,6 +4,43 @@ Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit 
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
 
+## 0g. Automated Windows user walk-through, 2026-12-21
+
+`desktop/scripts/windows-user-test.ps1` does on a new, disposable Windows machine (GitHub Actions, Windows Server 2025
+with a desktop session) what a user does with the application, by clicking. It is a virtual machine in the cloud, **not
+a physical PC with Windows 10/11**. Simulated input: a made-up API key and a budget of 137; the database is empty.
+
+| Step | Result |
+|---|---|
+| Machine without WebView2 | WebView2 158 removed first; **the installer brought WebView2 159** |
+| Installer wizard | all 4 pages clicked, version 0.3.0 registered, Start menu shortcut created |
+| Start from the Start menu | backend healthy, window works |
+| Settings | version, schema v10 and "credential store available" shown; self-test passes; "Open data folder" opens the folder in Explorer |
+| **Real Windows Credential Manager** | a key saved in Data Providers is listed by `cmdkey`; its value is in no readable file of the data folder or the window profile (11 profile files were locked by the running browser and not read) and not on the page; Remove deletes it |
+| Backup | create, verify and restore from the window; the safety copy is made |
+| RUN FULL AI ANALYSIS on an empty database | ends in **NO BET** |
+| Second start | brings the minimised window back; still one application and one backend |
+| Close, restart, End task | no backend process left; the saved budget survives |
+| Uninstaller wizard | "Delete the application data" is offered and off by default; program removed, database kept; the reinstalled application finds it |
+| Windows notification | **received by Windows** (it is in the notification history with its text). **Not seen on the screen**: the machine draws no banners at all (Windows reports "quiet time", the first hour of a new account), and a control notification from Windows PowerShell was not drawn either |
+| SmartScreen | opening the downloaded, unsigned installer through Explorer shows "Windows protected your PC … More info / Don't run". SmartScreen is off on CI images, so the script turned it on, as it is on an ordinary PC |
+
+| Run | Result |
+|---|---|
+| [50900891028](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50900891028) | failed: 1 passed, 4 failed, 1 not run. The script did not click the installer (a fault in the script) |
+| [50902790033](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50902790033) | failed: 32 passed, 1 failed (notification not seen on the screen), 1 not run (SmartScreen) |
+| [50903957523](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50903957523) | 32 passed, 0 failed, 2 not run. The control notification shows that this machine draws none |
+| [50904904613](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50904904613) | **33 passed, 0 failed, 1 not run** (the notification on the screen) |
+
+These runs used the installer of run 50896318357. The walk-through is now the second job of
+`.github/workflows/desktop-windows.yml` and runs after every installer build.
+
+Problems found while writing it, all in the test and not in the application: PowerShell 7 UI Automation does not
+report the buttons of a classic installer window, so the first run clicked nothing (now plain window messages); and
+"notification accepted" proved little, because the notification plugin ignores errors on Windows, so the test now reads
+the Windows notification history. One fault in the application was corrected on the way: the update check pointed to a
+guide path that does not exist (`test_documentation_references_exist` now covers the guides named by the application).
+
 ## 0f. Audit phase 7 (final independent audit), 2026-12-21
 
 | Check | Result |
@@ -141,9 +178,8 @@ and two of those (issues 3 and 6 below) had shipped in 0.2.0:
 6. The same run: the smoke test's own deliberate no-token request was logged by the page as an error. It is now made
    from outside the page.
 
-Still not verified, with the reason: the Windows toast actually appearing on screen (the CI runner has no interactive
-desktop; the command is accepted); SmartScreen and the WebView2 bootstrapper on a machine without WebView2 (the CI
-image already has WebView2 and does not show SmartScreen for a silent install); a physical PC.
+Not verified by this script: the Windows toast, SmartScreen, the WebView2 bootstrapper on a machine without WebView2, and
+a physical PC. The first three are covered by the later user walk-through, section 0g, as far as that machine allows.
 
 ## 0d. Audit phase 5 (automation), 2026-12-21
 
@@ -351,12 +387,8 @@ of the test data. The window was driven with xdotool.
 
 ## 6. Not tested
 
-* A manual session on a physical Windows PC:
-  * SmartScreen prompt;
-  * WebView2 bootstrapper on a machine without WebView2;
-  * Windows toast notifications;
-  * uninstall.
-* Saving a key in the real Windows Credential Manager. The code path is tested with an in-memory stand-in only.
+* A session on a physical Windows 10/11 PC. The same steps pass on a clean virtual machine (section 0g). Two things to look at there: the
+  notification on the screen, and SmartScreen with that PC's own settings.
 * The Odds API and API-Football with real keys. The connectors are tested only with simulated HTTP responses.
 * A successful AI summary with a real Anthropic key. Only the error path was exercised against the live API.
 * Long-running behaviour: automation over days, a database with months of data.

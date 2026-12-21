@@ -78,6 +78,7 @@ namespace Qa {
     }
     public static bool Checked(IntPtr box) { IntPtr r; Send(box, 0x00F0, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r); return r == (IntPtr)1; }
     public static void Click(IntPtr button) { PostMessageW(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); }                // BM_CLICK
+    public static void Close(IntPtr window) { PostMessageW(window, 0x0010, IntPtr.Zero, IntPtr.Zero); }                // WM_CLOSE
     public static void Command(IntPtr dialog, IntPtr button) { PostMessageW(dialog, 0x0111, (IntPtr)1, button); }     // WM_COMMAND, id 1
   }
 }
@@ -172,18 +173,6 @@ try {
   Write-Host "$($os.Caption) $($os.Version); session $((Get-Process -Id $PID).SessionId), interactive $([Environment]::UserInteractive), explorer $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
   if ((Get-UninstallEntry) -or (Test-Path $DataDir)) { throw "the app or its data already exists on this machine; nothing was changed" }
 
-  if ($DisposableMachine) {
-    # a new Windows account is in "quiet time" for its first hour and draws no notification banners; an ordinary PC is not
-    $quiet = "HKCU:\Software\Policies\Microsoft\Windows\CurrentVersion\QuietHours"
-    New-Item -Path $quiet -Force | Out-Null
-    Set-ItemProperty $quiet -Name Enable -Value 0 -Type DWord
-    Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force          # the shell reads the policy when it starts
-    for ($i = 0; $i -lt 20 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-    Start-Sleep 5
-    Write-Host "quiet time switched off by policy, explorer restarted: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
-  }
-
   # ------------------------------------------------------------------ 1. machine without WebView2
   $before = Get-WebView2Version
   if (-not $before) { Record "machine has no WebView2 before the installation" "PASS" }
@@ -239,6 +228,9 @@ try {
   Write-Host "smartscreen.exe running: $([bool](Get-Process smartscreen -ErrorAction SilentlyContinue)); $state"
   Get-Process -Name "downloaded-setup" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Get-Process -Name "smartscreen" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  # with smartscreen.exe gone, Explorer asks in its own older dialog; closed so that it does not stay over the next steps
+  Start-Sleep 2
+  [Qa.Win]::Dialogs() | Where-Object { $_.Text -like "Open File*Security Warning*" } | ForEach-Object { Write-Host "closing '$($_.Text)'"; [Qa.Win]::Close($_.H) }
   if ($warning) { Record "Windows warns about the downloaded unsigned installer" "PASS" "$state; $($warning.Substring(0, [Math]::Min(300, $warning.Length)))" }
   else { Record "Windows warns about the downloaded unsigned installer" "NOT RUN" "no warning on this machine ($state); new windows: $(($fresh | Select-Object -Unique -First 4) -join ' ## ')" }
 
@@ -279,7 +271,7 @@ try {
     if ($t.onScreen) { Record "the notification appeared on the screen" "PASS" "$($t.screenText)" }
     elseif ($t.control -eq "not shown") {
       # the same machine does not draw a notification of Windows PowerShell either, so nothing can be said about the app
-      Record "the notification appeared on the screen" "NOT RUN" "this machine draws no notification banners at all (notification state $($t.userState), 6 = quiet time; a control notification from Windows PowerShell was accepted and not drawn either)"
+      Record "the notification appeared on the screen" "NOT RUN" "this machine draws no notification banners at all (notification state $($t.userState); 6 = quiet time, the first hour of a new Windows account; a control notification from Windows PowerShell was accepted and not drawn either)"
     } else { Record "the notification appeared on the screen" "FAIL" "control notification: $($t.control) $($t.controlText)" }
   } else { Record "Windows notification" "FAIL" "the watcher wrote no result" }
   $folders = @((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.LocationURL } catch { } })

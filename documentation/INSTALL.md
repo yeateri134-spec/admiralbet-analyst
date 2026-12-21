@@ -125,8 +125,23 @@ pwsh -File desktop\scripts\windows-qa.ps1 `
   -SmokeScript desktop\scripts\webview-smoke.cjs -NodeModules C:\aba-qa\node_modules -OutDir qa-evidence
 ```
 
-Rezultat je u `qa-evidence\windows-qa.json`, uz logove i snimke ekrana. Ručno još proverite ono što skripta ne može:
-SmartScreen prozor, instalaciju na mašini bez WebView2 i Windows obaveštenja (toast).
+Rezultat je u `qa-evidence\windows-qa.json`, uz logove i snimke ekrana.
+
+Druga skripta, `desktop/scripts/windows-user-test.ps1`, radi ono što radi korisnik, klikanjem: čarobnjak instalacije,
+Start meni, *Settings*, Credential Manager (sa izmišljenim ključem), backup, analizu, obaveštenje, deinstalaciju i
+ponovnu instalaciju. Odbija da radi ako aplikacija ili njeni podaci već postoje na računaru.
+
+```powershell
+pwsh -File desktop\scripts\windows-user-test.ps1 `
+  -Installer ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -ExpectedVersion 0.3.0 `
+  -NodeModules C:\aba-qa\node_modules -OutDir user-test-evidence
+```
+
+> Prekidač `-DisposableMachine` uklanja WebView2, menja SmartScreen i podešavanje obaveštenja i ponovo pokreće
+> Explorer. Koristite ga **samo na virtuelnoj mašini koja se posle briše**, nikad na svom računaru.
+
+Rezultat je u `user-test-evidence\windows-user-test.json`. Na svom računaru uz to pogledajte da li se pri otvaranju
+preuzetog instalera pojavljuje SmartScreen upozorenje i da li se na kraju analize vidi Windows obaveštenje.
 
 ## 10. Rešavanje problema
 
