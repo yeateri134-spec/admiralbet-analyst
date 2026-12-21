@@ -970,7 +970,8 @@ pokretanja celog skupa prvo je imalo jedan pad. Uzrok je pronađen i ispravljen,
 (prvi red tabele ispod). `pyflakes`, `tsc`, `npm run build` i `cargo clippy -D warnings` su čisti. Windows CI posle
 commit-a 0c8ec28: 297 backend testova i 29/29 QA koraka instalera. Windows CI posle 61bcfc1 je pao na jednom testu:
 test dokumentacije je na Windows-u čitao fajlove u kodnoj strani cp1252. To je greška u testu, ne u aplikaciji, i
-ispravljena je. Detalji su u `documentation/TESTING_REPORT.md`, 0f, a lista za izdanje u
+ispravljena je. **Windows CI posle ispravke (70f70ed, run 50893797536): 306 testova i 29/29 QA koraka instalera,
+19/19 strana u WebView2 bez CSP grešaka.** Detalji su u `documentation/TESTING_REPORT.md`, 0f, a lista za izdanje u
 `documentation/RELEASE_CHECKLIST.md`. Nezavisne skripte za statističku proveru su u `tools/audit_phase7/`.
 **M10 i L6 su zatvoreni.** Faza 7 je našla još devet problema i sve ih ispravila: pet u aplikaciji, jedan u
 istraživačkom kodu, jedan u dokumentaciji i dva u testovima (tabela).
