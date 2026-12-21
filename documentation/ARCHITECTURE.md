@@ -146,3 +146,8 @@ se odbija (`GuardedDB`).
 | Tauri ACL po poreklu (faza 6) | Komande aplikacije su u app manifest-u (`build.rs`). Dashboard sa 127.0.0.1 sme samo `desktop_info`, `desktop_notify`, `open_data_dir` (`capabilities/default.json`); lokalni ekran učitavanja samo svoje (`capabilities/loading-screen.json`). Nijedna strana nema pristup fajl sistemu ni shell-u. |
 | Čist backend folder pri nadogradnji (faza 6) | NSIS hook-ovi (`windows/hooks.nsh`) brišu stari backend folder pre instalacije i deinstalacije, da paketi stare verzije ne ostanu pored novih. |
 | Ručno ažuriranje (faza 6) | Bez ključa za potpisivanje ažuriranja nema bezbednog automatskog updater-a; ručna provera nudi samo link na izdanja ovog repozitorijuma i SHA-256 proveru. |
+| Host provera na svakoj putanji (faza 7) | Zaštita od DNS rebinding-a važi i za statičke fajlove i SPA, ne samo za `/api`. Strana stranica sa imenom koje pokazuje na 127.0.0.1 ne dobija ni HTML aplikacije. |
+| Šema API-ja samo iza tokena (faza 7) | `/docs` i `/redoc` su isključeni; OpenAPI šema je na `/api/openapi.json`, pa prolazi istu proveru tokena, Host-a i porekla kao ostatak API-ja. |
+| Pickle samo uz SHA-256 (faza 7) | Pored model artefakata (registar), i keš istraživačkih studija (`research/cache.py`) čuva sumu uz fajl i ne učitava fajl bez nje ili sa pogrešnom. Neproverena putanja `FootballArtifact.load` je uklonjena. |
+| Kill switch se proverava i posle zauzimanja posla (faza 7) | Retry upiše posao kao `running`, pa ponovo pročita stop. Stop upisan između dve provere ne može da propusti posao. |
+| Tenis benchmark nije CLV (faza 7) | Poređenje sa Pinnacle cenom iz istog izvora i nepoznatog trenutka zove se `edge_vs_pinnacle`; CLV je rezervisan za cenu viđenu ≤ 90 min pre početka. |

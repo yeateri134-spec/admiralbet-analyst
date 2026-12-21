@@ -21,11 +21,14 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
   kill switch, izvoze i AI sažetak.
 * **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
 * **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
+* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.3.0
+  **nije spremna za produkciju**: nema fizičkog Windows testa ni potpisa, a nijedan model nema dokazanu prednost.
+* **Audit i status svih komponenti:** [ELITE_AUDIT_REPORT.md](ELITE_AUDIT_REPORT.md), sekcija 19.
 
 ## Razvoj
 
 ```bash
-cd backend && pip install -r requirements.txt && python -m pytest -q     # 130 testova
+cd backend && pip install -r requirements.txt && python -m pytest -q     # 306 testova
 cd ../frontend && npm ci && npm run build
 cd ../backend && python -m app.cli serve        # API + UI na http://127.0.0.1:8000 (bez desktop ljuske)
 cd ../desktop && npm ci && ABA_DEV_BACKEND="$(pwd)/../backend" npm run dev   # Tauri ljuska nad izvornim kodom
@@ -55,9 +58,11 @@ backend/app/
   research/          OOS istraživanja (football_lab, tennis_lab) — ne menjaju produkciju
   api/               FastAPI (main, routes_agents, routes_ui)
 frontend/src/        React + TypeScript, 19 strana (Dashboard … Settings)
-documentation/       INSTALL, USER_GUIDE, KNOWN_LIMITATIONS, TESTING_REPORT, ARCHITECTURE, MODELS_AND_VALIDATION,
-                     DATA_SOURCES, ADMIRALBET_INTEGRATION, DEVELOPMENT_PLAN, RISKS_AND_LIMITATIONS
+documentation/       INSTALL, USER_GUIDE, KNOWN_LIMITATIONS, TESTING_REPORT, RELEASE_CHECKLIST, ARCHITECTURE,
+                     MODELS_AND_VALIDATION, DATA_SOURCES, ADMIRALBET_INTEGRATION, DEVELOPMENT_PLAN, RISKS_AND_LIMITATIONS
 AUDIT_REPORT.md      audit pre ove faze razvoja i status nalaza
+ELITE_AUDIT_REPORT.md  audit faza 0–7, nalazi, ispravke i tabela pet kategorija
+tools/audit_phase7/  nezavisne skripte za statističku proveru (faza 7)
 ```
 
 ## Najvažnije činjenice

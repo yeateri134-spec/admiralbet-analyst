@@ -1,0 +1,88 @@
+# Release checklist — AdmiralBet Analyst 0.3.0
+
+Stanje 21.12.2026, grana `claude/quant-audit-1797775683`, posle faze 7 (završni nezavisni audit). Svaka stavka ima
+dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
+
+Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
+
+**Zaključak: 0.3.0 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
+kada softverski deo bude spreman, sistem ostaje alat za istraživanje čiji je ispravan izlaz danas **NO BET**: nijedan
+model nema dokazanu prednost nad tržištem.
+
+## 1. Testovi i build
+
+| Stavka | Status | Dokaz |
+|---|---|---|
+| Backend testovi (Linux) | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
+| Backend testovi na Windows-u | ⚠️ | CI run 50888640207 (commit 0c8ec28): 297 passed, 29/29 QA koraka. Run 50891856300 (61bcfc1): 1 pad u testu dokumentacije (kodna strana cp1252), ispravljeno. Rezultat run-a za ispravku: TESTING_REPORT 0f-ci |
+| Frontend | ✅ | `npx tsc --noEmit` bez grešaka; `npm run build` prolazi |
+| Lint | ✅ | `pyflakes` nad `backend/app`, `backend/tests` i `tools/`: bez nalaza |
+| Rust | ✅ | `cargo clippy --all-targets -- -D warnings`: 0 upozorenja |
+| Dokumentacija upućuje samo na ono što postoji | ✅ | `test_documentation_references_exist`: imena testova, putanje i `python -m` moduli iz svih `.md` fajlova |
+
+## 2. Statistički pregled
+
+| Stavka | Status | Dokaz |
+|---|---|---|
+| Fudbalski backtest ponovljen trenutnim kodom | ✅ | `tools/audit_phase7/repro_football.py`: isti brojevi kao u izveštaju |
+| Tržišni benchmark izračunat nezavisno (bez koda aplikacije) | ✅ | `tools/audit_phase7/indep_exact.py`: tačno poklapanje na 9.918 ocenjenih mečeva; razlika od 54 meča objašnjena (`indep_unrated_matches.py`) |
+| Uparena razlika model − tržište nezavisno | ✅ | `indep_paired.py`: +0,0183 [+0,0151; +0,0216] prema Bet365 (model lošiji) |
+| Tenis nezavisno | ✅ | `indep_tennis.py`: log loss 0,6251 (isto); ECE 0,027, a ne ranije navedenih 0,016 (dokumentacija ispravljena) |
+| Ranking benchmark u `tennis_lab` | ✅ ispravljen | rezultat je zavisio od seed-a; `test_tennis_ranking_benchmark_does_not_depend_on_the_random_orientation` |
+| Model statistički bolji od tržišta | ❌ | fudbal: težina modela w = 0 na svim tržištima, 0 opklada u backtestu; tenis i košarka: nema kvota za poređenje |
+| Paper validacija (≥ 500 rešenih opklada, CLV > 0, yield CI > 0, bez koncentracije) | ❌ NOT VALIDATED | nijedna paper opklada na stvarnim AdmiralBet kvotama u ovom okruženju |
+
+## 3. Bezbednost (sekcija 12 direktive)
+
+| Stavka | Status | Dokaz |
+|---|---|---|
+| Tauri dozvole | ✅ | dve capability datoteke: dashboard sme samo `desktop_info`, `desktop_notify`, `open_data_dir`; ekran učitavanja samo svoje komande. `test_tauri_capabilities_stay_minimal`; ACL proveren u Windows CI-ju |
+| CSP | ✅ | stroga CSP (`'self'`, bez inline koda), nigde `null`. `test_csp_is_strict_and_desktop_only_adds_the_tauri_ipc`; 19 strana bez CSP grešaka u WebView2 (CI) |
+| API autentifikacija | ✅ | token pri svakom pokretanju, `hmac.compare_digest`. Svih 99 `/api` ruta odbija zahtev bez tokena, osim `/api/health`: `test_every_api_route_needs_the_token_and_a_loopback_host_in_desktop_mode` |
+| Provera Host zaglavlja | ✅ | od faze 7 za sve putanje, i statičke fajlove. `test_host_allow_list_blocks_dns_rebinding` |
+| CSRF | ✅ | `Origin` i `Sec-Fetch-Site` za izmene; token ide u zaglavlju, ne u kolačiću, pa ga strani sajt ne može poslati. `test_cross_site_writes_refused` |
+| Tajne | ✅ | samo poznata imena ključeva, zabranjene reči (password, bookmaker), OS keyring, redigovanje u logu. `test_secrets_policy`, `test_logs_never_contain_secret_values_even_in_tracebacks`, `test_no_secret_values_in_tracked_sources`; pretraga cele git istorije i `frontend/dist`: čisto |
+| Keyring | ✅ / ⚠️ | ključ iz podešavanja ide samo u OS credential store; nije ni u jednom API odgovoru ni u jednom fajlu u folderu podataka (baza, WAL, logovi): `test_api_key_goes_only_to_the_os_credential_store` (zamenski store, SIMULIRANO). Pravi Windows Credential Manager nije proveren |
+| Pristup bazi | ✅ / ⚠️ | vrednosti uvek kao parametri; imena kolona samo iz konstanti u kodu (bandit B608 pregledan, 0 HIGH). Baza nije šifrovana (KNOWN_LIMITATIONS 23) |
+| Izloženost lokalnog API-ja | ✅ | sluša samo 127.0.0.1; `/docs` i `/redoc` uklonjeni, šema samo na `/api/openapi.json` iza tokena. `test_no_public_schema_pages` |
+| Ranjivosti zavisnosti | ✅ | `pip-audit` 0, `npm audit` 0, `cargo audit` 0 ranjivosti i 3 upozorenja „unmaintained“ (Linux D-Bus paketi, nisu u Windows build-u) |
+| Logovanje osetljivih podataka | ✅ | vidi „Tajne“ |
+| Integritet backup-a | ✅ | SHA-256 manifest, provera pre vraćanja. `test_changed_backup_is_detected_and_never_restored` |
+| Migracije baze | ✅ | backup pre migracije; v4 → v10 na stvarnoj 0.2.0 bazi u Windows CI-ju. `test_database_is_backed_up_before_migrations_change_it`, `test_migrates_old_database` |
+| Pickle fajlovi | ✅ | model artefakti i istraživački keš učitavaju se samo uz odgovarajući SHA-256. `test_model_artifact_checksum_is_recorded_and_enforced`, `test_research_cache_is_never_unpickled_without_a_matching_checksum` |
+
+## 4. Instaler
+
+| Stavka | Status | Dokaz ili razlog |
+|---|---|---|
+| Potpis instalera (Authenticode) | ❌ 🔒 | nema sertifikata; SmartScreen upozorava. Korisnik proverava SHA-256 (INSTALL.md) |
+| Potpisana ažuriranja (Tauri updater) | ❌ 🔒 | nema ključa za potpis; ažuriranje je ručno i proverljivo (*Settings → Check for updates* daje samo link) |
+| WebView2 | ⚠️ | radi u CI-ju (Edge 158), ali CI slika već ima WebView2: bootstrapper na čistoj mašini nije proveren |
+| Čista instalacija | ⚠️ | CI: ponovna instalacija posle deinstalacije prolazi. Potpuno nova mašina nije proverena |
+| Nadogradnja | ✅ | CI: 0.2.0 → 0.3.0, baza v4 → v10, probni red sačuvan, stari paketi uklonjeni |
+| Deinstalacija | ✅ | CI: fajlovi i registry uklonjeni, korisnička baza ostaje |
+| Čuvanje baze | ✅ | CI: posle deinstalacije i ponovne instalacije baza i probni red postoje |
+| Gašenje backend-a | ✅ | CI: zatvaranje prozora i prinudno gašenje aplikacije; backend se gasi sam |
+| Bez zaostalih procesa | ✅ | CI: posle zatvaranja, prinudnog gašenja, neuspelog pokretanja i deinstalacije |
+| SmartScreen, toast obaveštenja na ekranu | ❌ | CI nema interaktivnu radnu površinu; traži fizički računar |
+| Fizički Windows test | ❌ | nije urađen; postupak je u INSTALL.md, sekcija 9a (skripta + ručne provere) |
+
+## 5. Izdanje
+
+| Stavka | Status | Napomena |
+|---|---|---|
+| Verzija | ✅ 0.3.0 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/api/main.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
+| Instaler i SHA-256 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u; suma u `.sha256` fajlu i u logu |
+| GitHub Release | ❌ 🔒 | nije napravljen. Workflow na tag `v*` pravi samo nacrt (draft). Traži potvrdu vlasnika |
+| Beleške izdanja | ⚠️ | sadržaj postoji (ELITE_AUDIT_REPORT, KNOWN_LIMITATIONS); posebne beleške se pišu kada vlasnik odluči o izdanju |
+
+## 6. Šta blokira „spremno za produkciju“
+
+1. **Fizički Windows test**: SmartScreen, WebView2 bootstrapper na mašini bez WebView2, toast obaveštenja,
+   nadogradnja i deinstalacija kod korisnika.
+2. **Potpis instalera** (sertifikat za potpisivanje koda). Odluka vlasnika; sertifikat se plaća.
+3. **Potpisana ažuriranja** (ključ za Tauri updater). Odluka vlasnika; bez toga ažuriranje ostaje ručno.
+4. **Statistička validacija**: stvarne AdmiralBet kvote kroz ručni uvoz, pa najmanje 500 rešenih paper opklada sa
+   pozitivnim CLV-om, yield CI iznad 0 i tržišnim benchmarkom. Do tada je status NOT VALIDATED i izlaz NO BET.
+5. **Provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Plaćeni
+   su i traže potvrdu vlasnika. Aplikacija radi i bez njih.

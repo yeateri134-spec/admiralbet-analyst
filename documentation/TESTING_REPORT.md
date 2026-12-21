@@ -1,8 +1,39 @@
 # Testing report — AdmiralBet Analyst 0.3.0
 
-Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phases 1–6 on
+Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phases 1–7 on
 `claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0f. Audit phase 7 (final independent audit), 2026-12-21
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q`, five full runs | run 1: **1 failed**, 296 passed (106 s); run 2: 298 passed (83 s); run 3 under heavy CPU load: 298 passed (283 s); run 4 after the security changes: 305 passed (83 s); run 5, final: **306 passed** (80 s) |
+| The run-1 failure | `test_a_retry_does_not_run_after_cancel_or_the_kill_switch` saw 3 calls instead of 2 while `cargo clippy` compiled in parallel. Alone, 25 of 25 repeats passed under a busy-loop CPU load. Two causes were found: the test's 0.2 s backoff could expire before the cancel was written (test fixed: 1.5 s backoff, a checked precondition), and **a real race in the product**: a kill switch written between `_retry`'s check and its `running` update did not stop the retry. Fixed (the stop is read again after the update); `test_a_kill_switch_written_while_a_retry_starts_still_stops_it` fails without the fix |
+| `python -X warn_default_encoding -m pytest tests/test_phase7_final.py` | no implicit text encoding left in the phase 7 tests or in `backend/app/research/cache.py` (added after the Windows failure below) |
+| `pyflakes backend/app backend/tests tools` | clean (two unused imports in older tests removed) |
+| `npx tsc --noEmit`, `npm run build` | clean |
+| `cargo clippy --all-targets -- -D warnings` | 0 warnings |
+| Dependency audit | `pip-audit`: 0; `npm audit` (production and all): 0; `cargo audit`: 0 vulnerabilities, the same 3 "unmaintained" warnings (Linux D-Bus crates, not in the Windows build) |
+| `bandit -r backend/app` (installed in this container only, not a project dependency) | 0 HIGH. MEDIUM B608 (SQL text): identifiers come from constants in the code and values are bound; reviewed one by one in audit, closing, `db.insert`, paper, notifications, daily report, backup and migrations. B301 (pickle): model artefacts are hash-checked; the research cache now is too; the unchecked `FootballArtifact.load` was removed |
+| Secret scan | tracked files, the full git history of all branches and `frontend/dist`: no secret. The only hit is the self-test placeholder `api_key="selftest-no-request"` |
+| Route inventory (`test_every_api_route_needs_the_token_and_a_loopback_host_in_desktop_mode`) | 99 `/api` routes; every one refuses a request without the token except `/api/health`; every path, static ones included, refuses a foreign Host; the schema lists no route that does not exist |
+| Mutation checks (each test must fail on the bug it guards) | the documentation test fails on 4 deliberately broken references; the keyring test fails when the key is written into the database; the kill-switch test fails without the fix; the ranking benchmark test fails with the old code |
+| Independent statistics | every number in the reports re-derived by the application (reproduction) and by scripts that do not import it (`tools/audit_phase7/`). Matches: football market benchmark, model log loss, 9,918 rated matches, w = 0, tennis Elo 0.6251, tennis backtest 0.6170. Differences: tennis ECE is 0.027, not 0.016; the ranking benchmark depended on the random seed (fixed, 0.6387). Details in `tools/audit_phase7/README.md` |
+
+What the phase 7 tests prove (simulated data, marked as such): the Event Board shows source and import time; the
+tennis benchmark is never reported as CLV; the ranking benchmark does not depend on the row orientation; no API route
+is reachable without the token or from a foreign Host; there are no public schema pages; the Tauri capabilities stay
+minimal; a research cache file without a matching checksum is never unpickled; no secret value is in a tracked
+source; every test, path and module the documentation cites exists; a key saved in Settings goes only to the OS
+credential store (an in-memory stand-in here) and not into any API response or file in the data folder.
+
+### 0f-ci. Windows CI during phase 7
+
+| Run | Commit | Result |
+|---|---|---|
+| [50888640207](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50888640207) | `0c8ec28` | success: 297 backend tests on Windows, **29/29** installer QA checks, 0 not run. Installer SHA-256 `59179324638bcc65edfde6e2e690d8041b8959da9a88b0b225dc08ac65d77a5d` |
+| [50891856300](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/50891856300) | `61bcfc1` | **failed** at the backend tests: 1 failed, 304 passed. `test_documentation_references_exist` read the Markdown files with the Windows default code page (cp1252), which cannot decode the Serbian letters. A bug in the test, not in the application (the application does not read these files). The build and installer QA did not run. Fixed by reading every file in the test as UTF-8 |
 
 ## 0e. Audit phase 6 (desktop production hardening), 2026-12-21
 
@@ -324,6 +355,7 @@ of the test data. The window was driven with xdotool.
   * WebView2 bootstrapper on a machine without WebView2;
   * Windows toast notifications;
   * uninstall.
+* Saving a key in the real Windows Credential Manager. The code path is tested with an in-memory stand-in only.
 * The Odds API and API-Football with real keys. The connectors are tested only with simulated HTTP responses.
 * A successful AI summary with a real Anthropic key. Only the error path was exercised against the live API.
 * Long-running behaviour: automation over days, a database with months of data.

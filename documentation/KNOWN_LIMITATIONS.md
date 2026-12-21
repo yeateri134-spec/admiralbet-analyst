@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 21.12.2026, verzija 0.3.0 + faze 1–6 audita)
+# Poznata ograničenja (stanje 21.12.2026, verzija 0.3.0 + faze 1–7 audita)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -50,8 +50,10 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 9. **xG, sastavi, suspenzije i vesti nisu modelovani.** Besplatan pouzdan izvor ne postoji: FBref je izgubio Opta
    podatke u januaru 2026.
 10. **Tenis**:
-    * validiran je na Sackmann arhivi (57.564 OOS meča, log loss 0.617), ali ta arhiva nema kvote, pa tenis ne
-      daje preporuke;
+    * validiran je na Sackmann arhivi (57.564 OOS meča, log loss 0.617, ECE 0.027; ponovljeno i nezavisno
+      provereno u fazi 7), ali ta arhiva nema kvote, pa tenis ne daje preporuke;
+    * poređenje sa Pinnacle cenom iz tennis-data.co.uk zove se `edge_vs_pinnacle`, a ne CLV, jer izvor ne kaže
+      kada je cena zabeležena (faza 7, M10);
     * izmene iz faze 1 (nested kalibracija, kapija značajnosti, prag dokaza n ≥ 500) pokrivene su testovima, ali
       tenis backtest sa kvotama nije ponovljen jer lokalno nema tennis-data.co.uk fajlova;
     * tennis-data.co.uk blokira pristup iz cloud mreža i to se ne zaobilazi;
@@ -163,7 +165,9 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * Ostali lokalni procesi istog korisnika mogu da čitaju bazu u `%APPDATA%`. To je uobičajeno za desktop
       aplikacije.
     * Baza nije šifrovana.
-24. Audit zavisnosti (21.12.2026, faza 6):
+    * Upis ključa u OS credential store pokriven je testom sa zamenskim store-om; pravi Windows Credential
+      Manager nije ručno proveren.
+24. Audit zavisnosti (21.12.2026, faza 6; ponovljen u fazi 7 sa istim rezultatom):
     * `npm audit` (frontend i desktop): 0 ranjivosti;
     * `pip-audit -r backend/requirements.txt`: 0 ranjivosti;
     * `cargo audit` (437 paketa): 0 ranjivosti i 3 upozorenja „unmaintained“ (zbus_names, zvariant, zvariant_derive),
@@ -178,6 +182,12 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     samo za QA skriptu instalera: aplikacija i instaler ga nikad ne postavljaju. To je isti prekidač koji WebView2 inače
     nudi svojom promenljivom `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`; ona ovde ne deluje, jer Tauri (wry) zadaje
     sopstvene argumente.
+24c. **Šema API-ja (faza 7).** `/docs` i `/redoc` ne postoje; OpenAPI šema je na `/api/openapi.json` i u desktop
+    režimu traži token kao i ostatak API-ja. Host zaglavlje se proverava na svakoj putanji, i za statičke fajlove.
+24d. **Keš istraživačkih studija (faza 7).** Uz svaki fajl keša čuva se SHA-256, a fajl bez sume ili sa pogrešnom
+    sumom se ne učitava. Keš napravljen pre faze 7 zato se ne koristi: deo de-vig studije „gate effect“ se tada ne
+    pokreće, a izveštaj navodi razlog i komandu `python -m app.research.football_lab rates --name main8` za ponovno
+    pravljenje. Odluka o de-vig metodi od keša ne zavisi.
 25. **Audit trag:** izmene podešavanja, ručna aktivacija modela i ispravke korisničkih opklada upisuju se u
     `audit_log`, koji okidači štite od izmene i brisanja kroz aplikaciju. Ko ima pristup fajlu baze može ga
     menjati; spoljno sidrenje lanca još nije urađeno.

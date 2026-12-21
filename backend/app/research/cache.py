@@ -21,7 +21,7 @@ def save(name: str, obj) -> None:
     DIR.mkdir(parents=True, exist_ok=True)
     data = pickle.dumps(obj)
     (DIR / f"{name}.pkl").write_bytes(data)
-    (DIR / f"{name}.pkl.sha256").write_text(hashlib.sha256(data).hexdigest())
+    (DIR / f"{name}.pkl.sha256").write_text(hashlib.sha256(data).hexdigest(), encoding="ascii")
 
 
 def status(name: str) -> str:
@@ -31,7 +31,8 @@ def status(name: str) -> str:
         return "missing"
     if not s.exists():
         return "unverified (no checksum)"
-    return "ok" if hashlib.sha256(p.read_bytes()).hexdigest() == s.read_text().strip() else "checksum mismatch"
+    expected = s.read_text(encoding="ascii", errors="replace").strip()
+    return "ok" if hashlib.sha256(p.read_bytes()).hexdigest() == expected else "checksum mismatch"
 
 
 def load(name: str):

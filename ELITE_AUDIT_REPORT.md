@@ -600,16 +600,16 @@ stare baze; browser QA na svih 18 stranica bez neočekivanih grešaka (detalji u
 | H10 heuristička nesigurnost uloga | ✅ | Konzervativna verovatnoća iz donje granice težine; Kelly na njoj; oznaka EXPERIMENTAL dok strategija nije validirana | `test_h10_*`, `test_value_tickets_risk` |
 | M1 pretpostavljena marža 6% | ✅ | Uklonjena; bez kompletne ponude nema fer cene | `test_c1_*` |
 | M2 korelacija se ne računa | ❌ → ✅ u fazi 3 | Faza 3 | — |
-| M3 invarijante orkestratora | ❌ | Faza 6 | — |
+| M3 invarijante orkestratora | ❌ → ✅ u fazi 6 | Faza 6 | — |
 | M4 višestruko testiranje u error patterns | ❌ → ✅ u fazi 3 | Faza 3 | — |
-| M5 CSP | ❌ | Faza 6 | — |
+| M5 CSP | ❌ → ✅ u fazi 6 | Faza 6 | — |
 | M6 uvoz kvota | ❌ → ✅ u fazi 2 | Faza 2 | — |
-| M7 trajni poslovi | ❌ | Faza 5 | — |
+| M7 trajni poslovi | ❌ → ✅ u fazi 5 | Faza 5 | — |
 | M8 rezultat paper opklade bez hash-a | ✅ | Tabela `paper_settlements` sa sopstvenim hash lancem; `verify_chain` proverava oba lanca i usklađenost | `test_m8_*` |
 | M9 provera „pre početka“ | ✅ | ≥ 10 min pre početka, u kodu i okidaču | `test_m9_*` |
-| M10 tenis „CLV“ | ⚠️ | Izveštaj navodi da je to benchmark prema Pinnacle, ne verifikovan CLV; prag dokaza podignut na 500; ključ u izveštaju se i dalje zove `clv` | `test_tennis_backtest_on_simulation` |
-| M11 de-vig | ⚠️ | Metoda se bira u podešavanjima (validirano), vraća se upotrebljena metoda i čuva uz paper opkladu. **Otvoreno:** poređenje metoda na istorijskim ishodima (faza 3). Usput primećeno na simulaciji: kada kladionica koristi proporcionalnu maržu, a sistem power de-vig, „tržište“ posle de-viga je pristrasno i težina modela izlazi značajna (w = 0,25, CI [0,15; 0,33]) iako tržište zna tačne verovatnoće. Izbor metode zato direktno utiče na kapiju dokaza | `test_c1_*`, `test_paper`, `test_tennis_backtest_on_simulation` (→ ✅ u fazi 3) |
-| L1–L6 | ❌ | L4 delimično: paper yield CI je sada blok-bootstrap po nedelji; backtest yield CI je i dalje iid (→ L3 i L4 ✅ u fazi 3) | — |
+| M10 tenis „CLV“ | ⚠️ → ✅ u fazi 7 | Izveštaj navodi da je to benchmark prema Pinnacle, ne verifikovan CLV; prag dokaza podignut na 500; ključ u izveštaju se i dalje zove `clv` (u fazi 7 preimenovan u `edge_vs_pinnacle`, sekcija 19) | `test_tennis_backtest_on_simulation` |
+| M11 de-vig | ⚠️ → ✅ u fazi 3 | Metoda se bira u podešavanjima (validirano), vraća se upotrebljena metoda i čuva uz paper opkladu. **Otvoreno:** poređenje metoda na istorijskim ishodima (faza 3). Usput primećeno na simulaciji: kada kladionica koristi proporcionalnu maržu, a sistem power de-vig, „tržište“ posle de-viga je pristrasno i težina modela izlazi značajna (w = 0,25, CI [0,15; 0,33]) iako tržište zna tačne verovatnoće. Izbor metode zato direktno utiče na kapiju dokaza | `test_c1_*`, `test_paper`, `test_tennis_backtest_on_simulation` (→ ✅ u fazi 3) |
+| L1–L6 | ❌ → L3, L4 ✅ u fazi 3; L1, L2 ✅ u fazi 6; L6 ✅ u fazi 7; L5 ⚠️ | L4 delimično: paper yield CI je sada blok-bootstrap po nedelji; backtest yield CI je i dalje iid (→ L3 i L4 ✅ u fazi 3) | — |
 | L7 neiskorišćeni importi | ✅ | Uklonjeni | `pyflakes app` |
 
 ### Statistički rezultat faze 1 (stvarni podaci)
@@ -961,3 +961,133 @@ je našao tek Windows QA instalirane aplikacije; (6) i (7) postoje i u 0.2.0.
 
 Faza 7 (završni nezavisni audit): ponovni prolaz kroz sve nalaze, M10 i L6, konačna tabela pet kategorija i jasna
 lista onoga što traži fizički Windows test, sertifikat i prave podatke.
+
+## 19. Status posle faze 7 (završni nezavisni audit), 21.12.2026
+
+Samo lokalni podaci, bez plaćenih servisa. Testovi: `pytest` **306 passed** (+10: devet u
+`tests/test_phase7_final.py`, jedan u `tests/test_phase5_automation.py`; sve na simuliranim podacima). Od pet
+pokretanja celog skupa prvo je imalo jedan pad. Uzrok je pronađen i ispravljen, i to je bila i greška u proizvodu
+(prvi red tabele ispod). `pyflakes`, `tsc`, `npm run build` i `cargo clippy -D warnings` su čisti. Windows CI posle
+commit-a 0c8ec28: 297 backend testova i 29/29 QA koraka instalera. Windows CI posle 61bcfc1 je pao na jednom testu:
+test dokumentacije je na Windows-u čitao fajlove u kodnoj strani cp1252. To je greška u testu, ne u aplikaciji, i
+ispravljena je. Detalji su u `documentation/TESTING_REPORT.md`, 0f, a lista za izdanje u
+`documentation/RELEASE_CHECKLIST.md`. Nezavisne skripte za statističku proveru su u `tools/audit_phase7/`.
+**M10 i L6 su zatvoreni.** Faza 7 je našla još devet problema i sve ih ispravila: pet u aplikaciji, jedan u
+istraživačkom kodu, jedan u dokumentaciji i dva u testovima (tabela).
+
+### Nalazi i ispravke faze 7
+
+| Nalaz | Ozbiljnost | Šta je urađeno | Dokaz (test) |
+|---|---|---|---|
+| **Kill switch dok retry počinje (nova greška)** | srednja | Posao koji čeka ponovni pokušaj proveravao je kill switch pre nego što se upiše kao `running`. Ako je stop upisan baš između te provere i upisa, posao se ipak pokretao. Sada se stop proverava ponovo posle upisa, a posao se označava kao otkazan. Grešku je otkrio pad testa pod opterećenjem; i sam test je imao vremensku trku (razmak od 0,2 s), pa je i on ispravljen | `test_a_kill_switch_written_while_a_retry_starts_still_stops_it` (pada bez ispravke), `test_a_retry_does_not_run_after_cancel_or_the_kill_switch` |
+| **Šema API-ja javna (nova)** | srednja | `/docs`, `/redoc` i `/openapi.json` su odgovarali bez tokena, i stranom Host-u, i u desktop režimu. Strane uklonjene; šema je samo na `/api/openapi.json`, iza tokena | `test_no_public_schema_pages`, `test_every_api_route_needs_the_token_and_a_loopback_host_in_desktop_mode` (svih 99 `/api` ruta, plus statičke putanje) |
+| **Host provera samo za `/api` (nova)** | niska | Statički fajlovi i SPA nisu proveravali Host. Sada se Host proverava na svakoj putanji (zaštita od DNS rebinding-a) | `test_host_allow_list_blocks_dns_rebinding` (proširen) |
+| **Istraživački keš: pickle bez provere (nova)** | niska | Keš studija (`backend/app/research/cache.py`) se učitavao bez provere. Sada se uz svaki fajl čuva SHA-256, a fajl bez sume ili sa pogrešnom sumom se ne učitava. Stari keševi moraju ponovo da se naprave | `test_research_cache_is_never_unpickled_without_a_matching_checksum` (zlonamerni pickle se ne izvršava) |
+| **`FootballArtifact.load` (nova)** | niska | Neiskorišćena funkcija je učitavala pickle bez provere sume. Uklonjena; artefakti se učitavaju samo preko registra, koji proverava SHA-256 | `test_model_artifact_checksum_is_recorded_and_enforced` |
+| **Ranking benchmark tenisa zavisio od seed-a (nova, statistika)** | niska | Logistička regresija sa interceptom na nasumično okrenutim redovima: log loss 0,6397 / 0,6436 / 0,6416 za seed 0 / 1 / 2. Sada bez intercepta, pa je rezultat isti za svaku orijentaciju. Novi benchmark 0,6387; zaključak se ne menja | `test_tennis_ranking_benchmark_does_not_depend_on_the_random_orientation` (pada sa starim kodom) |
+| **ECE tenisa 0,016 nije ponovljiv (dokumentacija)** | niska | Ponovljen backtest i sopstvena implementacija daju 0,027. Dokumentacija ispravljena; kalibracija i dalje nije uključena (dobitak 0,0016 je ispod praga 0,002) | `tools/audit_phase7/indep_tennis.py`, `tools/audit_phase7/repro_tennis.py` |
+| M10 tenis „CLV“ | srednja | Ključ `edge_vs_pinnacle`, uz `benchmark_key` i `benchmark_definition` („not CLV“); UI: „Edge vs Pinnacle“ | `test_tennis_backtest_on_simulation` |
+| L6 „Live Sports“ | niska | Strana *Event Board* (`/events`): svaki red ima izvor, vreme uvoza i vreme poslednje kvote. Stare adrese `/live` i `/api/live` i dalje rade | `test_l6_event_board_shows_source_and_import_time` |
+| Test dokumentacije pao na Windows-u (nova, test) | niska | Fajlovi su se čitali podrazumevanom kodnom stranom (cp1252 na Windows-u), pa srpska slova nisu mogla da se dekodiraju. Sada se čitaju kao UTF-8; ni testovi faze 7 ni istraživački keš ne zavise više od podrazumevane kodne strane | Windows CI run 50891856300 (pad), `python -X warn_default_encoding` |
+| Keyring bez testa | niska | Nije bilo testa da ključ ide samo u OS credential store. Dodat (zamenski store, SIMULIRANO): ključ nije ni u API odgovoru ni u fajlovima foldera podataka | `test_api_key_goes_only_to_the_os_credential_store` |
+
+### Statistički pregled
+
+Svaki statistički broj iz izveštaja proveren je na dva načina. Prvi je ponovno pokretanje koda aplikacije. Drugi je
+nezavisna skripta koja ne uvozi kod aplikacije (sopstveni de-vig, log loss, Elo i bootstrap).
+
+| Tvrdnja iz izveštaja | Provera | Rezultat |
+|---|---|---|
+| Fudbal: model 0,9887, Bet365 0,9723, closing 0,9686 (n = 9.918) | ponovljen ceo walk-forward backtest (332 s); tržište izračunato nezavisno | ✅ isto: nested 0,99067, LR 0,98873, DC 0,9936; Bet365 0,97234, closing 0,96862 |
+| 9.918 od 9.972 meča ocenjeno | nezavisno brojanje | ✅ 54 meča imaju tim bez meča u trogodišnjem prozoru modela |
+| Model lošiji od tržišta | nezavisna uparena razlika po meču | ✅ +0,0183 [+0,0151; +0,0216] prema Bet365, +0,0221 [+0,0186; +0,0257] prema closing-u; model je bolji na 44,3% mečeva |
+| Težina modela w = 0, 0 opklada | ponovljeni backtest | ✅ |
+| Tenis surface Elo 0,6251 (n = 28.733) | sopstvena implementacija po dokumentovanoj specifikaciji | ✅ isto |
+| Tenis produkcijski backtest 0,617 (n = 57.564) | ponovljen | ✅ 0,6170 |
+| Tenis ECE 0,016 | oba načina | ❌ 0,027; ispravljeno |
+| Elo prema rangiranju Δ −0,0131 | ponovljeno | ⚠️ zavisilo od seed-a; ispravljeno na −0,0121 [−0,0158; −0,0082] |
+
+**Faza 7 nije poboljšala statističke performanse modela.** Ispravljena su dva merenja. Nijedan zaključak se ne menja:
+nijedan model nema dokazanu prednost nad tržištem, a ispravan izlaz ostaje NO BET.
+
+### Bezbednosni pregled (sekcija 12 direktive)
+
+Detaljno, sa dokazima, u `documentation/RELEASE_CHECKLIST.md`, sekcija 3. Ukratko:
+
+* **U redu:** Tauri dozvole su minimalne (test), CSP je stroga, a token se traži na svih 99 `/api` ruta osim
+  `/api/health`. Host se proverava na svakoj putanji; izmene sa stranog sajta odbijaju se proverom `Origin` i
+  `Sec-Fetch-Site`. Tajne su u keyring-u i redigovane u logu, a pretraga cele git istorije i `frontend/dist`
+  ne nalazi nijednu. SQL koristi parametre: bandit nema HIGH nalaza, a MEDIUM nalazi su pregledani jedan po jedan.
+  Backup ima SHA-256 manifest. Migracije su proverene na pravoj 0.2.0 bazi u Windows CI-ju. Nijedan pickle fajl se
+  ne učitava bez provere sume.
+* **Zavisnosti:** `pip-audit` 0, `npm audit` 0, `cargo audit` 0 ranjivosti. Tri upozorenja „unmaintained“ odnose se
+  na Linux D-Bus pakete koji nisu u Windows build-u.
+* **Ograničenja:** baza nije šifrovana; lokalni procesi istog korisnika mogu da je čitaju; pravi Windows Credential
+  Manager nije proveren; nema potpisa ni na instaleru ni na ažuriranjima.
+
+### Provera dokumentacije
+
+Test `test_documentation_references_exist` čita sve `.md` fajlove u korenu i u `documentation/`. Za svako ime testa,
+prefiks testova, putanju u repozitorijumu i `python -m` modul koji dokument navodi, proverava da zaista postoji.
+Proveren je i u obrnutom smeru: na četiri namerno pokvarene reference pada. Zastareli brojevi i nazivi ispravljeni
+su ručno: ECE tenisa, ranking benchmark, „Live Sports“, ključ `clv` u tenisu i statusi u tabeli nalaza (sekcija 13).
+
+### Konačna tabela pet kategorija (sve komponente, 21.12.2026)
+
+✅ da · ⚠️ delimično · ❌ ne · — ne primenjuje se
+
+| Komponenta | Implementirano | Pokriveno testovima | Testirano sa stvarnim podacima | Statistički validirano | Spremno za produkciju |
+|---|---|---|---|---|---|
+| Fudbal (Dixon-Coles + LR stacker, nested izbor) | ✅ | ✅ | ✅ 9.918 OOS mečeva 2021–2027, ponovljeno u fazi 7 | ❌ lošiji od tržišta (+0,0183 log loss prema Bet365), w = 0 | ❌ NO BET |
+| Tenis (surface Elo) | ✅ | ✅ | ⚠️ 57.564 OOS meča, ali bez kvota | ⚠️ bolji od rangiranja; ❌ prema tržištu nije meren | ❌ |
+| Tenis benchmark prema Pinnacle (`edge_vs_pinnacle`) | ✅ | ✅ | ❌ tennis-data.co.uk fajlovi nisu lokalno, pa samo simulacija | — | ⚠️ |
+| Košarka | ✅ | ✅ | ❌ | ❌ | ❌ eksperimentalno, bez preporuka |
+| De-vig (power) | ✅ | ✅ | ✅ 42.066 mečeva | ✅ za Bet365/Pinnacle; ❌ za AdmiralBet (nema istorije) | ⚠️ |
+| Zavisnost u tiketima (copula) | ✅ | ✅ | ✅ studija na 42.037 mečeva; ❌ nijedan stvarni tiket | ✅ fudbal 1X2 i O/U 2,5; ❌ ostalo | ⚠️ |
+| Backtest metrike (blok CI) | ✅ | ✅ | ✅ fudbal i tenis ponovljeni | — | ⚠️ |
+| Value engine (kompletna ponuda, interval, 7 kapija) | ✅ | ✅ | ⚠️ replay 12.881 meča; ❌ AdmiralBet cene | ❌ nema validiranog modela | ⚠️ ispravno odbija |
+| Ocena dokaza i rangiranje | ✅ | ✅ | ⚠️ danas je dostižno samo NOT VALIDATED | ❌ | ⚠️ |
+| Ticket builder i limiti izloženosti | ✅ | ✅ | ❌ nema kvalifikovanih selekcija | ❌ | ⚠️ |
+| Paper ledger (hash lanci, validacija) | ✅ | ✅ | ❌ 0 opklada na stvarnim kvotama | ❌ NOT VALIDATED | ⚠️ |
+| Closing capture i CLV | ✅ | ✅ | ❌ | ❌ | ⚠️ zavisi od ručnog uvoza pred početak |
+| Risk management i kill switch | ✅ | ✅ | ❌ | — | ⚠️ |
+| Model registry (upareni bootstrap, SHA-256) | ✅ | ✅ | ⚠️ kroz backtest | — | ⚠️ |
+| Error patterns (BH) | ✅ | ✅ | ❌ nema rešenih predikcija | — | ⚠️ |
+| Ručni uvoz AdmiralBet kvota | ✅ | ✅ | ❌ nijedna stvarna kvota | — | ⚠️ |
+| Istorija predikcija | ✅ | ✅ | ⚠️ migracija na kopiji test baze | — | ⚠️ |
+| Event Board | ✅ | ✅ | ⚠️ prikaz u WebView2 (CI), bez stvarnih događaja | — | ⚠️ |
+| The Odds API, API-Football, poređenje izvora | ✅ | ✅ simuliran HTTP | ❌ nema ključa | — | ❌ |
+| AdmiralBet web | ❌ namerno isključen | ✅ | — | — | — |
+| AI sažetak (LLM) | ✅ | ✅ lažni klijent | ❌ nema ključa | — | ❌ |
+| Agenti i orkestrator (M3) | ✅ | ✅ | ⚠️ simulirana ponuda | — | ⚠️ |
+| Trajni poslovi, retry, raspored, dnevni izveštaj | ✅ | ✅ | ⚠️ na kopiji baze; dani rada nisu posmatrani | — | ⚠️ |
+| Obaveštenja | ✅ | ✅ | ⚠️ zvonce; toast na ekranu nije viđen | — | ❌ do fizičkog testa |
+| API bezbednost (token, Host, Origin, šema iza tokena) | ✅ | ✅ sve rute | ✅ Windows CI (instalirana aplikacija) | — | ⚠️ do fizičkog testa |
+| CSP i bezbednosna zaglavlja | ✅ | ✅ | ✅ 19 strana u WebView2 (CI) | — | ⚠️ do fizičkog testa |
+| Tajne i keyring | ✅ | ✅ | ⚠️ pravi Windows Credential Manager nije proveren | — | ⚠️ |
+| Backup, provera, vraćanje | ✅ | ✅ | ⚠️ kopija QA baze | — | ⚠️ |
+| Migracije baze | ✅ | ✅ | ✅ 0.2.0 baza v4 → v10 u Windows CI-ju | — | ⚠️ |
+| Hash artefakata i istraživačkog keša | ✅ | ✅ | ⚠️ artefakti iz testova | — | ⚠️ |
+| Ažuriranje (ručno) | ✅ | ✅ | ❌ nijedno izdanje | — | ❌ bez potpisa |
+| Windows instaler | ✅ | ✅ CI 29/29 | ❌ fizički računar | — | ❌ |
+
+**Nijedna komponenta nije spremna za produkciju (nijedan ✅ u poslednjoj koloni).** Aplikacija se ne proglašava
+spremnom dok ne prođe fizički Windows test. Ni posle toga sistem neće biti dokazano profitabilan: za to treba
+validiran model na stvarnim AdmiralBet kvotama, a takav danas ne postoji.
+
+### Otvoreno posle faze 7
+
+* **Fizički Windows test:** SmartScreen, WebView2 bootstrapper na mašini bez WebView2, toast obaveštenja na ekranu,
+  nadogradnja i deinstalacija kod korisnika. Postupak je u INSTALL.md, 9a.
+* **Potpis instalera** (sertifikat) i **potpisana ažuriranja** (ključ za Tauri updater): odluka vlasnika.
+* **Stvarni podaci:** ručni uvoz AdmiralBet kvota i najmanje 500 rešenih paper opklada pre bilo kakve tvrdnje o
+  prednosti.
+* **L5:** spoljno sidro hash lanca.
+* SQL naredba koju je nit posle roka već započela se završi (KNOWN_LIMITATIONS 21).
+* Tenis backtest sa kvotama nije ponovljen lokalno, jer tennis-data.co.uk fajlova ovde nema.
+* Provajderi sa pravim ključem (The Odds API, API-Football, Anthropic): plaćeni, traže potvrdu.
+
+### Sledeći prioritet
+
+Fizički Windows test kod vlasnika, uz odluku o potpisivanju. Zatim rad aplikacije na stvarnim AdmiralBet kvotama
+(ručni uvoz, paper trading do 500 rešenih opklada). Nove funkcije modela nemaju smisla dok ti podaci ne postoje.

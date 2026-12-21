@@ -135,7 +135,10 @@ def test_tauri_capabilities_stay_minimal():
     import json
     from pathlib import Path
     cap = Path(__file__).resolve().parents[2] / "desktop" / "src-tauri" / "capabilities"
-    caps = {json.loads(f.read_text())["identifier"]: json.loads(f.read_text()) for f in cap.glob("*.json")}
+    caps = {}
+    for f in cap.glob("*.json"):
+        c = json.loads(f.read_text(encoding="utf-8"))
+        caps[c["identifier"]] = c
     assert set(caps) == {"main-window", "loading-screen"}
     remote = caps["main-window"]
     assert remote["remote"]["urls"] == ["http://127.0.0.1:*/*"]
@@ -179,7 +182,7 @@ def test_no_secret_values_in_tracked_sources():
         for f in (root / d).rglob("*") if (root / d).exists() else []:
             if f.is_file() and f.suffix in {".py", ".ts", ".tsx", ".js", ".cjs", ".rs", ".md", ".json", ".yml", ".html",
                                             ".css", ".ps1", ".toml"} and "node_modules" not in f.parts:
-                if pat.search(f.read_text(errors="ignore")):
+                if pat.search(f.read_text(encoding="utf-8", errors="ignore")):
                     hits.append(str(f.relative_to(root)))
     assert hits == []
 
@@ -194,11 +197,11 @@ def test_documentation_references_exist():
     root = Path(__file__).resolve().parents[2]
     docs = [*root.glob("*.md"), *(root / "documentation").glob("*.md")]
     assert len(docs) >= 10
-    src = "\n".join(p.read_text() for p in (root / "backend" / "tests").glob("*.py"))
+    src = "\n".join(p.read_text(encoding="utf-8") for p in (root / "backend" / "tests").glob("*.py"))
     defs = set(re.findall(r"^def (test_\w+)", src, re.M))
     problems = []
     for d in docs:
-        t = d.read_text()
+        t = d.read_text(encoding="utf-8")
         for name in set(re.findall(r"\b(test_[a-z0-9_]+)\b(?!\*)", t)):
             if name.endswith("_"):
                 continue                                         # prefix, checked below
@@ -215,3 +218,44 @@ def test_documentation_references_exist():
             if importlib.util.find_spec(mod) is None:
                 problems.append(f"{d.name}: module {mod}")
     assert problems == []
+
+
+def test_api_key_goes_only_to_the_os_credential_store(client, db, tmp_path, monkeypatch):
+    """A key saved in Settings goes to the OS credential store (here an in-memory stand-in for Windows Credential
+    Manager, SIMULATED) and nowhere else: not in any API response, not in any file in the data folder (database,
+    WAL, logs). Bookmaker passwords are refused, and without a credential store saving fails with a clear message."""
+    from app.core import secrets
+
+    class FakeStore:                                   # SIMULATED credential store
+        def __init__(self):
+            self.items = {}
+
+        def get_password(self, service, name):
+            return self.items.get((service, name))
+
+        def set_password(self, service, name, value):
+            self.items[(service, name)] = value
+
+        def delete_password(self, service, name):
+            self.items.pop((service, name), None)
+
+    store = FakeStore()
+    monkeypatch.setattr(secrets, "_keyring", lambda: store)
+    monkeypatch.delenv("THE_ODDS_API_KEY", raising=False)
+    value = "p7-simulated-key-5f1c9a"
+    r = client.put("/api/secrets/the_odds_api", json={"value": value})
+    assert r.status_code == 200 and value not in r.text
+    assert store.items == {(secrets.SERVICE, "the_odds_api"): value}
+    r = client.get("/api/secrets")
+    row = next(s for s in r.json()["secrets"] if s["name"] == "the_odds_api")
+    assert row["configured"] and row["source"] == "credential_store" and value not in r.text
+    assert secrets.get_secret("the_odds_api") == value
+    for name in ("admiralbet_password", "bookmaker_login", "unknown_key"):
+        assert client.put(f"/api/secrets/{name}", json={"value": "x"}).status_code == 400
+    db.execute("PRAGMA wal_checkpoint(FULL)")
+    leaked = [p for p in tmp_path.rglob("*") if p.is_file() and value.encode() in p.read_bytes()]
+    assert leaked == []
+    assert client.delete("/api/secrets/the_odds_api").status_code == 200 and store.items == {}
+    monkeypatch.setattr(secrets, "_keyring", lambda: None)
+    r = client.put("/api/secrets/the_odds_api", json={"value": value})
+    assert r.status_code == 400 and "THE_ODDS_API_KEY" in r.text
