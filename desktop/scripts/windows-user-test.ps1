@@ -40,9 +40,47 @@ $Results = [System.Collections.Generic.List[object]]::new()
 . (Join-Path $PSScriptRoot "windows-qa-lib.ps1")
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type -Namespace Qa -Name Win -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);
-[DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h);
+# The NSIS wizard is a classic Win32 dialog: PowerShell 7's UI Automation does not report its button types and ids,
+# so the wizard is read and clicked through plain window messages.
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+namespace Qa {
+  public class Ctl { public IntPtr H; public string Class; public string Text; public int Id; public bool Visible; public bool Enabled; public int Kind; }
+  public static class Win {
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int i);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")]
+    static extern IntPtr SendText(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint ms, out IntPtr r);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    static extern IntPtr Send(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int n);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    static Ctl Read(IntPtr h) {
+      var c = new StringBuilder(256); GetClassNameW(h, c, 256);
+      var t = new StringBuilder(1024); IntPtr r; SendText(h, 0x000D, (IntPtr)1024, t, 2, 1000, out r);   // WM_GETTEXT
+      return new Ctl { H = h, Class = c.ToString(), Text = t.ToString(), Id = GetDlgCtrlID(h), Visible = IsWindowVisible(h),
+                       Enabled = IsWindowEnabled(h), Kind = GetWindowLongW(h, -16) & 0xF };
+    }
+    public static List<Ctl> Dialogs() {
+      var l = new List<Ctl>();
+      EnumWindows((h, _) => { if (IsWindowVisible(h)) { var c = Read(h); if (c.Class == "#32770") l.Add(c); } return true; }, IntPtr.Zero);
+      return l;
+    }
+    public static List<Ctl> Controls(IntPtr dialog) {
+      var l = new List<Ctl>(); EnumChildWindows(dialog, (h, _) => { l.Add(Read(h)); return true; }, IntPtr.Zero); return l;
+    }
+    public static bool Checked(IntPtr box) { IntPtr r; Send(box, 0x00F0, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r); return r == (IntPtr)1; }
+    public static void Click(IntPtr button) { PostMessageW(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); }                // BM_CLICK
+    public static void Command(IntPtr dialog, IntPtr button) { PostMessageW(dialog, 0x0111, (IntPtr)1, button); }     // WM_COMMAND, id 1
+  }
+}
 '@
 $AE = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
@@ -69,32 +107,56 @@ function Get-WebView2Version {
   }
   return $null
 }
+function Get-Wizard([string]$Title) { [Qa.Win]::Dialogs() | Where-Object { $_.Text -like $Title } | Select-Object -First 1 }
+function Read-Page($controls) {
+  $button = $controls | Where-Object { $_.Id -eq 1 -and $_.Class -eq "Button" } | Select-Object -First 1
+  $text = @($controls | Where-Object { $_.Class -eq "Static" -and $_.Visible -and $_.Text.Trim() } | ForEach-Object { $_.Text.Trim() -replace '\s+', ' ' }) |
+    Select-Object -First 2
+  [pscustomobject]@{ Button = $button; Label = "$(($text -join ' / ')) [$($button.Text)]" }
+}
+function Show-Dialogs {
+  foreach ($d in [Qa.Win]::Dialogs()) {
+    Write-Host "  dialog '$($d.Text)'"
+    [Qa.Win]::Controls($d.H) | ForEach-Object { Write-Host "    id=$($_.Id) class=$($_.Class) kind=$($_.Kind) visible=$($_.Visible) enabled=$($_.Enabled) '$($_.Text)'" }
+  }
+}
 function Invoke-Wizard([string]$Title, [string]$Name, [int]$TimeoutS = 420) {
   # clicks the default button (Next / Install / Finish / Uninstall / Close; dialog control 1) on every page
-  $pages = @(); $last = ""; $boxes = @{}; $opened = $false
-  $end = (Get-Date).AddSeconds($TimeoutS)
+  $pages = @(); $boxes = @{}; $clicked = ""; $clickedAt = Get-Date; $started = Get-Date
+  $end = $started.AddSeconds($TimeoutS)
   while ((Get-Date) -lt $end) {
-    Start-Sleep -Milliseconds 700
-    $w = Get-TopWindows | Where-Object { try { $_.Current.ClassName -eq "#32770" -and $_.Current.Name -like $Title } catch { $false } } | Select-Object -First 1
-    if (-not $w) { if ($opened) { Start-Sleep 2; return [pscustomobject]@{ Done = $true; Pages = $pages; Boxes = $boxes } } else { continue } }
-    $opened = $true
-    try {
-      $els = @($w.FindAll($Scope::Descendants, $All))
-      foreach ($c in ($els | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.CheckBox" -and -not $_.Current.IsOffscreen })) {
-        $tp = $c.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-        if (-not $boxes.ContainsKey($c.Current.Name)) { $boxes[$c.Current.Name] = [string]$tp.Current.ToggleState }
+    Start-Sleep -Milliseconds 500
+    $w = Get-Wizard $Title
+    if (-not $w) {
+      # the uninstaller continues in a copy of itself, so a missing window counts as the end only after it stays away
+      if ($pages.Count) { Start-Sleep 3; if (-not (Get-Wizard $Title)) { return [pscustomobject]@{ Done = $true; Pages = $pages; Boxes = $boxes } } }
+      if (-not $pages.Count -and ((Get-Date) - $started).TotalSeconds -gt 60) { Write-Host "  ${Name}: no window appeared"; break }
+      continue
+    }
+    $controls = [Qa.Win]::Controls($w.H)
+    $page = Read-Page $controls
+    if (-not $page.Button -or -not $page.Button.Visible -or -not $page.Button.Enabled) {
+      if (-not $pages.Count -and ((Get-Date) - $started).TotalSeconds -gt 60) { Write-Host "  ${Name}: no button to click"; break }
+      continue
+    }
+    # one click per page; the same page is clicked again only if nothing happened for 10 s
+    if ($page.Label -eq $clicked -and ((Get-Date) - $clickedAt).TotalSeconds -lt 10) { continue }
+    if ($page.Label -ne $clicked) {
+      $pages += $page.Label; Write-Host "  ${Name}: $($page.Label)"; Save-Screen "$Name-$($pages.Count)"
+      foreach ($c in ($controls | Where-Object { $_.Class -eq "Button" -and $_.Visible -and $_.Kind -in 2, 3 })) {      # check boxes
+        $on = [Qa.Win]::Checked($c.H); $boxes[$c.Text] = $on
+        Write-Host "  ${Name}:   check box '$($c.Text)' ticked=$on"
         # do not start the app from the last page: it is started from the Start menu below
-        if ($c.Current.Name -like "*Run*" -and [string]$tp.Current.ToggleState -eq "On") { $tp.Toggle() }
+        if ($c.Text -like "*Run*" -and $on) { [Qa.Win]::Click($c.H); Start-Sleep 1; Write-Host "  ${Name}:   unticked: $(-not [Qa.Win]::Checked($c.H))" }
       }
-      $btn = $els | Where-Object { $_.Current.AutomationId -eq "1" -and $_.Current.ControlType.ProgrammaticName -eq "ControlType.Button" } | Select-Object -First 1
-      if (-not $btn -or -not $btn.Current.IsEnabled) { continue }
-      $text = ($els | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.Text" -and -not $_.Current.IsOffscreen } |
-        ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 2) -join " / "
-      $page = "$text [$($btn.Current.Name)]"
-      if ($page -ne $last) { $pages += $page; $last = $page; Write-Host "  ${Name}: $page"; Save-Screen "$Name-$($pages.Count)" }
-      $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    } catch { Write-Host "  ${Name}: $($_.Exception.Message)" }
+    }
+    # BM_CLICK can be ignored while the dialog is not the active window: the second try sends the button's command itself
+    if ($page.Label -eq $clicked) { Write-Host "  ${Name}:   no reaction, sending the button's command"; [Qa.Win]::Command($w.H, $page.Button.H) }
+    else { [Qa.Win]::Click($page.Button.H) }
+    $clicked = $page.Label; $clickedAt = Get-Date
   }
+  Show-Dialogs
+  Save-Screen "$Name-stuck"
   return [pscustomobject]@{ Done = $false; Pages = $pages; Boxes = $boxes }
 }
 function Run-Walk([string]$Mode) {
@@ -215,7 +277,7 @@ try {
   $wz = Invoke-Wizard "AdmiralBet Analyst*Uninstall*" "uninstall" 240
   Assert "uninstaller wizard clicked through; program removed" ($wz.Done -and (Wait-Uninstalled $dir 60)) "$($wz.Pages.Count) pages"
   $del = @($wz.Boxes.Keys | Where-Object { $_ -match "data" })
-  Assert "deleting app data is offered and off by default" ($del.Count -eq 1 -and $wz.Boxes[$del[0]] -eq "Off") (($wz.Boxes.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ", ")
+  Assert "deleting app data is offered and off by default" ($del.Count -eq 1 -and -not $wz.Boxes[$del[0]]) (($wz.Boxes.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ", ")
   Assert "the user's database is still there" (Test-Path $DbFile)
   [void](Install $Installer)
   $a = Start-App -Cdp
