@@ -85,8 +85,12 @@ fn health_ok(port: u16) -> bool {
 
 fn backend_command(app: &AppHandle) -> Result<Command, String> {
     // Development: ABA_DEV_BACKEND=<path to repo/backend> runs the Python sources directly.
-    if let Ok(dir) = std::env::var("ABA_DEV_BACKEND") {
-        let python = std::env::var("ABA_PYTHON").unwrap_or_else(|_| "python3".into());
+    // An empty value counts as unset.
+    if let Some(dir) = std::env::var("ABA_DEV_BACKEND").ok().filter(|d| !d.trim().is_empty()) {
+        let python = std::env::var("ABA_PYTHON")
+            .ok()
+            .filter(|p| !p.trim().is_empty())
+            .unwrap_or_else(|| "python3".into());
         let mut c = Command::new(python);
         c.arg(PathBuf::from(&dir).join("aba_backend.py")).current_dir(&dir);
         return Ok(c);

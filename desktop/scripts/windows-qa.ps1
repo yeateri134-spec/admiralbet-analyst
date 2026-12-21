@@ -17,6 +17,9 @@
 
   WARNING on a physical PC: this installs and uninstalls the app and writes a QA marker row into the app's
   database under %APPDATA%\com.admiralbetanalyst.desktop. Back up that folder first, or run it on a test account.
+  For the WebView2 smoke test it sets, only while that test runs, the per-app policy value
+  HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments (remote debugging on port 9222),
+  which may need an elevated PowerShell; it is removed again at the end.
 
 .EXAMPLE
   pwsh -File windows-qa.ps1 -Installer ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -ExpectedVersion 0.3.0
@@ -67,6 +70,23 @@ function Wait-NoBackend([int]$Seconds) {
     Start-Sleep -Seconds 1
   }
   return $false
+}
+$CdpKey = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+function Enable-Cdp {
+  # Remote debugging for the test only. The shell (wry) passes its own AdditionalBrowserArguments, and with it
+  # the WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS variable is not applied (seen in CI: the browser process had no
+  # --remote-debugging-port), so the documented per-app policy value is used and removed again by Disable-Cdp.
+  try {
+    New-Item -Path $CdpKey -Force | Out-Null
+    New-ItemProperty -Path $CdpKey -Name (Get-AppExe).Name -Value "--remote-debugging-port=9222" -PropertyType String -Force | Out-Null
+    return $true
+  } catch { Write-Host "could not enable WebView2 remote debugging: $($_.Exception.Message)"; return $false }
+}
+function Disable-Cdp {
+  $exe = Get-AppExe
+  $name = if ($exe) { $exe.Name } else { "admiralbet-analyst.exe" }
+  Remove-ItemProperty -Path $CdpKey -Name $name -ErrorAction SilentlyContinue
+  if ((Test-Path $CdpKey) -and -not (Get-Item $CdpKey).Property) { Remove-Item $CdpKey -ErrorAction SilentlyContinue }
 }
 function Get-AppWebViews {
   # WebView2 processes of THIS app only (its user data folder is under %LOCALAPPDATA%\<app id>)
@@ -137,14 +157,19 @@ function Start-App([switch]$Cdp, [hashtable]$ExtraEnv = @{}, [int]$TimeoutS = 18
   if ($Cdp) {
     $killed = Wait-NoWebView 30
     if ($killed -gt 0) { Write-Host "stopped $killed WebView2 process(es) left from an earlier start" }
+    [void](Enable-Cdp)
   }
   $from = Log-Count
   $saved = @{}
   $envs = @{} + $ExtraEnv
   if ($Cdp) { $envs["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=9222" }
-  foreach ($k in $envs.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $envs[$k]) }
+  foreach ($k in $envs.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); Set-Item "env:$k" $envs[$k] }
   try { $proc = Start-Process -FilePath $exe.FullName -PassThru }
-  finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
+  finally {
+    foreach ($k in $saved.Keys) {
+      if ($null -eq $saved[$k]) { Remove-Item "env:$k" -ErrorAction SilentlyContinue } else { Set-Item "env:$k" $saved[$k] }
+    }
+  }
   $port = $null; $healthy = $false; $failed = $false
   for ($i = 0; $i -lt $TimeoutS -and -not ($healthy -or $failed); $i++) {
     Start-Sleep -Seconds 1
@@ -193,11 +218,12 @@ function Db-Exec([string]$Sql) {
 }
 
 function Run-Smoke([string]$Mode) {
-  if (-not $SmokeScript -or -not (Test-Path $SmokeScript)) { Record "WebView2 smoke ($Mode)" "NOT RUN" "smoke script not provided"; return }
-  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Record "WebView2 smoke ($Mode)" "NOT RUN" "Node.js not installed"; return }
+  if (-not $SmokeScript -or -not (Test-Path $SmokeScript)) { Disable-Cdp; Record "WebView2 smoke ($Mode)" "NOT RUN" "smoke script not provided"; return }
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Disable-Cdp; Record "WebView2 smoke ($Mode)" "NOT RUN" "Node.js not installed"; return }
   $env:NODE_PATH = $NodeModules
   & node $SmokeScript $Mode $OutDir $ExpectedVersion
   Assert "WebView2 smoke test ($Mode) - details in webview-$Mode.json" ($LASTEXITCODE -eq 0)
+  Disable-Cdp
 }
 
 try {
@@ -228,6 +254,13 @@ try {
   Assert "registry entry shows the new version" ($entry.DisplayVersion -eq $ExpectedVersion) "DisplayVersion $($entry.DisplayVersion)"
   $backendExe = Get-ChildItem (Split-Path $exe.FullName) -Recurse -Filter "aba-backend.exe" | Select-Object -First 1
   Assert "bundled backend present" ([bool]$backendExe)
+  if ($backendExe) {
+    # an upgrade must not leave the previous version's Python packages next to the new ones
+    $dists = Get-ChildItem (Join-Path $backendExe.DirectoryName "_internal") -Directory -Filter "*.dist-info" -ErrorAction SilentlyContinue
+    $dupes = @($dists | Group-Object { ($_.Name -replace '-[^-]+\.dist-info$', '').ToLower().Replace('_', '-') } |
+      Where-Object Count -gt 1 | ForEach-Object { ($_.Group.Name) -join " + " })
+    Assert "no stale package of the previous version in the backend folder" ($dupes.Count -eq 0) ($dupes -join "; ")
+  }
   $a = Start-App -Cdp
   Assert "app starts and the backend becomes healthy" $a.Healthy "port $($a.Port)"
   if (-not $a.Healthy) { throw "app did not become healthy" }
@@ -289,6 +322,7 @@ catch {
   Record "QA script" "FAIL" $_.Exception.Message
 }
 finally {
+  Disable-Cdp
   Get-Process -Name "aba-backend" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   if (Test-Path (Join-Path $DataDir "logs")) { Copy-Item -Recurse -Force (Join-Path $DataDir "logs") (Join-Path $OutDir "app-logs") }
   $Results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir "windows-qa.json") -Encoding utf8
