@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   windows-qa.ps1 tests the silent installer and the upgrade. This script covers the rest of the manual checklist:
-    1. WebView2 is removed first, so the installer must bring it (only with -RemoveWebView2; never on your own PC);
-    2. the Windows warning for a downloaded, unsigned installer;
+    1. WebView2 is removed first, so the installer must bring it (only with -DisposableMachine; never on your own PC);
+    2. the Windows warning for a downloaded, unsigned installer (-DisposableMachine turns SmartScreen on if it is off);
     3. the installer wizard, clicked page by page;
     4. start through the Start menu shortcut, then user-walk.cjs: Settings, self-test, Windows Credential Manager,
        backup / verify / restore, budget, full analysis;
@@ -24,7 +24,7 @@ param(
   [Parameter(Mandatory = $true)] [string]$ExpectedVersion,
   [Parameter(Mandatory = $true)] [string]$NodeModules,
   [string]$OutDir = "user-test-evidence",
-  [switch]$RemoveWebView2
+  [switch]$DisposableMachine        # may remove WebView2 and turn SmartScreen on: only for a machine that is thrown away
 )
 $ErrorActionPreference = "Stop"
 $AppId = "com.admiralbetanalyst.desktop"
@@ -110,7 +110,7 @@ function Get-WebView2Version {
 function Get-Wizard([string]$Title) { [Qa.Win]::Dialogs() | Where-Object { $_.Text -like $Title } | Select-Object -First 1 }
 function Read-Page($controls) {
   $button = $controls | Where-Object { $_.Id -eq 1 -and $_.Class -eq "Button" } | Select-Object -First 1
-  $text = @($controls | Where-Object { $_.Class -eq "Static" -and $_.Visible -and $_.Text.Trim() } | ForEach-Object { $_.Text.Trim() -replace '\s+', ' ' }) |
+  $text = @($controls | Where-Object { $_.Class -eq "Static" -and $_.Visible -and $_.Text.Trim() -and $_.Text -notlike "Nullsoft Install System*" } | ForEach-Object { $_.Text.Trim() -replace '\s+', ' ' }) |
     Select-Object -First 2
   [pscustomobject]@{ Button = $button; Label = "$(($text -join ' / ')) [$($button.Text)]" }
 }
@@ -175,7 +175,7 @@ try {
   # ------------------------------------------------------------------ 1. machine without WebView2
   $before = Get-WebView2Version
   if (-not $before) { Record "machine has no WebView2 before the installation" "PASS" }
-  elseif (-not $RemoveWebView2) { Record "installer brings WebView2" "NOT RUN" "WebView2 $before is already installed (-RemoveWebView2 not given)" }
+  elseif (-not $DisposableMachine) { Record "installer brings WebView2" "NOT RUN" "WebView2 $before is already installed (-DisposableMachine not given)" }
   else {
     $setup = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\Installer\setup.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
     if ($setup) {
@@ -195,8 +195,19 @@ try {
   $dl = Join-Path $OutDir "downloaded-setup.exe"
   Copy-Item $Installer $dl
   Set-Content -Path $dl -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/"
-  $ss = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" -ErrorAction SilentlyContinue).SmartScreenEnabled
-  $pol = (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -ErrorAction SilentlyContinue).EnableSmartScreen
+  $exp = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer"; $polKey = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"
+  $ss = (Get-ItemProperty $exp -ErrorAction SilentlyContinue).SmartScreenEnabled
+  $pol = (Get-ItemProperty $polKey -ErrorAction SilentlyContinue).EnableSmartScreen
+  $turnedOn = $false
+  if ($DisposableMachine -and $ss -notin "Warn", "RequireAdmin" -and $pol -ne 1) {
+    # Windows 10/11 has SmartScreen on by default; CI images switch it off. Turned on here to see what a user sees.
+    New-Item -Path $polKey -Force | Out-Null
+    Set-ItemProperty $polKey -Name EnableSmartScreen -Value 1 -Type DWord
+    Set-ItemProperty $polKey -Name ShellSmartScreenLevel -Value "Warn" -Type String
+    Set-ItemProperty $exp -Name SmartScreenEnabled -Value "Warn" -Type String
+    $turnedOn = $true
+  }
+  $state = "SmartScreen setting '$ss', policy '$pol', turned on for this test: $turnedOn"
   $known = @(Get-TopWindows | ForEach-Object { try { $_.Current.NativeWindowHandle } catch { } })
   Start-Process cmd.exe -ArgumentList "/c start `"`" `"$dl`"" -WindowStyle Hidden
   $warning = ""; $fresh = @()
@@ -213,11 +224,17 @@ try {
     if ($fresh | Where-Object { $_ -like "AdmiralBet Analyst*Setup*" }) { break }
   }
   Save-Screen "download-warning"
+  Write-Host "smartscreen.exe running: $([bool](Get-Process smartscreen -ErrorAction SilentlyContinue)); $state"
   Get-Process -Name "downloaded-setup" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Get-Process -Name "smartscreen" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Get-Process -Name "cmd" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*downloaded-setup*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-  if ($warning) { Record "Windows warns about the downloaded unsigned installer" "PASS" $warning.Substring(0, [Math]::Min(300, $warning.Length)) }
-  else { Record "Windows warns about the downloaded unsigned installer" "NOT RUN" "this machine shows no warning (SmartScreenEnabled='$ss', policy='$pol'); new windows: $(($fresh | Select-Object -Unique -First 4) -join ' ## ')" }
+  if ($warning) { Record "Windows warns about the downloaded unsigned installer" "PASS" "$state; $($warning.Substring(0, [Math]::Min(300, $warning.Length)))" }
+  else { Record "Windows warns about the downloaded unsigned installer" "NOT RUN" "no warning on this machine ($state); new windows: $(($fresh | Select-Object -Unique -First 4) -join ' ## ')" }
+
+  if ($turnedOn) {
+    Remove-ItemProperty $polKey -Name EnableSmartScreen, ShellSmartScreenLevel -ErrorAction SilentlyContinue
+    if ($ss) { Set-ItemProperty $exp -Name SmartScreenEnabled -Value $ss } else { Remove-ItemProperty $exp -Name SmartScreenEnabled -ErrorAction SilentlyContinue }
+  }
 
   # ------------------------------------------------------------------ 3. installer wizard
   Start-Process -FilePath $Installer
@@ -247,7 +264,12 @@ try {
     Write-Host "toast watcher: setting=$($t.setting) error=$($t.error)"
     Write-Host "  windows seen: $(($t.otherWindows | Select-Object -First 25) -join ' ## ')"
     Assert "Windows received the notification (notification history)" (@($t.history | Where-Object { $_ -like "*Analysis finished*" }).Count -gt 0) (($t.history | Select-Object -First 3) -join " ## ")
-    Assert "the notification appeared on the screen" $t.onScreen "$($t.screenText)"
+    Write-Host "  notification state $($t.userState), ShellExperienceHost running $($t.shellHost), global switch '$($t.globalSwitch)'"
+    if ($t.onScreen) { Record "the notification appeared on the screen" "PASS" "$($t.screenText)" }
+    elseif ($t.control -eq "not shown") {
+      # the same machine does not draw a notification of Windows PowerShell either, so nothing can be said about the app
+      Record "the notification appeared on the screen" "NOT RUN" "this machine draws no notification banners at all (a control notification from Windows PowerShell was accepted and not drawn either)"
+    } else { Record "the notification appeared on the screen" "FAIL" "control notification: $($t.control) $($t.controlText)" }
   } else { Record "Windows notification" "FAIL" "the watcher wrote no result" }
   $folders = @((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.LocationURL } catch { } })
   Assert "Open data folder opened the folder in Explorer" (@($folders | Where-Object { $_ -like "*$AppId*" }).Count -gt 0) ($folders -join ", ")

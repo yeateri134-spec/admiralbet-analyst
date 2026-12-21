@@ -29,7 +29,7 @@ jobs:
           npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
           $setup = Get-ChildItem "$env:RUNNER_TEMP\setup\*.exe" | Select-Object -First 1
           pwsh -File desktop/scripts/windows-user-test.ps1 -Installer $setup.FullName -ExpectedVersion 0.3.0 `
-            -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -OutDir user-test-evidence -RemoveWebView2
+            -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -OutDir user-test-evidence -DisposableMachine
           if ($LASTEXITCODE -ne 0) { throw "user test failed" }
       - uses: actions/upload-artifact@v4
         if: always()
