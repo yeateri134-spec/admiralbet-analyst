@@ -1062,15 +1062,15 @@ su ručno: ECE tenisa, ranking benchmark, „Live Sports“, ključ `clv` u teni
 | AI sažetak (LLM) | ✅ | ✅ lažni klijent | ❌ nema ključa | — | ❌ |
 | Agenti i orkestrator (M3) | ✅ | ✅ | ⚠️ simulirana ponuda | — | ⚠️ |
 | Trajni poslovi, retry, raspored, dnevni izveštaj | ✅ | ✅ | ⚠️ na kopiji baze; dani rada nisu posmatrani | — | ⚠️ |
-| Obaveštenja | ✅ | ✅ | ⚠️ zvonce; toast na ekranu nije viđen | — | ❌ do fizičkog testa |
+| Obaveštenja | ✅ | ✅ | ⚠️ Windows ga prima (istorija obaveštenja); na ekranu nije viđeno | — | ❌ do fizičkog testa |
 | API bezbednost (token, Host, Origin, šema iza tokena) | ✅ | ✅ sve rute | ✅ Windows CI (instalirana aplikacija) | — | ⚠️ do fizičkog testa |
 | CSP i bezbednosna zaglavlja | ✅ | ✅ | ✅ 19 strana u WebView2 (CI) | — | ⚠️ do fizičkog testa |
-| Tajne i keyring | ✅ | ✅ | ⚠️ pravi Windows Credential Manager nije proveren | — | ⚠️ |
+| Tajne i keyring | ✅ | ✅ | ✅ pravi Windows Credential Manager (virtuelna mašina, izmišljen ključ) | — | ⚠️ do fizičkog testa |
 | Backup, provera, vraćanje | ✅ | ✅ | ⚠️ kopija QA baze | — | ⚠️ |
 | Migracije baze | ✅ | ✅ | ✅ 0.2.0 baza v4 → v10 u Windows CI-ju | — | ⚠️ |
 | Hash artefakata i istraživačkog keša | ✅ | ✅ | ⚠️ artefakti iz testova | — | ⚠️ |
 | Ažuriranje (ručno) | ✅ | ✅ | ❌ nijedno izdanje | — | ❌ bez potpisa |
-| Windows instaler | ✅ | ✅ CI 29/29 | ❌ fizički računar | — | ❌ |
+| Windows instaler | ✅ | ✅ CI 29/29 + korisnički test 33/33 izvršene, 1 nije izvršena | ⚠️ čista virtuelna mašina, i bez WebView2; ❌ fizički računar | — | ❌ |
 
 **Nijedna komponenta nije spremna za produkciju (nijedan ✅ u poslednjoj koloni).** Aplikacija se ne proglašava
 spremnom dok ne prođe fizički Windows test. Ni posle toga sistem neće biti dokazano profitabilan: za to treba
@@ -1078,8 +1078,9 @@ validiran model na stvarnim AdmiralBet kvotama, a takav danas ne postoji.
 
 ### Otvoreno posle faze 7
 
-* **Fizički Windows test:** SmartScreen, WebView2 bootstrapper na mašini bez WebView2, toast obaveštenja na ekranu,
-  nadogradnja i deinstalacija kod korisnika. Postupak je u INSTALL.md, 9a.
+* **Fizički Windows test** na računaru sa Windows 10/11 (posebno: obaveštenje na ekranu). Dopuna 21.12.2026: instalacija na
+  mašini bez WebView2, Credential Manager, backup, analiza i deinstalacija prolaze klikanjem na čistoj virtuelnoj
+  mašini (`desktop/scripts/windows-user-test.ps1`, TESTING_REPORT 0g). Postupak je u INSTALL.md, 9a.
 * **Potpis instalera** (sertifikat) i **potpisana ažuriranja** (ključ za Tauri updater): odluka vlasnika.
 * **Stvarni podaci:** ručni uvoz AdmiralBet kvota i najmanje 500 rešenih paper opklada pre bilo kakve tvrdnje o
   prednosti.

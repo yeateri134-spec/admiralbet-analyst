@@ -42,7 +42,7 @@ model nema dokazanu prednost nad tržištem.
 | Provera Host zaglavlja | ✅ | od faze 7 za sve putanje, i statičke fajlove. `test_host_allow_list_blocks_dns_rebinding` |
 | CSRF | ✅ | `Origin` i `Sec-Fetch-Site` za izmene; token ide u zaglavlju, ne u kolačiću, pa ga strani sajt ne može poslati. `test_cross_site_writes_refused` |
 | Tajne | ✅ | samo poznata imena ključeva, zabranjene reči (password, bookmaker), OS keyring, redigovanje u logu. `test_secrets_policy`, `test_logs_never_contain_secret_values_even_in_tracebacks`, `test_no_secret_values_in_tracked_sources`; pretraga cele git istorije i `frontend/dist`: čisto |
-| Keyring | ✅ / ⚠️ | ključ iz podešavanja ide samo u OS credential store; nije ni u jednom API odgovoru ni u jednom fajlu u folderu podataka (baza, WAL, logovi): `test_api_key_goes_only_to_the_os_credential_store` (zamenski store, SIMULIRANO). Pravi Windows Credential Manager nije proveren |
+| Keyring | ✅ | ključ iz podešavanja ide samo u OS credential store; nije ni u jednom API odgovoru ni u jednom fajlu u folderu podataka (baza, WAL, logovi): `test_api_key_goes_only_to_the_os_credential_store` (zamenski store, SIMULIRANO). **Pravi Windows Credential Manager** proveren na čistoj Windows mašini: ključ je u njemu, nije ni u jednom pročitanom fajlu, a brisanje radi (TESTING_REPORT 0g) |
 | Pristup bazi | ✅ / ⚠️ | vrednosti uvek kao parametri; imena kolona samo iz konstanti u kodu (bandit B608 pregledan, 0 HIGH). Baza nije šifrovana (KNOWN_LIMITATIONS 23) |
 | Izloženost lokalnog API-ja | ✅ | sluša samo 127.0.0.1; `/docs` i `/redoc` uklonjeni, šema samo na `/api/openapi.json` iza tokena. `test_no_public_schema_pages` |
 | Ranjivosti zavisnosti | ✅ | `pip-audit` 0, `npm audit` 0, `cargo audit` 0 ranjivosti i 3 upozorenja „unmaintained“ (Linux D-Bus paketi, nisu u Windows build-u) |
@@ -57,15 +57,16 @@ model nema dokazanu prednost nad tržištem.
 |---|---|---|
 | Potpis instalera (Authenticode) | ❌ 🔒 | nema sertifikata; SmartScreen upozorava. Korisnik proverava SHA-256 (INSTALL.md) |
 | Potpisana ažuriranja (Tauri updater) | ❌ 🔒 | nema ključa za potpis; ažuriranje je ručno i proverljivo (*Settings → Check for updates* daje samo link) |
-| WebView2 | ⚠️ | radi u CI-ju (Edge 158), ali CI slika već ima WebView2: bootstrapper na čistoj mašini nije proveren |
-| Čista instalacija | ⚠️ | CI: ponovna instalacija posle deinstalacije prolazi. Potpuno nova mašina nije proverena |
+| WebView2 | ✅ | na mašini sa koje je WebView2 prethodno uklonjen, instaler ga je sam dodao (158 uklonjen → 159 instaliran; TESTING_REPORT 0g) |
+| Čista instalacija | ✅ | nova virtuelna mašina, čarobnjak prođen klikanjem, pokretanje iz Start menija (TESTING_REPORT 0g) |
 | Nadogradnja | ✅ | CI: 0.2.0 → 0.3.0, baza v4 → v10, probni red sačuvan, stari paketi uklonjeni |
-| Deinstalacija | ✅ | CI: fajlovi i registry uklonjeni, korisnička baza ostaje |
+| Deinstalacija | ✅ | CI: fajlovi i registry uklonjeni, korisnička baza ostaje; i klikanjem, gde je brisanje podataka ponuđeno i podrazumevano isključeno |
 | Čuvanje baze | ✅ | CI: posle deinstalacije i ponovne instalacije baza i probni red postoje |
 | Gašenje backend-a | ✅ | CI: zatvaranje prozora i prinudno gašenje aplikacije; backend se gasi sam |
 | Bez zaostalih procesa | ✅ | CI: posle zatvaranja, prinudnog gašenja, neuspelog pokretanja i deinstalacije |
-| SmartScreen, toast obaveštenja na ekranu | ❌ | CI nema interaktivnu radnu površinu; traži fizički računar |
-| Fizički Windows test | ❌ | nije urađen; postupak je u INSTALL.md, sekcija 9a (skripta + ručne provere) |
+| Windows obaveštenja (toast) | ⚠️ | Windows prima obaveštenje (vidi se u istoriji obaveštenja). Na ekranu nije viđeno: virtuelna mašina ne crta nijedno obaveštenje, ni kontrolno iz Windows PowerShell-a (TESTING_REPORT 0g) |
+| SmartScreen | ✅ | upozorenje „Windows protected your PC“ viđeno pri otvaranju preuzetog instalera (na virtuelnoj mašini je SmartScreen prvo uključen). Upozorenje ostaje dok instaler nije potpisan |
+| Fizički Windows test | ❌ | nije urađen: isti koraci prolaze na virtuelnoj mašini (Windows Server 2025), ali to nije fizički računar sa Windows 10/11. Postupak je u INSTALL.md, sekcija 9a |
 
 ## 5. Izdanje
 
@@ -78,8 +79,8 @@ model nema dokazanu prednost nad tržištem.
 
 ## 6. Šta blokira „spremno za produkciju“
 
-1. **Fizički Windows test**: SmartScreen, WebView2 bootstrapper na mašini bez WebView2, toast obaveštenja,
-   nadogradnja i deinstalacija kod korisnika.
+1. **Fizički Windows test** na računaru sa Windows 10/11 (posebno: obaveštenje na ekranu). Ostali koraci prolaze na čistoj
+   virtuelnoj mašini (TESTING_REPORT 0g).
 2. **Potpis instalera** (sertifikat za potpisivanje koda). Odluka vlasnika; sertifikat se plaća.
 3. **Potpisana ažuriranja** (ključ za Tauri updater). Odluka vlasnika; bez toga ažuriranje ostaje ručno.
 4. **Statistička validacija**: stvarne AdmiralBet kvote kroz ručni uvoz, pa najmanje 500 rešenih paper opklada sa

@@ -115,8 +115,9 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     procenila sve njegove mečeve, a nijedan ne počinje za manje od 10 minuta. Ostali stari predlozi ostaju i rešavaju
     se normalno.
 14g. **Desktop pop-up obaveštenja:** do faze 6 nisu radila u desktop aplikaciji, jer je Tauri ACL odbijao komandu sa
-    dashboard-a (ispravljeno u 0.3.0). Windows CI potvrđuje da je komanda prihvaćena; da se toast zaista pojavi na
-    ekranu nije viđeno (CI nema interaktivnu radnu površinu; stavka 20).
+    dashboard-a (ispravljeno u 0.3.0). Na virtuelnoj Windows mašini obaveštenje
+    stiže u Windows (vidi se u istoriji obaveštenja). Da se pojavljuje na ekranu nije viđeno, jer ta mašina ne crta
+    nijedno obaveštenje, ni kontrolno iz samog Windows-a.
 
 ## AI (LLM)
 
@@ -142,14 +143,16 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 20. **Fizičko testiranje na Windows računaru nije urađeno.** Windows build se proverava samo u CI-ju (GitHub Actions,
     `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`, posle svakog build-a; poslednji run 29/29: nadogradnja
     sa 0.2.0, instalacija, WebView2 smoke test instalirane aplikacije (sve strane, CSP, token, ACL), zatvaranje,
-    prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna instalacija. CI mašina već ima WebView2, pa **WebView2
-    bootstrapper na čistoj mašini nije proveren**; SmartScreen i toast na ekranu takođe nisu. Aplikacija se ne
-    proglašava spremnom za produkciju dok to ne prođe na fizičkom računaru.
+    prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna instalacija. Druga skripta,
+    `desktop/scripts/windows-user-test.ps1`, na novoj virtuelnoj mašini bez WebView2 prolazi korake korisnika
+    klikanjem: čarobnjak instalacije, Start meni, Credential Manager, backup, analiza, deinstalacija
+    (TESTING_REPORT 0g). SmartScreen upozorenje je tu viđeno; obaveštenje na ekranu nije (14g). Aplikacija se ne proglašava spremnom za produkciju dok sve to ne prođe na
+    fizičkom računaru sa Windows 10/11.
 21. **Zaustavljanje run-a** čeka do 5 s. Ako se agent ne zaustavi na vreme, run se označava kao prekinut, a rezultat
     se odbacuje. Od faze 6 nit koja je prekoračila rok ne može da menja stanje run-a, a svaki njen sledeći pristup bazi
     se odbija. **SQL naredba koja je već počela se ipak završi** (npr. upis preuzetih kvota sa oznakom izvora).
 22. Normalno zatvaranje, prinudno gašenje i neuspelo pokretanje provereni su na Linux build-u (Xvfb) i u Windows CI-ju
-    (instalirana aplikacija). Ručno na fizičkom Windows računaru nisu.
+    (instalirana aplikacija, i klikanjem na novoj virtuelnoj mašini). Na fizičkom Windows računaru nisu.
 22a. **Izolacija stanja agenata (M3) ima cenu:** jedna duboka kopija kandidata po koraku, izmereno 28 ms za 500,
     93 ms za 2.000 i 241 ms za 5.000 kandidata. Za današnji obim (desetine do stotine) zanemarljivo.
 22b. **Backup:** stariji backup-ovi (pre 0.3.0) i model artefakti nemaju zabeležen SHA-256. Prikazuju se kao
@@ -165,8 +168,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * Ostali lokalni procesi istog korisnika mogu da čitaju bazu u `%APPDATA%`. To je uobičajeno za desktop
       aplikacije.
     * Baza nije šifrovana.
-    * Upis ključa u OS credential store pokriven je testom sa zamenskim store-om; pravi Windows Credential
-      Manager nije ručno proveren.
+    * Upis, provera i brisanje ključa provereni su i u pravom Windows Credential Manager-u, na virtuelnoj mašini i
+      sa izmišljenim ključem. 11 zaključanih fajlova WebView2 profila tom prilikom nije pročitano.
 24. Audit zavisnosti (21.12.2026, faza 6; ponovljen u fazi 7 sa istim rezultatom):
     * `npm audit` (frontend i desktop): 0 ranjivosti;
     * `pip-audit -r backend/requirements.txt`: 0 ranjivosti;
