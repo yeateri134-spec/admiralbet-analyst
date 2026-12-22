@@ -9,10 +9,10 @@ listed under "Not tested".
 
 | Check | 0.5.0 | 0.5.1 |
 |---|---|---|
-| Backend tests on Linux (parallel parts) | 459 passed | **475 passed** |
-| Backend tests on Windows | 459 passed (run 51074591197) | run 51079558127, not finished when this was written |
-| Installer QA on Windows | **failed: 1 of 45 checks.** The home page of the installed app answered with HTTP 500 | same run |
-| Click-through on a clean Windows machine | not run, because the installer QA failed | same run |
+| Backend tests on Linux (parallel parts) | 459 passed | **478 passed** |
+| Backend tests on Windows | 459 passed (run 51074591197) | 475 passed (run 51079558127); final build: run 51085926645, not finished when this was written |
+| Installer QA on Windows | **failed: 1 of 45 checks.** The home page of the installed app answered with HTTP 500 | 45 of 45 passed (run 51079558127); final build: same run as above |
+| Click-through on a clean Windows machine | not run, because the installer QA failed | **run 51079558127: 36 passed, 1 failed, 1 not run** (see below); final build: same run as above |
 | Packaged backend started on Linux: 9 addresses of the main pages and the self-test | not checked, and that is why the fault was missed | all answered, self-test passed |
 | `pyflakes`, `tsc`, frontend build | clean | clean |
 
@@ -20,6 +20,11 @@ listed under "Not tested".
 broke the home page. The second would have kept the third paper strategy from ever running, without any message. The tests did not see it because
 they run from the source folder, where the files exist. Since 0.5.1 the build takes every JSON file of the program, the self-test checks the files
 and the first page, and the Windows workflow asks for the main pages before it builds the installer.
+
+**The fault the first 0.5.1 build showed (run 51079558127).** On the Windows machine the first training ended after less than 43 s, and Autopilot still
+reported the run as done. The downloads alone need at least 72 s (48 files, 1.5 s apart), so it ended during the downloads. The exact message was not
+printed, so the cause of the interruption is not known. Now a failed step makes the whole run *failed* and names the reason, a lost connection is tried up
+to three times, and a refusal by the site is not repeated.
 
 **First Autopilot run, real data, empty data folder, Linux:** started 14:09:47, finished 14:16:23 UTC (6 min 36 s). Two upcoming matches and 70 prices
 of other bookmakers were stored, the first football model was trained and activated as *not market-validated*, and the analysis ended without a

@@ -13,7 +13,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
-| Backend testovi (Linux), **0.5.1** | ✅ 475 passed | `backend/tests`, u petnaest delova paralelno (TESTING_REPORT 0i) |
+| Backend testovi (Linux), **0.5.1** | ✅ 478 passed | `backend/tests`, u petnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.5.0** | ✅ 459 passed | `backend/tests`, u četrnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.4.0** | ✅ 410 passed | `python -m pytest -q` u `backend/`, u četiri paralelna dela (TESTING_REPORT 0h) |
 | Backend testovi (Linux), 0.3.0 | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
