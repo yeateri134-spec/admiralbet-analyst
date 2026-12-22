@@ -35,6 +35,7 @@ class Experiment:
     question: str
     protocol: str
     minutes: str
+    sport: str = "football"
 
 
 EXPERIMENTS = {
@@ -53,6 +54,15 @@ EXPERIMENTS = {
         "candidate", "Candidate football model", "Is a model retrained on all results better than the active one?",
         "Full walk-forward test, then per-match comparison with the active model on common matches (at least 1,000, 95% "
         "interval below zero). A model trained here is never activated automatically, also when it passes.", "5 to 25"),
+    "tennis_features": Experiment(
+        "tennis_features", "What improves the tennis forecast?",
+        "Do ranking, form, opponent strength, serve and return, break points, fatigue, rest and match format add anything to the "
+        "surface Elo?",
+        "Year Y is predicted by models fitted on earlier years; L2 strength and number of trees come from the last training year. "
+        "Every variant also corrects the confidence of the Elo, so a group is compared with the corrected Elo, not with the raw "
+        "one: paired log loss, weekly block bootstrap, Holm correction. This data has no odds, so the "
+        "study cannot show whether tennis beats a bookmaker, and it leads to no recommendations. Run by hand only: the archive "
+        "it uses is not updated.", "2 to 5", "tennis"),
 }
 
 
@@ -137,7 +147,27 @@ def run_candidate(db: Database, trigger: str, log=print) -> dict:
     return res
 
 
-RUNNERS = {"drift": run_drift, "market_residual": run_residual, "candidate": run_candidate}
+def run_tennis(db: Database, trigger: str, log=print) -> dict:
+    from ..data_collection.sports_data.tennis_sackmann import TennisSackmann
+    from . import tennis_features as tf
+    t0 = time.time()
+    df = TennisSackmann().load()
+    if df.empty:
+        raise RuntimeError("no tennis archive on this computer (Settings, Data & Models)")
+    rep = tf.run(df, log=log)
+    y = rep["test_years"]
+    rep["data"] = {"sha256": rep["dataset_sha256"], "matches": rep["matches"], "period": rep["period"],
+                   "source": "Jeff Sackmann / Tennis Abstract, CC BY-NC-SA 4.0"}
+    rep["meta"] = meta(trigger=trigger, started=t0, dataset=rep["data"], feature_version=tf.FEATURE_VERSION, model_version=None,
+                       periods={"training": f"for every test year: {tf.WARMUP_UNTIL} up to the year before (ratings from "
+                                            f"{rep['period'][0][:4]})",
+                                "validation": "for every test year: the year just before it (L2, number of trees)", "test": y},
+                       parameters={"l2_grid": tf.L2_GRID, "feature_groups": tf.GROUPS, "min_matches": tf.MIN_MATCHES,
+                                   "bootstrap": 2000, "holm": f"all {rep['holm_tests']} variants"})
+    return rep
+
+
+RUNNERS = {"drift": run_drift, "market_residual": run_residual, "candidate": run_candidate, "tennis_features": run_tennis}
 
 
 def run(db: Database, key: str, trigger: str = "manual", log=print) -> dict:
@@ -147,7 +177,7 @@ def run(db: Database, key: str, trigger: str = "manual", log=print) -> dict:
     with threadpool_limits(MAX_THREADS):          # the user keeps working on this computer
         res = to_jsonable(RUNNERS[key](db, trigger, log))
     res["headline"] = headline(key, res)
-    sid = store_study(db, key, "football", res)
+    sid = store_study(db, key, EXPERIMENTS[key].sport, res)
     log(res["headline"])
     _report(db, key, res, sid)
     return {"id": sid, "experiment": key, "headline": res["headline"], "seconds": res["meta"]["seconds"]}
@@ -189,6 +219,14 @@ def headline(key: str, r: dict) -> str:
     if key == "candidate":
         d = r["decision"]
         return f"{d['version']}: {d['status']}. {d['reason']}."
+    if key == "tennis_features":
+        n = r["lowest_log_loss"]
+        b = r["models"][n]
+        v = b.get("vs_benchmark")
+        if v is None or not b.get("better_after_holm"):
+            return f"Nothing is proven better than the surface Elo. {r['evaluated']:,} test matches. Not compared with odds."
+        return (f"Best forecast: {n}, {v['delta']:+.4f} log loss against the corrected Elo (95% CI {v['ci95'][0]:+.4f} to "
+                f"{v['ci95'][1]:+.4f}), {r['evaluated']:,} test matches. Not compared with odds, so no recommendations.")
     return ""
 
 
@@ -221,6 +259,8 @@ def condense(key: str, r: dict) -> dict:
                                           "calibration", "per_league", "inputs", "reason", "last_match_seen")})
     elif key == "candidate":
         out.update({k: r.get(k) for k in ("decision", "backtest_id", "model_comparison_1x2", "market_baselines_1x2")})
+    elif key == "tennis_features":
+        out.update({k: r.get(k) for k in ("models", "benchmark", "evaluated", "test_years", "holm_tests", "note", "segments_elo+all")})
     return out
 
 

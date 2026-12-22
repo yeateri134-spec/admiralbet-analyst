@@ -12,7 +12,7 @@ import pandas as pd
 
 from ..db import Database, utcnow
 
-KINDS = ("devig", "correlation", "drift", "market_residual", "candidate")
+KINDS = ("devig", "correlation", "drift", "market_residual", "candidate", "tennis_features")
 
 
 def store_study(db: Database, kind: str, sport: str, result: dict) -> int:

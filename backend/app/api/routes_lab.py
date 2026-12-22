@@ -18,7 +18,7 @@ def lab_state():
     exp, why = lab.due(db, s)
     out = []
     for key, e in lab.EXPERIMENTS.items():
-        last = latest_study(db, key, "football")
+        last = latest_study(db, key, e.sport)
         out.append({"key": key, "title": e.title, "question": e.question, "protocol": e.protocol, "minutes": e.minutes,
                     "latest": {"id": last["id"], "created_at": last["created_at"], "integrity_ok": last["integrity_ok"],
                                **lab.condense(key, last["result"])} if last else None,

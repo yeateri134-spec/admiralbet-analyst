@@ -102,6 +102,32 @@ function Candidate({ r }: { r: any }) {
     </tbody></table></div></div>);
 }
 
+const TENNIS: Record<string, string> = {
+  surface_elo: "Surface Elo", elo_recalibrated: "Elo, confidence corrected (benchmark)", "elo+ranking": "Elo + ranking", "elo+form": "Elo + recent form",
+  "elo+opponents": "Elo + opponent strength and surface experience", "elo+serve_return": "Elo + serve and return", "elo+break_points": "Elo + break points",
+  "elo+fatigue_rest": "Elo + fatigue and rest", "elo+retired_last": "Elo + retired in the last match", "elo+format": "Elo + match format",
+  "elo+all": "Elo + everything", "elo+all_xgb": "Elo + everything (XGBoost)", ranking_only: "Ranking only",
+};
+const SEGMENT: Record<string, string> = { atp: "ATP", wta: "WTA", "3": "Best of 3", "5": "Best of 5" };
+
+function Tennis({ r }: { r: any }) {
+  const rows = Object.entries<any>(r.models).sort(([, a], [, b]) => a.log_loss - b.log_loss);
+  const max = Math.max(...rows.flatMap(([, x]) => (x.vs_benchmark ? x.vs_benchmark.ci95.map(Math.abs) : [0])));
+  const seg = Object.entries<any>(r["segments_elo+all"] || {}).filter(([k]) => k !== "year").flatMap(([, v]) => Object.entries<any>(v));
+  return (<div style={{ marginTop: 10 }}>
+    <div className="table-wrap"><table>
+      <thead><tr><th>Model</th><th className="num">Log loss</th><th className="num">Brier</th><th className="num">Calibration error</th><th className="num">Favourite won</th>
+        <th className="num">Against the benchmark</th><th>95% interval</th><th>Result</th></tr></thead>
+      <tbody>{rows.map(([n, x]) => (<tr key={n}><td>{TENNIS[n] || n}</td><td className="num">{num(x.log_loss, 4)}</td><td className="num">{num(x.brier, 4)}</td><td className="num">{pct(x.ece, 1)}</td>
+        <td className="num">{pct(x.accuracy_top_pick)}</td><td className="num">{d5(x.vs_benchmark?.delta)}</td><td><Interval ci={x.vs_benchmark?.ci95} max={max} /></td>
+        <td>{!x.vs_benchmark ? <Badge>raw rating</Badge> : n === r.benchmark ? <Badge>{x.better_after_holm ? "better than the raw Elo" : "benchmark"}</Badge> : x.better_after_holm ? <Badge kind="info">better forecast</Badge> : x.vs_benchmark.ci95[0] > 0 ? <Badge kind="bad">worse</Badge> : <Badge>no proven difference</Badge>}</td></tr>))}</tbody></table></div>
+    <details style={{ marginTop: 8 }}><summary className="tiny muted">Elo + everything by tour, surface and format</summary><div className="table-wrap"><table>
+      <thead><tr><th>Part</th><th className="num">Matches</th><th className="num">Against the benchmark</th><th>95% interval</th></tr></thead>
+      <tbody>{seg.map(([k, x]) => <tr key={k}><td>{SEGMENT[k] || k}</td><td className="num">{x.n}</td><td className="num">{d5(x.delta)}</td><td><Interval ci={x.ci95} max={max * 1.5} /></td></tr>)}</tbody></table></div></details>
+    <div className="tiny muted" style={{ marginTop: 8 }}>{r.evaluated.toLocaleString("en")} test matches, {r.test_years[0]} to {r.test_years[r.test_years.length - 1]}. {r.note} Data: Jeff Sackmann / Tennis Abstract, CC BY-NC-SA 4.0, non-commercial use only.</div>
+  </div>);
+}
+
 function Record({ meta, sha }: { meta: any; sha?: string }) {
   if (!meta) return null;
   const f = (v: any) => (v == null ? "—" : Array.isArray(v) ? v.join(", ") : String(v));
@@ -135,6 +161,7 @@ export default function Experiments() {
           {e.key === "market_residual" && r.markets && <MarketStudy r={r} />}
           {e.key === "drift" && <Drift r={r} />}
           {e.key === "candidate" && <Candidate r={r} />}
+          {e.key === "tennis_features" && <Tennis r={r} />}
           <Record meta={r.meta} sha={e.latest ? e.history[0]?.sha256 : r.result_sha256} />
         </>)}
         <details style={{ marginTop: 6 }}><summary className="tiny muted">Method</summary><p className="tiny">{e.protocol}</p></details>
