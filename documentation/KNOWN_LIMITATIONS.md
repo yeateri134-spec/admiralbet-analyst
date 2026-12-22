@@ -82,9 +82,9 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * Od faze 4: noge različitih dana su nezavisne samo **posredno podržano** (izmerena je ista vrsta selekcija za
       isti dan), ne direktno izmereno. Kad ni to ne postoji, zavisnost je samo pretpostavljena i tiket nema predlog
       uloga.
-13d. **Limiti izloženosti (faza 4) sabiraju predloge jednog run-a.** Limit po događaju, ligi i danu meča se
-    primenjuje na tikete iz istog run-a analize. Otvorene stvarne opklade pokriva RiskManager (budžet, dnevni limit
-    gubitka, kill switch), ali predlozi iz dva različita run-a istog dana se ne sabiraju u limit lige i dana.
+13d. **Limiti izloženosti računaju i otvorene tikete iz ranijih run-ova (od 22.12.2026).** Tiket sačuvan u starijoj
+    verziji nema zapisan udeo uloga, pa se računa kao najveći dozvoljeni po tiketu. Stvarne opklade unete bez tiketa ne
+    ulaze u limit lige i dana; njih pokriva RiskManager (budžet, dnevni limit gubitka, kill switch).
 13e. **Ocene MEDIUM i HIGH danas nisu dostižne.** Nijedno tržište nema validiranu težinu modela, pa je svaka
     selekcija NOT VALIDATED; HIGH traži i validiranu paper strategiju (≥ 500 rešenih opklada i ostali uslovi). To je
     ispravno stanje, ne greška.

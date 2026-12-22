@@ -26,10 +26,12 @@ Principles
   (often zero) stake. They are labelled EXPERIMENTAL until the paper strategy is validated. A stake is suggested
   only when every input is supported by evidence: a ticket whose legs are combined under an UNMEASURED dependence
   assumption gets no stake (it is still shown, with the reason).
-* Exposure is capped across ALL tickets and profiles of a run: one event can appear in at most
+* Exposure is capped across ALL tickets and profiles of a run, and the open proposals of earlier runs count too: one
+  event can appear in at most
   `tickets.max_tickets_per_event` tickets; the summed stake suggestions on tickets containing an event, a league,
   or starting on one match day cannot exceed `risk.max_stake_pct`, `risk.max_league_exposure_pct` and
-  `risk.max_daily_exposure_pct` (each cap is raised to the narrower one if set below it); one ticket holds at
+  `risk.max_daily_exposure_pct`, and all open tickets together `risk.max_open_exposure_pct` (each cap is raised to
+  the narrower one if set below it); one ticket holds at
   most `tickets.max_legs_per_league` legs of one league.
 * Every rejected combination is counted by reason (`report`), with examples, so the user can see why a ticket was
   not built.
@@ -37,8 +39,11 @@ Principles
 from __future__ import annotations
 
 import itertools
+import json
 import math
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -47,6 +52,7 @@ from ..probability_engine.monte_carlo import latent_correlation, ticket_win_prob
 from ..research.correlation_study import selection_type
 from ..value_detection.engine import BetCandidate
 
+OPEN_UNTIL_H = 4          # a ticket counts as open exposure until this long after its last kick-off
 NO_BET_MESSAGE = "NO QUALIFIED BETS TODAY."
 
 
@@ -253,14 +259,45 @@ REJECT_REASONS = {
 MAX_EXAMPLES = 3
 
 
+def open_exposure(db, now: datetime | None = None) -> dict:
+    """Stake suggestions of open tickets from earlier runs, summed per event, league, match day and in total. A ticket
+    is open until its last match should have finished. A ticket stored without its stake fraction (older versions)
+    counts with the per-event cap: the most it can have been."""
+    now = now or datetime.now(timezone.utc)
+    cap = float(db.get_settings()["risk.max_stake_pct"]) / 100.0
+    out: dict = {"event": {}, "league": {}, "day": {}, "open": {}, "tickets": 0}
+    for t in db.query("SELECT legs_json, risks_json, suggested_stake FROM tickets WHERE result IS NULL AND status IN "
+                      "('proposed','accepted_by_user')"):
+        try:
+            legs, extra = json.loads(t["legs_json"]), json.loads(t["risks_json"] or "{}")
+            starts = [datetime.fromisoformat(str(x["start_time"]).replace("Z", "+00:00")) for x in legs]
+        except (TypeError, ValueError, KeyError):
+            continue
+        starts = [x if x.tzinfo else x.replace(tzinfo=timezone.utc) for x in starts]
+        if not starts or max(starts) < now - timedelta(hours=OPEN_UNTIL_H):
+            continue
+        extra = extra if isinstance(extra, dict) else {}
+        f = extra.get("stake_fraction")
+        f = float(f) if f is not None else 0.0 if t["suggested_stake"] == 0 else cap
+        if f <= 0:
+            continue
+        out["tickets"] += 1
+        keys = ([("event", str(x["event_id"])) for x in legs] + [("league", lg) for lg in {x.get("league") or "?" for x in legs}]
+                + [("day", min(_day(SimpleNamespace(start_time=x["start_time"])) for x in legs)), ("open", "all")])
+        for k, v in keys:
+            out[k][v] = out[k].get(v, 0.0) + f
+    return out
+
+
 def _label(combo) -> str:
     return " + ".join(f"{c.event_label} ({c.selection_label} @ {c.odds:g})" for c in combo)
 
 
 def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, top_n: int = 10,
                   max_tickets_per_profile: int = 3, stake_label: str | None = EXPERIMENTAL_STAKE,
-                  correlation: dict | None = None) -> dict:
-    """candidates: qualified, best-per-event. Returns {"message", "tickets": {profile: [Ticket]}, "rejected_pairs",
+                  correlation: dict | None = None, open_exposure: dict | None = None) -> dict:
+    """open_exposure: stake suggestions of open tickets from earlier runs (`open_exposure`), as fractions of the bankroll.
+    candidates: qualified, best-per-event. Returns {"message", "tickets": {profile: [Ticket]}, "rejected_pairs",
     "report"}. stake_label: EXPERIMENTAL unless the caller knows the paper strategy is validated.
     correlation: {sport: correlation study result} (research.studies.correlation_studies); None = no study."""
     settings = settings or {}
@@ -270,8 +307,10 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
     event_cap = float(settings.get("risk.max_stake_pct", 2.0)) / 100.0
     league_cap = max(event_cap, float(settings.get("risk.max_league_exposure_pct", 4.0)) / 100.0)
     day_cap = max(league_cap, float(settings.get("risk.max_daily_exposure_pct", 6.0)) / 100.0)
+    open_cap = max(day_cap, float(settings.get("risk.max_open_exposure_pct", 10.0)) / 100.0)
     event_count: dict = {}
-    stake_by: dict = {"event": {}, "league": {}, "day": {}}
+    before = open_exposure or {}
+    stake_by: dict = {k: dict(before.get(k) or {}) for k in ("event", "league", "day", "open")}
     pool = [c for c in candidates if c.qualified]
     # distinct events only, best first by the conservative ranking
     seen, uniq = set(), []
@@ -284,8 +323,11 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                     "caps": {"max_stake_pct_per_event": round(event_cap * 100, 2),
                              "max_league_exposure_pct": round(league_cap * 100, 2),
                              "max_daily_exposure_pct": round(day_cap * 100, 2),
+                             "max_open_exposure_pct": round(open_cap * 100, 2),
                              "max_tickets_per_event": max_per_event, "max_legs_per_league": max_per_league},
-                    "reason_text": REJECT_REASONS, "profiles": {}, "exposure": {}}
+                    "reason_text": REJECT_REASONS, "profiles": {}, "exposure": {},
+                    "open_before": {"tickets": before.get("tickets", 0),
+                                    "stake_pct": round(100 * (before.get("open") or {}).get("all", 0.0), 3)}}
     result: dict = {"message": None, "tickets": {k: [] for k in PROFILES}, "pool_size": len(pool),
                     "rejected_pairs": [], "report": report}
     if not pool:
@@ -382,23 +424,23 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                 reject("event_ticket_limit", combo)       # cross-profile concentration limit
                 continue
             t = _make_ticket(name, prof, combo, e, best_sub, rank, len(filtered), pairs(combo), kelly_frac,
-                             stake_label, (event_cap, league_cap, day_cap), stake_by)
+                             stake_label, (event_cap, league_cap, day_cap, open_cap), stake_by)
             rep["accepted"] += 1
             result["tickets"][name].append(t)
             used_events |= ids
             for i in ids:
                 event_count[i] = event_count.get(i, 0) + 1
     report["exposure"] = {kind: {k: round(v * 100, 3) for k, v in d.items()} for kind, d in stake_by.items()}
-    report["exposure_unit"] = "% of the staking bankroll (summed stake suggestions of this run's tickets)"
+    report["exposure_unit"] = "% of the staking bankroll (summed stake suggestions of this run's tickets and open earlier ones)"
     if not any(result["tickets"].values()):
-        result["message"] = ("Qualified bets exist individually, but none fit any ticket profile's risk limits. "
+        result["message"] = ("NO QUALIFIED TICKETS. Qualified bets exist individually, but none fit any ticket profile's risk limits. "
                              "Singles may be reviewed in Value Bets.")
     return result
 
 
 def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_frac, stake_label, caps,
                  stake_by) -> Ticket:
-    event_cap, league_cap, day_cap = caps
+    event_cap, league_cap, day_cap, open_cap = caps
     stake = e["kelly_pess"] * prof.kelly_share * kelly_frac
     risks: list[str] = []
     why = [f"Win probability {e['p']:.1%} (conservative {e['p_pess']:.1%}) at total odds {e['odds']:.2f}: "
@@ -418,24 +460,25 @@ def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_fra
     else:
         stake_basis = ("Fractional Kelly on the conservative probability; legs validated"
                        + ("; dependence measured or indirectly supported" if deps else ""))
-    # exposure headroom: event, league and match day, summed over all tickets of the run
+    # exposure headroom: event, league, match day and everything open, summed over this run and earlier open tickets
     leagues = sorted({c.league or "?" for c in combo})
     day = min(_day(c) for c in combo)
-    keys = [("event", str(c.event_id)) for c in combo] + [("league", lg) for lg in leagues] + [("day", day)]
-    cap_of = {"event": event_cap, "league": league_cap, "day": day_cap}
+    keys = [("event", str(c.event_id)) for c in combo] + [("league", lg) for lg in leagues] + [("day", day), ("open", "all")]
+    cap_of = {"event": event_cap, "league": league_cap, "day": day_cap, "open": open_cap}
     headroom = min(cap_of[k] - stake_by[k].get(v, 0.0) for k, v in keys)
     stake_capped = max(0.0, min(stake, headroom))
     if stake_capped < stake:
         limiting = [k for k, v in keys if cap_of[k] - stake_by[k].get(v, 0.0) <= stake_capped + 1e-12]
         risks.append("Stake reduced: exposure limit reached for "
-                     + ", ".join(sorted({"one event" if k == "event" else f"the {k}" for k in limiting}))
-                     + " across all tickets of this run.")
+                     + ", ".join(sorted({{"event": "one event", "open": "all open tickets"}.get(k, f"the {k}") for k in limiting}))
+                     + " (this run and open earlier tickets).")
     for k, v in keys:
         stake_by[k][v] = stake_by[k].get(v, 0.0) + stake_capped
     exposure = {"events": {c.event_label: round(stake_by["event"][str(c.event_id)] * 100, 3) for c in combo},
                 "leagues": {lg: round(stake_by["league"][lg] * 100, 3) for lg in leagues},
                 "day": {day: round(stake_by["day"][day] * 100, 3)},
-                "unit": "% of bankroll after this ticket (all tickets of the run)"}
+                "open": round(stake_by["open"]["all"] * 100, 3),
+                "unit": "% of bankroll after this ticket (all tickets of the run and open earlier ones)"}
     if len(combo) > 1:
         risks.append(f"All {len(combo)} legs must win; one miss loses the ticket.")
     if any(c.data_quality < 80 for c in combo):

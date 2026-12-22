@@ -74,6 +74,26 @@ def closing_odds(db: Database, event_id: int, market: str, selection: str, line,
     return cl["odds"] if cl["valid"] else None
 
 
+AWAITING_DAYS = 30          # an event without a result is listed this long
+
+
+def why_no_result(db: Database, event: dict, now: datetime | None = None) -> str:
+    """Why a finished event has no verified result yet. The app never fills in a result itself."""
+    now = now or datetime.now(timezone.utc)
+    m = db.one("SELECT league FROM event_mapping WHERE event_id=?", (event["id"],))
+    if event["sport"] not in ("football", "tennis"):
+        return "no result source for this sport is connected"
+    if m is None:
+        return "the teams or the competition could not be matched to the result files"
+    if event["sport"] == "football" and m["league"] not in db.get_settings()["sources.football_leagues"]:
+        return "this league is not among the downloaded leagues (Settings, Data & Models)"
+    start = datetime.fromisoformat(event["start_time"].replace("Z", "+00:00"))
+    start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+    if now - start < timedelta(days=4):
+        return "the result file is usually updated within a few days"
+    return "not in the result file: postponed, abandoned or listed on another date"
+
+
 def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | None, log=print) -> dict:
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
     events = db.query("SELECT e.*, m.league AS d_league, m.home AS d_home, m.away AS d_away FROM events e "

@@ -33,7 +33,7 @@ from ..providers.base import ProviderError, QuotaExceeded
 from ..providers.provenance import latest, record
 from ..research.studies import correlation_studies
 from ..risk_management.risk import RiskManager
-from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_tickets
+from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_tickets, open_exposure
 from ..value_detection.engine import (best_per_event, evaluate_event, evidence_grade, fail_gate, note_gate,
                                       rank_candidates)
 from .base import Agent, AgentContext, AgentSkip, Contract, StepResult
@@ -614,15 +614,17 @@ def _final_checks(c, settings: dict, quality: dict) -> tuple[bool, bool]:
                                   f"{settings['decision.max_dataset_age_days']})")
     m = c.details.get("market") or {}
     ref_age = m.get("reference_age_hours")
-    fresh = ref_age is None or ref_age <= REFERENCE_MAX_AGE_H      # an old consensus can object, but never confirm
+    # an old consensus, or one of unknown age, can object but never confirm
+    fresh = ref_age is not None and ref_age <= REFERENCE_MAX_AGE_H
     agrees = ("reference_prob" in m and fresh and m["ev_vs_reference"] > 0
               and abs(m["model_minus_reference"]) <= float(settings["decision.max_reference_disagreement"]))
     if agrees:
         note_gate(c, "market_comparison", f"+EV also against the consensus of {m['reference_books']} other "
                                           f"bookmaker(s) ({m['ev_vs_reference']:+.1%})")
     elif "reference_prob" in m and not fresh:
-        note_gate(c, "market_comparison", f"the other bookmakers' consensus is {ref_age:.0f} h old: not counted as "
-                                          "confirmation")
+        note_gate(c, "market_comparison", "the other bookmakers' consensus is "
+                                          + ("of unknown age" if ref_age is None else f"{ref_age:.0f} h old")
+                                          + ": not counted as confirmation")
     elif "reference_prob" not in m:
         note_gate(c, "market_comparison", "other bookmakers' consensus not available (reference odds off or "
                                           "event not matched)")
@@ -643,6 +645,11 @@ def final_decision(ctx: AgentContext) -> StepResult:
     grades: Counter = Counter()
     for c in cands:
         if not c.qualified:
+            # an old price or old data is a reason of its own, also when something else already failed
+            for gate, text in contradiction_items(c, s, quality, {}):
+                if gate == "freshness":
+                    c.reasons.append(text)
+                    fail_gate(c, gate, text)
             grades[c.evidence_grade] += 1
             continue
         if c.event_id in injuries:
@@ -746,7 +753,7 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
     validated = strategy_validated(ctx.db)
     tk = build_tickets(best_per_event(final), ctx.settings,
                        stake_label=None if validated else EXPERIMENTAL_STAKE,
-                       correlation=correlation_studies(ctx.db))
+                       correlation=correlation_studies(ctx.db), open_exposure=open_exposure(ctx.db))
     risk = RiskManager(ctx.db)
     stored, by_cat = 0, {}
     for cat, tickets in tk["tickets"].items():
@@ -759,6 +766,7 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
                 risks_json=json.dumps(to_jsonable({
                     "risks": t.risks, "assumptions": t.assumptions, "pessimistic_ev": t.pessimistic_ev,
                     "pessimistic_prob": t.pessimistic_prob, "growth_conservative": t.growth_conservative,
+                    "stake_fraction": t.suggested_stake_fraction,
                     "prob_method": t.prob_method, "stake_label": t.stake_label, "stake_basis": t.stake_basis,
                     "why": t.why, "exposure": t.exposure, "dependence": t.dependence}))))
             stored += 1

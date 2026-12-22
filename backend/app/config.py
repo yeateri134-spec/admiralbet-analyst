@@ -65,10 +65,12 @@ DEFAULT_SETTINGS: dict = {
     "risk.daily_loss_limit": 0.0,      # 0 = not set; warning + suggestions stop when reached
     "risk.kelly_fraction": 0.25,       # fractional Kelly for stake *suggestions*
     "risk.system_stopped": False,      # kill switch
-    # exposure caps on stake SUGGESTIONS across all tickets of one analysis run (% of bankroll); the per-event
-    # cap is risk.max_stake_pct. A cap below the narrower one is raised to it (per-event <= league <= day).
+    # exposure caps on stake SUGGESTIONS across the new tickets AND the open proposals of earlier runs (% of
+    # bankroll); the per-event cap is risk.max_stake_pct. A cap below the narrower one is raised to it
+    # (per-event <= league <= day <= open).
     "risk.max_league_exposure_pct": 4.0,   # summed suggestions on tickets with a leg from one league
     "risk.max_daily_exposure_pct": 6.0,    # summed suggestions on tickets whose first leg is on one match day
+    "risk.max_open_exposure_pct": 10.0,    # summed suggestions on all open tickets, over all days
     # --- value filter ----------------------------------------------------
     "filter.min_ev": 0.03,             # minimum EV after uncertainty shrinkage
     "filter.min_edge": 0.02,           # adjusted prob - fair market prob
@@ -162,6 +164,7 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "risk.kelly_fraction": (0.0, 0.5),
     "risk.max_league_exposure_pct": (0.0, 20.0),
     "risk.max_daily_exposure_pct": (0.0, 30.0),
+    "risk.max_open_exposure_pct": (0.0, 50.0),
     "filter.min_ev": (0.01, 0.5),
     "filter.min_edge": (0.01, 0.5),
     "filter.min_data_quality": (40, 100),

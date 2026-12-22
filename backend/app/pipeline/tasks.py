@@ -243,7 +243,14 @@ def settlement_fn(log) -> dict:
         notify(db, "settlement", "info", "Results settled",
                f"{out['predictions']} prediction(s), {out['tickets']} ticket(s) and {out['paper_bets']} paper bet(s) "
                "settled from real results.", dedup_key=f"settlement:{_now().isoformat()[:16]}", link="/paper")
-    return {**out, "downloaded_files": downloaded, "due": due}
+    from ..learning.paper import verify_chain
+    chain = verify_chain(db)
+    if not chain["ok"]:
+        notify(db, "integrity", "critical", "The paper record was changed outside the app",
+               f"Entry {chain.get('broken_at_id') or chain.get('broken_at_settlement')}: {chain['reason']}. The paper statistics "
+               "cannot be trusted until a backup is restored.", dedup_key=f"paper-chain:{chain.get('broken_at_id')}:"
+               f"{chain.get('broken_at_settlement')}", link="/paper")
+    return {**out, "downloaded_files": downloaded, "due": due, "paper_ledger_ok": chain["ok"]}
 
 
 # ------------------------------------------------------------------------------------------------ odds watch

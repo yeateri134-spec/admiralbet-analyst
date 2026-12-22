@@ -214,17 +214,19 @@ odgovara se ne koristi.
   `supported_indirectly` (različiti dani, a ista vrsta selekcija je izmerena za isti dan), `assumed` (nije izmereno),
   `unmeasured` (ista liga i dan bez merenja: odbijeno). **Ako je bar jedan par samo `assumed`, tiket se prikazuje bez
   predloga uloga.**
-* **Limiti izloženosti** (zbir predloženih uloga svih tiketa jednog run-a, % bankrolla):
+* **Limiti izloženosti** (zbir predloženih uloga novih tiketa i otvorenih tiketa iz ranijih run-ova, % bankrolla):
 
   | Podešavanje | Podrazumevano | Granice | Na šta se odnosi |
   |---|---|---|---|
   | `risk.max_stake_pct` | 2 | 0–10 | jedan događaj |
   | `risk.max_league_exposure_pct` | 4 | 0–20 | jedna liga |
   | `risk.max_daily_exposure_pct` | 6 | 0–30 | jedan dan meča (dan prve noge) |
+  | `risk.max_open_exposure_pct` | 10 | 0–50 | svi otvoreni tiketi, preko svih dana (od 22.12.2026) |
   | `tickets.max_tickets_per_event` | 2 | 1–5 | broj tiketa sa istim događajem |
   | `tickets.max_legs_per_league` | 2 | 1–6 | noge iste lige u jednom tiketu |
 
-  Limit postavljen ispod užeg se podiže na uži (liga ≥ događaj, dan ≥ liga). Ulog tiketa se smanjuje na najmanji
+  Limit postavljen ispod užeg se podiže na uži (liga ≥ događaj, dan ≥ liga, ukupno ≥ dan). Otvoren tiket je predložen ili prihvaćen tiket
+  bez rezultata, do 4 sata posle poslednjeg početka; zamenjeni i odbijeni se ne računaju. Ulog tiketa se smanjuje na najmanji
   preostali prostor preko svih njegovih događaja, liga i dana; kad prostora nema, ulog je 0 i to piše na tiketu.
 * **Osnova uloga** na tiketu: frakcioni Kelly na konzervativnoj verovatnoći, uz razlog kad je ulog 0 (pretpostavljena
   zavisnost, nema konzervativne vrednosti, limit izloženosti, zaustavljen sistem). Dok paper strategija nije

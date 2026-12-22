@@ -22,6 +22,7 @@ from ..domain import COMPLETE_MARKETS, MARKETS, selection_label
 from ..learning.consensus_strategy import RULE_TEXT
 from ..learning.paper import CONSENSUS_PRICE, paper_stats
 from ..learning.reports import INSUFFICIENT, benjamini_hochberg, performance
+from ..learning.settlement import AWAITING_DAYS, why_no_result
 from ..pipeline import context
 from ..pipeline.training import to_jsonable
 from ..providers.provenance import for_event
@@ -133,7 +134,9 @@ def event_board(hours: int = 24):
                        "strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') ORDER BY start_time")
     awaiting = db.query("SELECT id, sport, league, start_time, home, away, status, source, created_at AS imported_at FROM events WHERE status='scheduled' "
                         "AND start_time <= strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') AND start_time > "
-                        "strftime('%Y-%m-%dT%H:%M:%S','now','-7 days') ORDER BY start_time DESC LIMIT 100")
+                        "strftime('%Y-%m-%dT%H:%M:%S','now',?) ORDER BY start_time DESC LIMIT 200", (f"-{AWAITING_DAYS} days",))
+    for e in awaiting:
+        e["awaiting_reason"] = why_no_result(db, e)
     upcoming = [{**{k: e[k] for k in ("id", "sport", "league", "start_time", "home", "away", "status", "source")},
                  "imported_at": e["created_at"]} for e in upcoming_events(db, hours)]
     return {"in_progress": enrich(started), "upcoming": enrich(upcoming), "awaiting_result": enrich(awaiting),

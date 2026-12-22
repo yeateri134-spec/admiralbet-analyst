@@ -92,7 +92,7 @@ function TicketCard({ t, onChange }: { t: any; onChange: () => void }) {
       {t.risks.exposure && <div className="tiny muted" style={{ marginBottom: 6 }}><b>Exposure</b> ({t.risks.exposure.unit}): {[
         ...Object.entries(t.risks.exposure.events || {}).map(([k, v]) => `${k} ${v}%`),
         ...Object.entries(t.risks.exposure.leagues || {}).map(([k, v]) => `league ${k} ${v}%`),
-        ...Object.entries(t.risks.exposure.day || {}).map(([k, v]) => `day ${k} ${v}%`)].join(" · ")}</div>}
+        ...Object.entries(t.risks.exposure.day || {}).map(([k, v]) => `day ${k} ${v}%`), ...(t.risks.exposure.open != null ? [`all open ${t.risks.exposure.open}%`] : [])].join(" · ")}</div>}
       {(t.risks.risks || []).length > 0 && <div className="banner warn" style={{ marginBottom: 8 }}><div><b>Risks &amp; weaknesses</b><ul className="plain">{t.risks.risks.map((r: string) => <li key={r}>{r}</li>)}</ul></div></div>}
       <div className="tiny muted">Probability method: {t.risks.prob_method}. {(t.risks.assumptions || []).join(" ")}</div>
       {t.status === "proposed" && (
@@ -116,7 +116,7 @@ function RejectionReport({ report }: { report: any }) {
   return (
     <Section title="Why other combinations were rejected">
       <div className="tiny muted" style={{ marginBottom: 8 }}>
-        Limits: per event {report.caps?.max_stake_pct_per_event}% · per league {report.caps?.max_league_exposure_pct}% · per match day {report.caps?.max_daily_exposure_pct}% of the bankroll (summed stake suggestions of this run) · an event in at most {report.caps?.max_tickets_per_event} tickets · at most {report.caps?.max_legs_per_league} legs of one league per ticket.
+        Limits: per event {report.caps?.max_stake_pct_per_event}% · per league {report.caps?.max_league_exposure_pct}% · per match day {report.caps?.max_daily_exposure_pct}% · all days {report.caps?.max_open_exposure_pct ?? "—"}% of the bankroll (summed stake suggestions, open tickets of earlier runs included{report.open_before?.tickets ? `: ${report.open_before.tickets} open, ${report.open_before.stake_pct}%` : ""}) · an event in at most {report.caps?.max_tickets_per_event} tickets · at most {report.caps?.max_legs_per_league} legs of one league per ticket.
       </div>
       {(report.rejected_pairs || []).length > 0 && <details><summary className="tiny">Pairs of selections that may never be combined ({report.rejected_pairs.length})</summary>
         <ul className="plain tiny">{report.rejected_pairs.map((r: any, i: number) => <li key={i}><b>{r.legs.join(" + ")}</b> — {r.reason}</li>)}</ul></details>}

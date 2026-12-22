@@ -12,7 +12,7 @@ function Board({ rows, empty }: { rows: any[]; empty: string }) {
       <tbody>{rows.map((e) => (
         <tr key={e.id} className="clickable" onClick={() => nav(`/research/${e.id}`)}>
           <td className="tiny">{when(e.start_time)}</td><td style={{ textTransform: "capitalize" }}>{e.sport.replace("_", " ")}</td>
-          <td className="muted">{e.league || "—"}</td><td><b>{e.label}</b></td>
+          <td className="muted">{e.league || "—"}</td><td><b>{e.label}</b>{e.awaiting_reason && <div className="tiny muted">{e.awaiting_reason}</div>}</td>
           <td className="tiny"><span className="muted">{e.source || "—"}</span><br />{e.imported_at ? when(e.imported_at) : "—"}</td>
           <td className="tiny">{e.last_odds_at ? <><span className="muted">{e.last_odds_source}</span><br />{when(e.last_odds_at)}</> : <span className="muted">no odds stored</span>}</td>
           <td>{e.n_qualified ? <Badge kind="good">{e.n_qualified}</Badge> : <span className="muted">—</span>}</td>
@@ -37,9 +37,9 @@ export default function EventBoard() {
           <Board rows={data.in_progress} empty="No imported event has started in the last 3 hours." /></Section>
         <Section title={<>Upcoming <span className="tiny muted">· {data.upcoming.length}</span></>}>
           <Board rows={data.upcoming} empty="No upcoming events stored. Import the odds you see on admiralbet.rs in Odds Intelligence." /></Section>
-        <Section title={<>Awaiting result <span className="tiny muted">· {data.awaiting_result.length}</span></>}>
+        <Section title={<>Awaiting verified result <span className="tiny muted">· {data.awaiting_result.length}</span></>}>
           <Board rows={data.awaiting_result} empty="Nothing awaiting settlement." />
-          <div className="tiny muted" style={{ marginTop: 8 }}>Finished events are settled from published results (Model Intelligence → Settle finished events).</div>
+          <div className="tiny muted" style={{ marginTop: 8 }}>Events of the last 30 days without a verified result. The app settles them by itself when the result file has the match and never fills in a result.</div>
         </Section>
       </>)}
     </Page>
