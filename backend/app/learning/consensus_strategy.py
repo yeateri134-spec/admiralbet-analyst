@@ -11,7 +11,12 @@ name, so that results of different rules are never pooled.
 
 `predicted_close` (0.5.0) is the same rule with one difference: the consensus is replaced by the expected closing price
 (probability_engine/football/closing_model.py), a small correction learned from past closing prices. Tested on 22 leagues
-its closing line value is positive and its yield is not proven to be above zero, so it is on paper as well."""
+its closing line value is positive and its yield is not proven to be above zero, so it is on paper as well.
+
+Version 2 of both rules (0.5.1) adds a limit on the odds. The test H10 (research/quant/price_rule.py) found that bets of this
+kind above odds of 7 won less often than their price promised, in both periods and all variants. The limit was chosen after
+that result, so it is a precaution and not a proof. It makes the rule stricter; no bet of version 1 was ever recorded on a
+real AdmiralBet price."""
 from __future__ import annotations
 
 import json
@@ -24,14 +29,16 @@ from ..probability_engine.football import closing_model
 from .paper import CONSENSUS_PRICE, PREDICTED_CLOSE, insert_bet
 
 CONSENSUS_MIN_EV = 0.02
-RULE = {"version": "consensus-1", "market": "1X2", "min_books": MIN_CONSENSUS_BOOKS, "min_ev": CONSENSUS_MIN_EV,
-        "max_ev": 0.15, "max_gap_hours": 6.0, "max_price_age_hours": 6.0, "one_bet_per_match": True, "stake": "1 unit"}
+MAX_ODDS = 5.0          # the app's own default limit for a selection; fixed here so that a changed setting cannot change the rule
+RULE = {"version": "consensus-2", "market": "1X2", "min_books": MIN_CONSENSUS_BOOKS, "min_ev": CONSENSUS_MIN_EV,
+        "max_ev": 0.15, "max_odds": MAX_ODDS, "max_gap_hours": 6.0, "max_price_age_hours": 6.0, "one_bet_per_match": True, "stake": "1 unit"}
 RULE_TEXT = (f"1X2 only. At least {MIN_CONSENSUS_BOOKS} other bookmakers. AdmiralBet odds x consensus probability - 1 "
-             f"between {RULE['min_ev']:.0%} and {RULE['max_ev']:.0%} (above that a price error is more likely). Both prices "
+             f"between {RULE['min_ev']:.0%} and {RULE['max_ev']:.0%} (above that a price error is more likely). Odds up to "
+             f"{MAX_ODDS:.2f}. Both prices "
              f"read at most {RULE['max_gap_hours']:g} h apart and AdmiralBet's at most {RULE['max_price_age_hours']:g} h "
              "old. One bet per match, 1 unit.")
 
-CLOSE_RULE = {**RULE, "version": "predicted-close-1", "min_quoted_books": closing_model.MIN_BOOKS}
+CLOSE_RULE = {**RULE, "version": "predicted-close-2", "min_quoted_books": closing_model.MIN_BOOKS}
 CLOSE_RULE_TEXT = ("The same rule, but the consensus is first moved towards the expected closing price: average price of the "
                    "market, corrected by what the Betfair exchange, bet365, bwin and BetVictor show at the same moment "
                    f"(at least {closing_model.MIN_BOOKS} of them). 1X2 only, one bet per match, 1 unit.")
@@ -97,9 +104,12 @@ def evaluate(db: Database, event: dict, now: datetime | None = None, reference: 
         return {"bet": None, "best": None, "reason": f"fewer than {rule['min_books']} other bookmakers"}
     gap = abs((dt(ref["as_of"]) - seen).total_seconds()) / 3600
     ev = {s: rows[s]["odds"] * probs[s]["prob"] - 1 for s in probs}
-    s = max(ev, key=ev.get)
+    short = {k: v for k, v in ev.items() if rows[k]["odds"] <= rule["max_odds"]}
+    s = max(short or ev, key=(short or ev).get)
     best = {"selection": s, "odds": rows[s]["odds"], "consensus_prob": probs[s]["prob"], "ev": ev[s],
             "books": probs[s]["n_books"], "gap_hours": round(gap, 2)}
+    if not short:
+        return {"bet": None, "best": best, "reason": f"all odds above {rule['max_odds']:.2f}"}
     if gap > rule["max_gap_hours"]:
         return {"bet": None, "best": best, "reason": f"the two prices were read {gap:.0f} h apart"}
     if ev[s] < rule["min_ev"]:

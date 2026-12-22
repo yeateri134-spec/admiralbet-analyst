@@ -20,8 +20,9 @@ hidden = (
     + ["sklearn.utils._typedefs", "sklearn.utils._heap", "sklearn.utils._sorting", "sklearn.utils._vector_sentinel",
        "sklearn.neighbors._partition_nodes", "scipy.special.cython_special", "openpyxl"]
 )
-datas = [("../frontend/dist", "frontend_dist"), ("build/build_info.json", "."),
-         ("app/research/published", "app/research/published")] + collect_data_files("xgboost") + collect_data_files("sklearn")
+# every data file of the package goes along, so that a new one cannot be forgotten (0.5.0 lacked two of them)
+datas = [("../frontend/dist", "frontend_dist"), ("build/build_info.json", ".")] + [
+    (str(p), p.parent.as_posix()) for p in sorted(Path("app").rglob("*.json"))] + collect_data_files("xgboost") + collect_data_files("sklearn")
 binaries = [b for b in collect_dynamic_libs("xgboost") if "nvidia" not in b[0].lower() and "nccl" not in b[0].lower()]
 
 a = Analysis(

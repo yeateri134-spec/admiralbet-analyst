@@ -18,6 +18,19 @@ Najčešći ispravan odgovor je **NO BET**.
 | 🔔 (zvonce) | Nepročitana obaveštenja pozadinskih poslova (od faze 5). Klik otvara listu; klik na stavku vodi na stranu na koju se odnosi. Boja: žuto za *warning*, crveno za *critical*. U desktop aplikaciji se svako novo obaveštenje od podešenog nivoa prikaže i kao sistemski pop-up, samo jednom. |
 | **RUN FULL AI ANALYSIS** | Pokreće ceo lanac agenata (vidi niže). Otvara panel sa napretkom i dugmetom **Stop run**. |
 
+## Autopilot (od 0.5.1)
+
+Kartica **Autopilot** je prva na strani Football Dashboard. Pokazuje šta radi samo, šta čeka i šta možete samo vi.
+
+1. Kliknite **Start Autopilot**. Redom se preuzimaju mečevi, uči se model ako ga nema (nekoliko minuta), čitaju se AdmiralBet cene ako su povezane i pokreće
+   se analiza. U Windows aplikaciji se uključuje i rad dok je aplikacija zatvorena.
+2. **Connect AdmiralBet prices**: otvorite besplatan nalog na oddspapi.io, nalepite ključ i kliknite **Save and test**. Ovo ne može niko umesto vas. Cene se
+   koriste samo ako test prođe. Ključ ostaje na vašem računaru.
+3. Dalje sve ide po rasporedu: cene, analiza, papirne opklade, zatvarajuće cene, rezultati i dnevni izveštaj.
+
+Autopilot **ne postavlja opklade**, ne menja nijedan prag ni limit i ne isključuje kill switch. Ako je kill switch uključen, ne može da se pokrene. Red
+**Proof that the bets make money** pokazuje da li postoji dokaz. Dok piše *not proven*, nema razloga da se igra stvarnim novcem.
+
 ## Tipičan dan
 
 1. Mečevi i cene drugih kladionica stižu sami (posao *Match discovery*). Vidite ih na strani **Today's Matches**.
@@ -49,7 +62,7 @@ Najčešći ispravan odgovor je **NO BET**.
 Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `/lab`, `/sports/tennis`) vode na novu stranu.
 
 ### Football
-* **Football Dashboard**: koliko je mečeva nađeno, koliko ima AdmiralBet kvote, koliko ima kompletno tržište, koliko je
+* **Football Dashboard**: Autopilot, zatim koliko je mečeva nađeno, koliko ima AdmiralBet kvote, koliko ima kompletno tržište, koliko je
   selekcija provereno i kvalifikovano, koliko je tiketa i potvrđenih informacija, koji izvori ne rade, stanje modela i
   odgovor na pitanje da li postoji dokazana prednost. Ima i PDF izveštaj poslednje analize.
 * **Today's Matches**: predstojeći mečevi i oni koji čekaju rezultat, sa izvorom i vremenom podataka. Rezultati uživo nisu

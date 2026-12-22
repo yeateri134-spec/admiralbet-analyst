@@ -16,12 +16,12 @@
 Instaler pravi GitHub Actions na Windows mašini, posle testova. Nijedan instaler nije pravljen ručno.
 
 1. Otvorite repozitorijum → **Actions** → workflow **Desktop installer (Windows)** → poslednji zeleni run na grani
-   `claude/football-quant-1797941961` (verzija 0.5.0; prethodna 0.4.0 je na `claude/quant-engine-1797921914`).
+   `claude/football-quant-1797941961` (verzija 0.5.1; prethodna 0.4.0 je na `claude/quant-engine-1797921914`).
 2. Na dnu strane, u delu **Artifacts**, preuzmite **AdmiralBet-Analyst-Windows-installer** (potrebna je prijava na
-   GitHub). U zip-u su `AdmiralBet Analyst_0.5.0_x64-setup.exe` i `.sha256` fajl.
+   GitHub). U zip-u su `AdmiralBet Analyst_0.5.1_x64-setup.exe` i `.sha256` fajl.
 3. (Preporučeno) Proverite kontrolnu sumu u PowerShell-u:
    ```powershell
-   (Get-FileHash ".\AdmiralBet Analyst_0.5.0_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash ".\AdmiralBet Analyst_0.5.1_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
    ```
    Rezultat mora biti isti kao prvi deo reda u `.sha256` fajlu.
 
@@ -30,7 +30,7 @@ ručno.
 
 ## 3. Instalacija
 
-1. Pokrenite `AdmiralBet Analyst_0.5.0_x64-setup.exe`.
+1. Pokrenite `AdmiralBet Analyst_0.5.1_x64-setup.exe`.
 2. **Windows SmartScreen** će verovatno prikazati „Windows protected your PC“. Razlog: instaler **nije digitalno
    potpisan** (sertifikat za potpisivanje koda nije nabavljen). Ako ste proverili SHA-256 sumu, kliknite
    **More info → Run anyway**.
@@ -123,7 +123,7 @@ Actions posle svakog build-a.
 ```powershell
 # PowerShell 7; za WebView2 smoke test još Node.js i: npm install --prefix C:\aba-qa playwright-core@1
 pwsh -File desktop\scripts\windows-qa.ps1 `
-  -Installer ".\AdmiralBet Analyst_0.5.0_x64-setup.exe" -ExpectedVersion 0.5.0 `
+  -Installer ".\AdmiralBet Analyst_0.5.1_x64-setup.exe" -ExpectedVersion 0.5.1 `
   -PreviousInstaller ".\AdmiralBet Analyst_0.4.0_x64-setup.exe" `
   -SmokeScript desktop\scripts\webview-smoke.cjs -NodeModules C:\aba-qa\node_modules -OutDir qa-evidence
 ```
@@ -136,7 +136,7 @@ ponovnu instalaciju. Odbija da radi ako aplikacija ili njeni podaci već postoje
 
 ```powershell
 pwsh -File desktop\scripts\windows-user-test.ps1 `
-  -Installer ".\AdmiralBet Analyst_0.5.0_x64-setup.exe" -ExpectedVersion 0.5.0 `
+  -Installer ".\AdmiralBet Analyst_0.5.1_x64-setup.exe" -ExpectedVersion 0.5.1 `
   -NodeModules C:\aba-qa\node_modules -OutDir user-test-evidence
 ```
 

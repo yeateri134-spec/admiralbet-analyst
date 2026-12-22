@@ -86,6 +86,10 @@ jobs:
           if (-not $h) { Get-Content smoke-err.log; Stop-Process -Id $p.Id -Force; throw "frozen backend never became healthy" }
           $s = Invoke-RestMethod http://127.0.0.1:8765/api/system/selftest
           $s | ConvertTo-Json -Depth 6
+          foreach ($u in "overview","autopilot","intel/catalogue","feed","matches","providers","automation","lab","quant") {
+            try { [void](Invoke-RestMethod "http://127.0.0.1:8765/api/$u") }
+            catch { Get-Content smoke-err.log; Stop-Process -Id $p.Id -Force; throw "GET /api/$u failed: $_" }
+          }
           $ui = Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing
           Stop-Process -Id $p.Id -Force
           if (-not $s.ok) { throw "backend self-test failed" }
@@ -162,7 +166,7 @@ jobs:
   windows-user-test:
     needs: windows-installer
     runs-on: windows-latest          # a new, clean machine; WebView2 is removed from it before the installation
-    timeout-minutes: 25
+    timeout-minutes: 45        # the click-through includes a real first Autopilot run (downloads and trains)
     steps:
       - uses: actions/checkout@v4
 

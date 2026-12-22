@@ -21,9 +21,9 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
   kill switch, izvoze i AI sažetak.
 * **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
 * **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
-* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.0
+* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.1
   **nije spremna za produkciju**: nema fizičkog Windows testa ni potpisa, a nijedan model nema dokazanu prednost.
-* **Izveštaj za 0.5.0:** [FOOTBALL_QUANT_V0_5_REPORT.md](FOOTBALL_QUANT_V0_5_REPORT.md).
+* **Izveštaj za 0.5.0 i 0.5.1:** [FOOTBALL_QUANT_V0_5_REPORT.md](FOOTBALL_QUANT_V0_5_REPORT.md).
 * **Raniji audit svih komponenti:** [ELITE_AUDIT_REPORT.md](ELITE_AUDIT_REPORT.md), sekcija 19.
 
 ## Razvoj
@@ -75,6 +75,8 @@ tools/audit_phase7/  nezavisne skripte za statističku proveru (faza 7)
 
 * **Nema dokazane prednosti.** Studija 0.5.0 (111.169 mečeva, 22 lige) ispitala je 63 modela. Nijedan nema dokazanu prednost koja
   donosi novac, i nijedan nije uključen u aktivni model. Modeli koji ne vide cenu lošiji su od tržišta.
+* **Cena jedne kladionice iznad ostatka tržišta** (0.5.1) donosila je dobit do 2019, a posle toga ne. Nije dokazana.
+* **Autopilot** (0.5.1) jednim dugmetom pokreće sve osim klađenja. AdmiralBet cene traže vaš besplatan OddsPapi ključ.
 * **Zato je uobičajen rezultat NO BET**, odnosno *NO QUALIFIED TICKET*.
 * **Očekivana zatvarajuća cena** je jedina dala malo bolju prognozu od cene pre meča. Koristi se samo za prikaz i papirnu strategiju.
 * **Tenis, košarka i ostali sportovi** više se ne analiziraju. Stari podaci su sačuvani.

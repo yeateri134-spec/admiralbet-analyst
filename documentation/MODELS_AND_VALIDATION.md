@@ -60,6 +60,19 @@ i Random Forest su ispitani, ostaju samo u istraživanju i nisu zavisnost aplika
 Pravila su izabrana posle studije, pa su ovi brojevi opis, a ne poseban dokaz. Oba intervala sadrže nulu, pa zarada **nije
 dokazana**. Dokaz može da dođe samo iz novih mečeva. Pozitivan CLV je razlog da se pravila mere na papiru, ne da se igra.
 
+### H10: cena jedne kladionice iznad ostatka tržišta (0.5.1)
+
+Pravilo je zapisano pre pokretanja (`FOOTBALL_QUANT_AUDIT.md`, sekcija 9). Svaka obična kladionica posmatra se kao da je jedina, sa jednakim ulogom.
+
+| Varijanta (EV od 2% do 15%) | Otkrivanje 2012/13–2018/19 | Potvrda 2019/20–2026/27 | Dokazano |
+|---|---|---|---|
+| A: prosek ostalih kladionica | 9.676 opklada, +0,5% [−2,7; +4,0], CLV +1,5% | 2.715 opklada, −1,1% [−7,4; +5,3], CLV +2,5% | ne |
+| B: Pinnacle | 13.587 opklada, +2,7% [−0,6; +6,1], CLV +2,6% | 5.711 opklada, −0,9% [−5,3; +3,8], CLV +1,6% | ne |
+| C: oba, niža verovatnoća | 4.431 opklada, **+8,4%** [+3,4; +14,4], CLV +4,7% | 1.588 opklada, **−2,9%** [−10,8; +6,1], CLV +4,1% | ne |
+
+**Nije dokazano da ovo donosi novac.** Rezultat iz ranijih sezona nije se ponovio. Kvote preko 7 su gubile u obe faze, pa papirna pravila od 0.5.1 ne
+uzimaju kvote preko 5,00. Ta granica je izabrana posle rezultata i zato je mera opreza, a ne dokaz.
+
 ### Registar i provere
 
 * Stanja: ACTIVE, CANDIDATE, RETIRED, i odvojeno NOT MARKET-VALIDATED / MARKET-VALIDATED. MARKET-VALIDATED traži i bolju

@@ -511,7 +511,7 @@ def test_consensus_rule(db, odds, books, at, reason):
         assert reason in r["reason"]
     else:
         assert r["bet"]["selection"] == "1" and 0.02 <= r["bet"]["ev"] <= 0.15
-        assert json.loads(r["bet"]["context_json"])["rule"]["version"] == "consensus-1"
+        assert json.loads(r["bet"]["context_json"])["rule"]["version"] == "consensus-2"
 
 
 def test_strategies_are_separate_and_the_chain_covers_the_strategy(db):

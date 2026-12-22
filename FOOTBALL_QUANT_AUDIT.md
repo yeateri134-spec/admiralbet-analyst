@@ -200,3 +200,26 @@ je stvarno dobijena cena 1% ili 2% niža od zapisane.
 
 **Poznata slabost:** izvor ne garantuje da su sve cene uzete u istom trenutku. Deo razlike može biti zastarela cena koju igrač ne bi dobio. Zato
 ni pozitivan ishod nije dokaz za AdmiralBet: tada pravilo i dalje mora da prođe papirnu proveru na stvarnim AdmiralBet cenama.
+
+### Rezultat H10 (22.12.2026, stvarni podaci)
+
+| Varijanta (EV od 2% do 15%) | Otkrivanje 2012/13–2018/19 | Potvrda 2019/20–2026/27 | Dokazano |
+|---|---|---|---|
+| A: prosek ostalih kladionica | 9.676 opklada, +0,5% [−2,7; +4,0], CLV +1,5% | 2.715 opklada, −1,1% [−7,4; +5,3], CLV +2,5% | ne |
+| B: Pinnacle | 13.587 opklada, +2,7% [−0,6; +6,1], CLV +2,6% | 5.711 opklada, −0,9% [−5,3; +3,8], CLV +1,6% | ne |
+| C: oba, niža verovatnoća | 4.431 opklada, **+8,4%** [+3,4; +14,4], CLV +4,7% | 1.588 opklada, **−2,9%** [−10,8; +6,1], CLV +4,1% | ne |
+
+**H10 nije potvrđena.** Varijanta C je prošla otkrivanje (Holm-korigovano), a u potvrdi je bila u minusu. CLV je pozitivan svuda, ali sam CLV nije
+novac. Sa cenom lošijom za 1% varijanta C u potvrdi pada na −3,8%.
+
+**Nađena slabost:** opklade po ovom pravilu sa kvotom preko 7 dobijaju ređe nego što cena obećava, u obe faze i u sve tri varijante (npr. varijanta
+C u potvrdi: očekivano 11,0% dobitnih, stvarno 6,1%, prinos −48%). Bez kvota preko 5,00 prinosi su: A +3,2% i +3,1%, B +4,5% i +0,8%, C +10,5% i
++2,7% (otkrivanje i potvrda). Interval u potvrdi i dalje sadrži nulu, a granica je izabrana **posle** pogleda na rezultate. Zato ovo nije dokaz.
+
+**Šta je promenjeno u 0.5.1:** obe papirne strategije bez modela dobile su gornju granicu kvote 5,00, istu koju aplikacija već ima za predloge, i nove
+oznake verzije (`consensus-2`, `predicted-close-2`). Pravilo je time strože. Nijedna opklada po starom pravilu nije bila upisana na stvarnoj AdmiralBet ceni.
+
+**Koliko traje dokaz:** po pravilu A sa tom granicom jedna kladionica je u poslednjih pet punih sezona davala obično oko 56 opklada po sezoni, u sve 22
+lige. Za 500 rešenih opklada tim tempom treba više godina. AdmiralBet može da odstupa češće ili ređe; to se zna tek kad cene stignu.
+
+Ponavljanje: `python -m app.research.quant.price_rule --features ../data/research/quant_features.pkl --out ../data/research/price_rule.json`

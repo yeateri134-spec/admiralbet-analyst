@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 22.12.2026, verzija 0.5.0)
+# Poznata ograničenja (stanje 22.12.2026, verzija 0.5.1)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -18,6 +18,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    pozitivan CLV (pokriven na ≥ 80% opklada), yield sa 95% CI iznad nule, bez koncentracije u jednoj ligi, stabilno
    kroz vreme i bolje od tržišnog benchmarka. Ispod 30 stavki aplikacija prikazuje „Insufficient Data“. Do tada je
    svaki predlog uloga označen kao EXPERIMENTAL.
+   Uzorak se skuplja sporo: na istorijskim cenama je jedna kladionica po pravilu „iznad proseka ostalih“ davala obično oko 56 opklada
+   po sezoni u 22 lige. Za 500 opklada to su godine, ne nedelje. Prag zbog toga nije spušten.
 3a. **Tri odvojene evidencije.** TRACKED (praćene predikcije, nije novac), PAPER (simulirane opklade) i REAL
    (korisnikove opklade) se nikad ne sabiraju. Backtest je četvrta, odvojena evidencija.
    * Tabela `predictions` (TRACKED) predstavlja poslednje pre-match stanje. Od faze 2 svako stanje koje se razlikuje

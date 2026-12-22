@@ -244,7 +244,25 @@ def system_selftest():
         assert check_reply("About 49%.", "Odds 2.10, implied 47.6%")
         return f"anthropic SDK {anthropic.__version__}; numeric guard ok"
 
+    def data_files():
+        # files the program reads next to its code; a build without them starts, but pages or strategies are missing
+        from ..intelligence import catalogue
+        from ..probability_engine.football import closing_model
+        from ..research import lab
+        n = len(catalogue()["sources"])
+        assert n, "the catalogue of data sources is empty"
+        assert closing_model.load() is not None, "the closing price model is missing or changed"
+        for k in ("football_quant", "market_residual", "tennis_features"):
+            assert lab.published(k), f"the published study {k} is missing"
+        return f"{n} data sources, closing price model {closing_model.load()['model']['version']}, 3 studies"
+
+    def first_page():
+        o = overview()
+        return f"{o['football']['matches_found']} matches, {len(o['providers'])} providers"
+
     run("database", db_rw)
+    run("data_files", data_files)
+    run("first_page", first_page)
     run("ai_client", ai_client)
     run("dixon_coles", dixon_coles)
     run("scikit_learn", sklearn_lr)

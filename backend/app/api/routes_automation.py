@@ -10,6 +10,7 @@ from ..db import get_db
 from ..learning import daily_report
 from ..notifications import listing, mark_read, take_for_desktop
 from ..pipeline import automation as automation_mod
+from ..pipeline import autopilot
 
 router = APIRouter()
 
@@ -56,6 +57,20 @@ def automation_run(task: str):
     if not r["started"] and "job" not in r:
         raise HTTPException(409, r["reason"])
     return r["job"]
+
+
+@router.get("/api/autopilot")
+def autopilot_status():
+    return autopilot.status(get_db())
+
+
+@router.post("/api/autopilot/start")
+def autopilot_start():
+    """Started by the user: turns on the schedule and background runs, then runs the jobs of a first day in order."""
+    try:
+        return autopilot.start(get_db())
+    except autopilot.Stopped as e:
+        raise HTTPException(409, str(e))
 
 
 @router.get("/api/api-usage")

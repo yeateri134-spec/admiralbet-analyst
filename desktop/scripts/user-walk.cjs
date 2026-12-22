@@ -189,6 +189,20 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
     need(await box.getByText("ON", { exact: true }).count(), (await box.innerText()).slice(0, 300));
     return "badge ON";
   });
+  await step("Autopilot: one press brings matches, trains the model and runs the analysis", async () => {
+    await go("/");
+    await page.getByRole("button", { name: "Start Autopilot" }).click();
+    await page.getByText("The first run is working").waitFor({ timeout: 60000 });
+    const read = () => page.evaluate(async () => (await fetch("/api/autopilot", { headers: { "X-ABA-Token": window.__ABA_TOKEN__ } })).json());
+    let a = await read();
+    for (let i = 0; i < 200 && ["running", "retry_wait"].includes(a.job.status); i++) { await sleep(6000); a = await read(); }
+    const st = Object.fromEntries(a.steps.map((x) => [x.key, x.state]));
+    need(a.job.status === "done", `job ${a.job.status}: ${a.job.error}`);
+    need(st.model === "ok" && st.background === "ok" && st.schedule === "ok", JSON.stringify(a.steps));
+    need(st.prices === "you", "AdmiralBet prices must still ask for the user's key");
+    const min = ((Date.parse(a.job.finished_at) - Date.parse(a.job.started_at)) / 60000).toFixed(1);
+    return `${min} min; ${a.steps.map((x) => `${x.title}: ${x.detail}`).join(" | ").slice(0, 600)}`;
+  });
   check("no page errors", res.errors.length === 0, res.errors.join(" | "));
   finish();
 })().catch((e) => { console.error(e); process.exit(1); });

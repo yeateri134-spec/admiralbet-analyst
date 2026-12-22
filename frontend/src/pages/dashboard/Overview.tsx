@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { INSUFFICIENT, num, pct, signedPct, when } from "../../api";
-import { FEED_KIND, FeedBanner } from "../../components/Feed";
+import { Autopilot } from "../../components/Autopilot";
+import { FEED_KIND } from "../../components/Feed";
 import { Badge, ErrorBox, Loading, NoBet, Page, PdfButton, Tile, useApi } from "../../components/ui";
 
 /** Which kind of numbers a block holds. They are never one track record. */
@@ -105,10 +106,10 @@ export default function Overview() {
       actions={<PdfButton label="PDF report of the last run" />}>
       {risk.system_stopped && <div className="banner bad">■ System is STOPPED (kill switch). No analysis or recommendations until re-enabled in Settings.</div>}
       {risk.warnings.filter((w: string) => !w.startsWith("System stopped")).map((w: string) => <div key={w} className="banner warn">⚠ {w}</div>)}
-      <FeedBanner feed={o.feed} link />
+      <Autopilot />
       {!o.active_models.length && (
         <div className="banner info">ℹ No model trained yet. Recommendations stay disabled until a walk-forward backtest has been run
-          (Model Research → Data &amp; training). This is intentional: test before recommending.</div>
+          (Start Autopilot above, or Model Research → Data &amp; training). This is intentional: test before recommending.</div>
       )}
       {o.active_models.some((m: any) => m.validation?.status === "NOT MARKET-VALIDATED") && (
         <div className="banner warn">⚠ Active model(s) {o.active_models.filter((m: any) => m.validation?.status === "NOT MARKET-VALIDATED").map((m: any) => m.sport).join(", ")}:
