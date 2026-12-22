@@ -17,6 +17,7 @@ model nema dokazanu prednost nad tržištem.
 | Backend testovi (Linux), **0.5.0** | ✅ 459 passed | `backend/tests`, u četrnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.4.0** | ✅ 410 passed | `python -m pytest -q` u `backend/`, u četiri paralelna dela (TESTING_REPORT 0h) |
 | Backend testovi (Linux), 0.3.0 | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
+| Backend testovi i QA instalera na Windows-u (CI), **0.5.1** | ✅ | Run 51085926645 (commit 6208fdf): **478 passed**, QA instalera **45/45**, korisnički test klikanjem **37/37 izvršenih, 1 nije izvršena** (obaveštenje na ekranu). Dva ranija run-a su pala i otkrila greške, vidi TESTING_REPORT 0i |
 | Backend testovi i QA instalera na Windows-u (CI), **0.4.0** | ✅ | Run 51032034084 (commit a6f540a): **410 passed**, QA instalera **45/45**, korisnički test klikanjem **36/36 izvršenih, 1 nije izvršena** (obaveštenje na ekranu). Tri ranija run-a su pala i otkrila greške, vidi TESTING_REPORT 0h |
 | Backend testovi i QA instalera na Windows-u (CI), 0.3.0 | ✅ | Run 50905882513 (commit 1c693c5): **306 passed**, QA instalera **29/29**, korisnički test klikanjem **33/33 izvršene, 1 nije izvršena** (obaveštenje na ekranu). Raniji run 50893797536 (70f70ed): 306 passed, 29/29, 19/19 strana u WebView2 bez CSP grešaka. Run 50891856300 (61bcfc1) pao je na testu dokumentacije (kodna strana cp1252); ispravljeno u 70f70ed. TESTING_REPORT 0f-ci |
 | Frontend | ✅ | `npx tsc --noEmit` bez grešaka; `npm run build` prolazi |
@@ -67,7 +68,8 @@ model nema dokazanu prednost nad tržištem.
 | Potpisana ažuriranja (Tauri updater) | ❌ 🔒 | nema ključa za potpis; ažuriranje je ručno i proverljivo (*Settings → Check for updates* daje samo link) |
 | WebView2 | ✅ | na mašini sa koje je WebView2 prethodno uklonjen, instaler ga je sam dodao (158 uklonjen → 159 instaliran; TESTING_REPORT 0g) |
 | Čista instalacija | ✅ | nova virtuelna mašina, čarobnjak prođen klikanjem, pokretanje iz Start menija (TESTING_REPORT 0g) |
-| Nadogradnja | ✅ | CI: 0.3.0 → 0.4.0, baza v10 → v11, probni red sačuvan, stari paketi uklonjeni. Ranije: 0.2.0 → 0.3.0 |
+| Nadogradnja | ✅ | CI: 0.4.0 → 0.5.1, baza v11 → v12, probni red sačuvan. Ranije: 0.3.0 → 0.4.0, baza v10 → v11, probni red sačuvan, stari paketi uklonjeni. Ranije: 0.2.0 → 0.3.0 |
+| Autopilot u instaliranoj aplikaciji, **0.5.1** | ✅ | CI, stvarna preuzimanja: prvi krug za 3,6 minuta, model istreniran, analiza završena. Bez AdmiralBet cena, jer nema ključa |
 | Rad u pozadini na Windows-u, **0.4.0** | ✅ / ⚠️ | CI: zadatak napravljen iz aplikacije, Windows ga pokreće dok je aplikacija zatvorena, ništa ne ostaje da radi, deinstalacija ga briše. Nije provereno višednevno na pravom računaru |
 | Deinstalacija | ✅ | CI: fajlovi i registry uklonjeni, korisnička baza ostaje; i klikanjem, gde je brisanje podataka ponuđeno i podrazumevano isključeno |
 | Čuvanje baze | ✅ | CI: posle deinstalacije i ponovne instalacije baza i probni red postoje |
@@ -81,8 +83,8 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Napomena |
 |---|---|---|
-| Verzija | ✅ 0.4.0 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
-| Instaler i SHA-256 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 51032034084; SHA-256 `9f50df6013ded7d689af6e7821968c719759896909a2b407be9e0ea2c68191f2` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
+| Verzija | ✅ 0.5.1 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
+| Instaler i SHA-256 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 51085926645; SHA-256 `aebe90a44da65ac9adba4edc03ab504ac972f208587c099fae1264ef676a67b4` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
 | GitHub Release | ❌ 🔒 | nije napravljen. Workflow na tag `v*` pravi samo nacrt (draft). Traži potvrdu vlasnika |
 | Beleške izdanja | ⚠️ | sadržaj postoji (ELITE_AUDIT_REPORT, KNOWN_LIMITATIONS); posebne beleške se pišu kada vlasnik odluči o izdanju |
 

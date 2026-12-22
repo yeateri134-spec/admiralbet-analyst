@@ -10,9 +10,10 @@ listed under "Not tested".
 | Check | 0.5.0 | 0.5.1 |
 |---|---|---|
 | Backend tests on Linux (parallel parts) | 459 passed | **478 passed** |
-| Backend tests on Windows | 459 passed (run 51074591197) | 475 passed (run 51079558127); final build: run 51085926645, not finished when this was written |
-| Installer QA on Windows | **failed: 1 of 45 checks.** The home page of the installed app answered with HTTP 500 | 45 of 45 passed (run 51079558127); final build: same run as above |
-| Click-through on a clean Windows machine | not run, because the installer QA failed | **run 51079558127: 36 passed, 1 failed, 1 not run** (see below); final build: same run as above |
+| Backend tests on Windows | 459 passed (run 51074591197) | **478 passed** (run [51085926645](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51085926645), commit `6208fdf`) |
+| Installer QA on Windows | **failed: 1 of 45 checks.** The home page of the installed app answered with HTTP 500 | **45 of 45 passed**, with the upgrade 0.4.0 → 0.5.1 and database v11 → v12 |
+| Click-through on a clean Windows machine | not run, because the installer QA failed | **37 passed, 0 failed, 1 not run** (notification drawn on the screen: that machine draws none) |
+| Installer | not published | `AdmiralBet Analyst_0.5.1_x64-setup.exe`, SHA-256 `aebe90a44da65ac9adba4edc03ab504ac972f208587c099fae1264ef676a67b4`, not signed |
 | Packaged backend started on Linux: 9 addresses of the main pages and the self-test | not checked, and that is why the fault was missed | all answered, self-test passed |
 | `pyflakes`, `tsc`, frontend build | clean | clean |
 
@@ -23,8 +24,13 @@ and the first page, and the Windows workflow asks for the main pages before it b
 
 **The fault the first 0.5.1 build showed (run 51079558127).** On the Windows machine the first training ended after less than 43 s, and Autopilot still
 reported the run as done. The downloads alone need at least 72 s (48 files, 1.5 s apart), so it ended during the downloads. The exact message was not
-printed, so the cause of the interruption is not known. Now a failed step makes the whole run *failed* and names the reason, a lost connection is tried up
-to three times, and a refusal by the site is not repeated.
+printed, so the cause of the interruption is not known. In that run 475 tests and 45 of 45 installer checks passed, and the click-through ended with
+36 passed and 1 failed. Now a failed step makes the whole run *failed* and names the reason, a lost connection is tried up
+to three times, and a refusal by the site is not repeated. In the final run the training succeeded at the first attempt, so the repeated attempt was
+seen only in the automatic tests with a simulated failure, not on Windows.
+
+**First Autopilot run on Windows, real data, installed app:** 3.6 min; two matches found, model trained, analysis finished, background runs on, AdmiralBet
+prices still waiting for the user's key.
 
 **First Autopilot run, real data, empty data folder, Linux:** started 14:09:47, finished 14:16:23 UTC (6 min 36 s). Two upcoming matches and 70 prices
 of other bookmakers were stored, the first football model was trained and activated as *not market-validated*, and the analysis ended without a

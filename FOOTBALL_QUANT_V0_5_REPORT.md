@@ -235,6 +235,20 @@ Jedno dugme na početnoj strani pokreće raspored, preuzimanje mečeva, prvi mod
 aplikacija zatvorena. Provereno na praznoj instalaciji sa stvarnim podacima (Linux): prvi krug je završen za 6 i po minuta. Autopilot ne postavlja opklade, ne
 menja pragove i ne isključuje kill switch.
 
+Na Windows-u je prvi pokušaj otkrio još jednu grešku: učenje modela je stalo usred preuzimanja, a Autopilot je pisao da je gotov. Sada neuspeo korak
+obara ceo krug i piše zašto, a prekid veze se pokušava do tri puta.
+
+### Rezultati testova za 0.5.1
+
+| Provera | Rezultat |
+|---|---|
+| Backend testovi, Linux i Windows | **478 prošlo, 0 palo** |
+| Instaler na Windows-u, sa nadogradnjom 0.4.0 → 0.5.1 | **45 od 45** |
+| Korisnički prolaz klikanjem na čistoj Windows mašini | **37 prošlo, 0 palo**, 1 nije izvršena (obaveštenje na ekranu) |
+| Autopilot u instaliranoj aplikaciji, stvarni podaci | prvi krug za 3,6 minuta |
+
+Nije testirano: nijedan konektor sa pravim ključem, fizički računar sa Windows 10/11, višednevni rad u pozadini.
+
 ### Test H10: da li cena iznad ostatka tržišta donosi novac
 
 Pravilo je zapisano pre pokretanja (`FOOTBALL_QUANT_AUDIT.md`, sekcija 9).
