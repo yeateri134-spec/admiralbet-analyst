@@ -1,11 +1,11 @@
-# Release checklist — AdmiralBet Analyst 0.4.0
+# Release checklist — AdmiralBet Analyst 0.5.0
 
-Stanje 22.12.2026, grana `claude/quant-engine-1797921914`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
-menjani; ono što je novo u 0.4.0 označeno je sa **0.4.0**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
+Stanje 22.12.2026, grana `claude/football-quant-1797941961`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
+menjani; ono što je novo označeno je sa **0.4.0** ili **0.5.0**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
 
 Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
 
-**Zaključak: 0.4.0 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
+**Zaključak: 0.5.0 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
 kada softverski deo bude spreman, sistem ostaje alat za istraživanje čiji je ispravan izlaz danas **NO BET**: nijedan
 model nema dokazanu prednost nad tržištem.
 
@@ -13,6 +13,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
+| Backend testovi (Linux), **0.5.0** | ✅ 459 passed | `backend/tests`, u četrnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.4.0** | ✅ 410 passed | `python -m pytest -q` u `backend/`, u četiri paralelna dela (TESTING_REPORT 0h) |
 | Backend testovi (Linux), 0.3.0 | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
 | Backend testovi i QA instalera na Windows-u (CI), **0.4.0** | ✅ | Run 51032034084 (commit a6f540a): **410 passed**, QA instalera **45/45**, korisnički test klikanjem **36/36 izvršenih, 1 nije izvršena** (obaveštenje na ekranu). Tri ranija run-a su pala i otkrila greške, vidi TESTING_REPORT 0h |
@@ -31,6 +32,7 @@ model nema dokazanu prednost nad tržištem.
 | Uparena razlika model − tržište nezavisno | ✅ | `indep_paired.py`: +0,0183 [+0,0151; +0,0216] prema Bet365 (model lošiji) |
 | Tenis nezavisno | ✅ | `indep_tennis.py`: log loss 0,6251 (isto); ECE 0,027, a ne ranije navedenih 0,016 (dokumentacija ispravljena) |
 | Ranking benchmark u `tennis_lab` | ✅ ispravljen | rezultat je zavisio od seed-a; `test_tennis_ranking_benchmark_does_not_depend_on_the_random_orientation` |
+| Studija 0.5.0: 63 fudbalska modela, 111.169 mečeva | ✅ urađeno; ishod: bez prednosti | hipoteze zapisane pre rezultata, dve faze, Holm korekcija; `backend/app/research/published/football_quant.json`, `FOOTBALL_QUANT_V0_5_REPORT.md` |
 | Istraživanje 0.4.0: fudbal 42.067 mečeva, tenis 57.564 meča | ✅ urađeno | walk-forward i Holm korekcija; MODELS_AND_VALIDATION, `AUTOMATION_AND_MODEL_AUDIT.md`. Fudbal: ništa ne pobeđuje tržište. Tenis: bolje od Elo modela, bez kvota za poređenje sa tržištem |
 | Model statistički bolji od tržišta | ❌ | fudbal: težina modela w = 0 na svim tržištima, 0 opklada u backtestu; tenis i košarka: nema kvota za poređenje |
 | Paper validacija (≥ 500 rešenih opklada, CLV > 0, yield CI > 0, bez koncentracije) | ❌ NOT VALIDATED | nijedna paper opklada na stvarnim AdmiralBet kvotama u ovom okruženju |
@@ -93,5 +95,7 @@ model nema dokazanu prednost nad tržištem.
    pozitivnim CLV-om, yield CI iznad 0 i tržišnim benchmarkom. Do tada je status NOT VALIDATED i izlaz NO BET.
 5. **AdmiralBet kvote automatski**: OddsPapi prema dokumentaciji ima `admiralbet.rs`, ali to nije potvrđeno pravim ključem.
    Besplatan nalog otvara vlasnik; test se pokreće na strani *Data Providers*.
-6. **Ostali provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Plaćeni
-   su i traže potvrdu vlasnika. Aplikacija radi i bez njih.
+6. **Ostali provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Nalog
+   otvara vlasnik; plaćeni planovi traže njegovu potvrdu. Aplikacija radi i bez njih.
+7. **Uslovi korišćenja podataka**, **0.5.0**: football-data.co.uk dozvoljava samo privatnu upotrebu. Za javno izdanje treba dozvola ili
+   licencirani izvor. Odluka vlasnika.

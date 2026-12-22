@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 22.12.2026, verzija 0.4.0)
+# Poznata ograničenja (stanje 22.12.2026, verzija 0.5.0)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -25,8 +25,17 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
      kvalifikacije ne mogu se prepisati, a rešena predikcija je zamrznuta. TRACKED metrike i dalje koriste poslednje
      pre-match stanje; odluka u trenutku kvalifikacije je u istoriji i u paper ledgeru.
 3b. **CLV traži stvarnu closing cenu.** Cena važi kao closing samo ako je viđena najviše 90 min pre početka.
-   AdmiralBet kvote se unose ručno, pa to zavisi od korisnika: **Odds Intelligence → Closing capture** pokazuje
+   AdmiralBet kvote se unose ručno, pa to zavisi od korisnika: **Market Movement → Closing capture** pokazuje
    kojim mečevima treba ponovni uvoz. Kad automatski izvor prođe test, aplikacija sama čita te cene. Bez toga CLV ostaje prazan, pa paper validacija ne može da prođe.
+
+3c. **Studija 0.5.0 nije našla model koji donosi novac.** Od 63 ispitana fudbalska modela nijedan nije MARKET-VALIDATED.
+   * Modeli koji ne vide tržišnu cenu lošiji su od nje u obe faze.
+   * Očekivana zatvarajuća cena je malo bolja prognoza od cene pre meča, ali objašnjava samo oko 0,5% kretanja. Prinos
+     papirnih pravila je pozitivan, a interval sadrži nulu.
+   * Podaci su iz jednog izvora i kvote nisu AdmiralBet. Kontekst (postave, vrednost ekipa) postoji samo za 11 prvih liga i do jula
+     2026.
+3d. **Research tiketi nisu predlozi.** Prikazuju se samo da bi se merili i nemaju ulog. Najčešće imaju negativan EV posle ispravki.
+3e. **Ticket Quality Score nije verovatnoća.** Težine sedam delova su izabrane, nisu naučene iz podataka.
 
 ## Podaci i izvori
 
@@ -40,7 +49,7 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 5. **Besplatna kvota je mala.** 250 zahteva mesečno je oko 8 dnevno: dovoljno za nekoliko osvežavanja dnevno i cene pred
    početak mečeva sa otvorenom papirnom opkladom, ne i za praćenje svakog pomaka. Pomaci između dva čitanja se ne vide.
 5a. **Automatski se nalaze samo fudbalski mečevi**, i to kad football-data.co.uk objavi kolo (oko dva puta nedeljno).
-   Tenis i košarka se i dalje uvoze ručno.
+   Drugi sportovi se od 0.5.0 ne analiziraju.
 5b. **Konsenzus drugih kladionica može biti star nekoliko dana**, jer potiče iz tog fajla. Vreme cene piše uz njega.
    Konsenzus stariji od 24 h može da obori selekciju, ali se ne računa kao potvrda.
 6. **The Odds API** daje samo konsenzus drugih kladionica, bez AdmiralBet-a. Koristi se kao referentna provera
@@ -48,11 +57,25 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    testiran simuliranim HTTP odgovorima.
 7. **API-Football povrede** zavise od paketa koji korisnik plati. Povrede samo šalju selekciju na ručnu proveru i ne
    ulaze u model. Ni ovaj konektor nije testiran sa pravim ključem.
-8. **Nema rezultata uživo.** Strana *Event Board* (ranije „Live Sports“, preimenovana u fazi 7, nalaz L6) prikazuje
-   samo vremenski status uvezenih događaja, uz izvor i vreme uvoza, i to jasno navodi.
-9. **xG, sastavi, suspenzije i vesti nisu modelovani.** Besplatan pouzdan izvor ne postoji: FBref je izgubio Opta
-   podatke u januaru 2026.
-10. **Tenis**:
+5c. **football-data.co.uk dozvoljava samo privatnu upotrebu.** Izričito isključuje komercijalne proizvode i
+   proizvode za treniranje sa automatskim programima. To je jedini povezani izvor rezultata i kvota drugih kladionica. Za
+   javnu ili komercijalnu upotrebu aplikacije treba dozvola ili drugi, licencirani izvor.
+8. **Nema rezultata uživo.** *Today's Matches* prikazuje samo vremenski status mečeva, uz izvor i vreme podataka, i to jasno
+   navodi.
+9. **xG nije povezan.** Besplatan izvor sa jasnom licencom nije nađen: FBref je prema sekundarnom izvoru izgubio napredne podatke u
+   januaru 2026, Understat nema objavljene uslove, a Sportmonks se plaća. Aplikacija koristi šuteve i šuteve u okvir i to piše.
+9a. **Povrede, suspenzije i postave zavise od vas ili od vašeg ključa.** Bez API-Football ključa unose se ručno. Meč bez izveštaja
+   znači da ništa nije javljeno, a ne da su svi igrači spremni. Studija nije dokazala da ti podaci popravljaju tržišnu cenu, pa
+   ne menjaju verovatnoću.
+9b. **Zajednice tipstera se ne čitaju automatski.** Telegram i Discord to zabranjuju, Reddit traži odobrenje, a Blogabet, Tipstrr i
+   Forebet su odbili zahtev, pa im uslovi nisu pročitani. Tipovi se unose ručno ili kao CSV, i kvalitet izvora zavisi od toga da unesete
+   **sve** njegove tipove. Trenutno nema nijednog unetog izvora i nijedan nije proveren.
+9c. **Prepisani tipovi se prepoznaju samo među izvorima koje ste uneli.** Tip prepisan sa mesta koje niste uneli izgleda kao
+   nezavisan.
+9d. **Vremenska prognoza i motivacija nisu ulaz.** Vreme nije ispitano u ovoj studiji, a motivacija se ne može pouzdano izmeriti.
+9e. **Raspored i umor se računaju samo iz mečeva u bazi.** Kup i evropske utakmice nisu u povezanom izvoru, pa odmor može biti kraći
+   nego što piše.
+10. **Tenis** (od 0.5.0 van upotrebe; ovo važi za sačuvane podatke):
     * validiran je na Sackmann arhivi (57.564 OOS meča, log loss 0.617, ECE 0.027; ponovljeno i nezavisno
       provereno u fazi 7), ali ta arhiva nema kvote, pa tenis ne daje preporuke;
     * poređenje sa Pinnacle cenom iz tennis-data.co.uk zove se `edge_vs_pinnacle`, a ne CLV, jer izvor ne kaže
@@ -66,12 +89,11 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 
 ## Modeli i tržišta
 
-11. **Košarka je eksperimentalna.** Nema izvora istorijskih podataka i kvota, pa ne daje preporuke.
-12. **Ostali sportovi** imaju oznaku **INSUFFICIENT MODEL DATA**. Prikazuje se ponuda, ali ne i procene.
+11. **Košarka i ostali sportovi su van upotrebe od 0.5.0.** Stari podaci su sačuvani i vide se u arhivi.
+12. **Kombinacije istog meča** se samo proveravaju (*Check your own*), nikad ne predlažu. Provera koristi raspodelu golova iz
+    tržišnih cena. Bez potpunih cena 1X2 i O/U 2,5 (tri kladionice ili objavljen tržišni prosek) nema računa.
 13. **Nemodelovana tržišta**:
-    * fudbal: korneri, kartoni, prvo poluvreme, golovi tima, igrači;
-    * tenis: setovi i gemovi;
-    * košarka: specijali.
+    * korneri, kartoni, prvo poluvreme, golovi tima, igrači.
 
     Aplikacija ih ne nudi kao procene.
 13a. **Zavisnost nogu u tiketu je izmerena samo za fudbal, 1X2 i O/U 2,5** (faza 3, 42.037 mečeva, svi CI oko 0).
@@ -98,8 +120,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 13c. **Isplata tiketa sa push nogom:** sistem je računa iz kvota nogu; za stvarnu opkladu korisnik unosi kvotu koju je
     kladionica stvarno isplatila („Won (void leg)…“). Tiketi iz verzija pre faze 3 nemaju kvote nogu, pa im je
     isplatna kvota posle push-a nepoznata (prazno), ne procenjena.
-14. LightGBM i CatBoost su testirani samo u istraživanju (`AUTOMATION_AND_MODEL_AUDIT.md`, odeljak 4): bez merljivog
-    poboljšanja, pa nisu u aplikaciji. Neuronske mreže nisu testirane. Provera slabljenja modela postoji samo za fudbal
+14. LightGBM, CatBoost i ansambli su testirani samo u istraživanju. U studiji 0.5.0 su bolji od starog modela, ali lošiji od
+    tržišta, pa nisu u aplikaciji. Neuronske mreže nisu testirane. Provera slabljenja modela postoji samo za fudbal
     i samo za 1X2. Za tenis je nema: nema dostupnih novih kvota sa kojima bi se model uporedio.
 14h. **Zakazani eksperimenti se izvršavaju u istom procesu kao i aplikacija.** Traju od pola minuta do nekoliko minuta.
     Stranice tada mogu sporije da odgovaraju. Eksperiment prekinut zatvaranjem aplikacije se ne nastavlja, nego se
@@ -159,8 +181,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     instaliraj preko postojeće; podaci ostaju, a pre migracije se pravi backup). Tauri updater nije uključen jer traži
     ključ za potpisivanje ažuriranja (odluka vlasnika).
 20. **Fizičko testiranje na Windows računaru nije urađeno.** Windows build se proverava samo u CI-ju (GitHub Actions,
-    `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`, posle svakog build-a; poslednji run 29/29: nadogradnja
-    sa 0.2.0, instalacija, WebView2 smoke test instalirane aplikacije (sve strane, CSP, token, ACL), zatvaranje,
+    `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`, posle svakog build-a (rezultati: TESTING_REPORT): nadogradnja
+    sa prethodne verzije, instalacija, WebView2 smoke test instalirane aplikacije (sve strane, CSP, token, ACL), zatvaranje,
     prinudno gašenje, neuspelo pokretanje, deinstalacija, ponovna instalacija. Druga skripta,
     `desktop/scripts/windows-user-test.ps1`, na novoj virtuelnoj mašini bez WebView2 prolazi korake korisnika
     klikanjem: čarobnjak instalacije, Start meni, Credential Manager, backup, analiza, deinstalacija
