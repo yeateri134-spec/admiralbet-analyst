@@ -133,8 +133,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     procenila sve njegove mečeve, a nijedan ne počinje za manje od 10 minuta. Ostali stari predlozi ostaju i rešavaju
     se normalno.
 14g. **Desktop pop-up obaveštenja:** do faze 6 nisu radila u desktop aplikaciji, jer je Tauri ACL odbijao komandu sa
-    dashboard-a (ispravljeno u 0.3.0). Na virtuelnoj Windows mašini obaveštenje
-    stiže u Windows (vidi se u istoriji obaveštenja). Da se pojavljuje na ekranu nije viđeno, jer ta mašina ne crta
+    dashboard-a (ispravljeno u 0.3.0). Na virtuelnoj Windows mašini obaveštenje, i iz otvorene aplikacije i iz pozadinskog
+    ciklusa, stiže u Windows (vidi se u istoriji obaveštenja). Da se pojavljuje na ekranu nije viđeno, jer ta mašina ne crta
     nijedno obaveštenje, ni kontrolno iz samog Windows-a.
 
 ## AI (LLM)

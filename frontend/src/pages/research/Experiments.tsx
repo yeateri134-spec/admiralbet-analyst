@@ -148,7 +148,7 @@ export default function Experiments() {
   return (<>
     {data.blocked && <div className="banner bad">The active football model is blocked. {data.blocked.headline}</div>}
     <div className="banner info">Next automatic experiment: {data.due.experiment ? `${data.experiments.find((e: any) => e.key === data.due.experiment)?.title} (${data.due.reason})` : `none due (${data.due.reason})`}.
-      {" "}Checks every {s.research_days || "—"} days, candidate model every {s.candidate_days || "—"} days, only with new matches. No experiment can activate a model.</div>
+      {" "}{s.research_days ? `Checks every ${s.research_days} days` : "Automatic checks are off"}, {s.candidate_days ? `candidate model every ${s.candidate_days} days` : "automatic candidate training is off"}; both only with new matches. No experiment can activate a model.</div>
     {data.experiments.map((e: any) => {
       const r = e.latest || e.published;
       return (<Section key={e.key} title={e.title} style={{ marginTop: 14 }}

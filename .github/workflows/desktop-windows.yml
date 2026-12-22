@@ -15,6 +15,7 @@ on:
   push:
     tags: ["v*"]
     branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*"]
+    paths-ignore: ["**.md"]        # a change of the documentation alone does not change the installer
 
 permissions:
   contents: write   # only used by the draft-release step on tags
