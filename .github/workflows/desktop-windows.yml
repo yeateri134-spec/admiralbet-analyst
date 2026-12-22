@@ -2,7 +2,8 @@
 # PyInstaller cannot cross-compile, so the backend sidecar must be frozen on Windows itself.
 # Every run: backend tests -> frontend build -> frozen backend -> smoke test of the frozen backend
 # -> Tauri NSIS installer -> installer QA on the runner (desktop/scripts/windows-qa.ps1: upgrade from the previous
-# installer, install, WebView2 smoke test over CDP, graceful close, hard kill, failed start, uninstall, reinstall)
+# installer, install, WebView2 smoke test over CDP, graceful close, hard kill, failed start, background runs through
+# Task Scheduler, uninstall, reinstall)
 # -> uploaded as workflow artifacts (installer + QA evidence). Tags v* also create a DRAFT release.
 # A second job then takes that installer to a fresh machine without WebView2 and clicks through the app like a user
 # (desktop/scripts/windows-user-test.ps1).
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    branches: ["claude/elite-desktop-*", "claude/quant-audit-*"]
+    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*"]
 
 permissions:
   contents: write   # only used by the draft-release step on tags

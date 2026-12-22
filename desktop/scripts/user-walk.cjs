@@ -5,7 +5,8 @@
 //
 // walk:   Settings (version, credential store, self-test, open data folder), a made-up API key saved in the real
 //         Windows Credential Manager and removed again, backup create / verify / restore, budget saved, full analysis
-//         on an empty database (must end in NO BET and send the "Analysis finished" notification).
+//         on an empty database (must end in NO BET and send the "Analysis finished" notification), background runs
+//         turned on on the Automation page (Windows Task Scheduler).
 // budget: after a restart or a reinstall, the saved budget is still shown in Settings.
 //
 // The app must be started with ABA_WEBVIEW_REMOTE_DEBUGGING_PORT=9222 (QA switch). The API key is SIMULATED and the
@@ -169,6 +170,15 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
     return (await page.locator(".drawer .banner").first().innerText()).split("\n")[0];
   });
   await sleep(8000);                 // the notification stays on screen for about 5 s; the watcher looks for it now
+  await step("Automation: background runs can be turned on", async () => {
+    await go("/automation");
+    const box = page.locator(".panel, section, .card", { hasText: "When the app is closed" }).last();
+    await page.getByRole("button", { name: "Turn on background runs" }).click();
+    await page.getByRole("button", { name: "Turn off background runs" }).waitFor({ timeout: 60000 });
+    await page.getByText("Windows starts the app without a window every 30 minutes").waitFor();
+    need(await box.getByText("ON", { exact: true }).count(), (await box.innerText()).slice(0, 300));
+    return "badge ON";
+  });
   check("no page errors", res.errors.length === 0, res.errors.join(" | "));
   finish();
 })().catch((e) => { console.error(e); process.exit(1); });

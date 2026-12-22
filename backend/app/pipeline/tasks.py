@@ -122,6 +122,12 @@ def analysis_fn(hours: int = 72, trigger: str = "manual"):
                        f"{summary['qualified_bets']} qualified selection(s) and {summary.get('tickets', 0)} "
                        "ticket(s) were prepared. Nothing is placed: review each one yourself.",
                        dedup_key=f"analysis:{rid}", link="/value-bets")
+            else:
+                n = summary.get("events_analysed") or 0
+                notify(db, "analysis", "info", "Analysis finished: no qualified tickets",
+                       f"{n} match(es) analysed. No selection passed every check; the reasons are listed for each match." if n
+                       else "No upcoming match could be checked for value. The analysis lists the reason for each match, for "
+                       "example a missing AdmiralBet price.", dedup_key=f"analysis:{rid}", link="/value-bets")
         return summary
     return fn
 
@@ -260,7 +266,7 @@ def odds_watch_fn(log) -> dict:
     from ..risk_management.risk import RiskManager
     db = get_db()
     s = db.get_settings()
-    out = {"closing_capture": 0, "value_changes": 0, "moves": 0, "limits": 0}
+    out = {"closing_capture": 0, "value_changes": 0, "moves": 0, "limits": 0, "stale": 0}
     cov = closing_coverage(db, float(s.get("settlement.max_closing_gap_minutes", 90)), hours_ahead=6)
     from ..providers import admiralbet_feed
     automatic = admiralbet_feed.usable(db, s)[0]
@@ -292,6 +298,15 @@ def odds_watch_fn(log) -> dict:
                   event_id=m["event_id"], link="/odds"):
             out["moves"] += 1
     out["missing_prices"] = _missing_prices_alert(db, s, admiralbet_feed.status(db, s))
+    out["stale"] = _stale_alerts(db, s, admiralbet_feed.status(db, s), automatic)
+    from ..ticket_builder.builder import open_exposure
+    used, cap = 100 * open_exposure(db)["open"].get("all", 0.0), float(s["risk.max_open_exposure_pct"])
+    if cap > 0 and used >= cap - 1e-9:
+        if notify(db, "risk", "warning", "Exposure limit reached",
+                  f"Open ticket proposals add up to {used:.1f}% of the bankroll (limit {cap:g}%). New tickets get no stake "
+                  "suggestion until some of them are settled or rejected.",
+                  dedup_key=f"exposure:{api_usage.today()}", link="/tickets"):
+            out["limits"] += 1
     risk = RiskManager(db).status()
     if risk["daily_limit_reached"]:
         if notify(db, "risk", "critical", "Daily loss limit reached",
@@ -300,6 +315,33 @@ def odds_watch_fn(log) -> dict:
             out["limits"] += 1
     log(f"closing capture {out['closing_capture']}, value changes {out['value_changes']}, moves {out['moves']}")
     return out
+
+
+def _stale_alerts(db, s: dict, feed: dict, automatic: bool) -> int:
+    """Prices that are too old to rely on: the whole feed is silent, or a proposed ticket rests on an old price."""
+    n, max_h = 0, float(s["decision.max_odds_age_hours"])
+    if automatic and int(s["automation.feed_hours"]) > 0 and feed["state"] == "DEGRADED":
+        n += notify(db, "feed", "critical", "AdmiralBet price feed lost",
+                    f"{feed['reason'][0].upper()}{feed['reason'][1:]}. Selections with old prices cannot qualify.",
+                    dedup_key=f"feed_lost:{api_usage.today()}", link="/providers") is not None
+    old = {}
+    for t in db.query("SELECT legs_json FROM tickets WHERE status='proposed' AND result IS NULL"):
+        for leg in json.loads(t["legs_json"]):
+            if leg["event_id"] in old or _utc(leg["start_time"]) <= _now():
+                continue
+            p = db.one("SELECT MAX(COALESCE(last_seen_at, captured_at)) t FROM odds_snapshots WHERE event_id=?", (leg["event_id"],))["t"]
+            if p is None or (_now() - _utc(p)).total_seconds() / 3600 > max_h:
+                old[leg["event_id"]] = leg.get("event") or f"match {leg['event_id']}"
+    if old:
+        n += notify(db, "odds_stale", "warning", "Old prices on proposed tickets",
+                    f"{'; '.join(list(old.values())[:5])}: the stored AdmiralBet price is older than {max_h:g} h. Check the current "
+                    "price before you use the ticket.", dedup_key=f"odds_stale:{api_usage.today()}", link="/tickets") is not None
+    return n
+
+
+def _utc(t: str) -> datetime:
+    d = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
 def missing_prices(db, hours: float = 48) -> list[dict]:
@@ -335,7 +377,7 @@ def provider_health_fn(log) -> dict:
         if not registry.configured_and_enabled(db, key):
             out[key] = {"status": "not configured or disabled", "calls": 0}
             continue
-        if trigger == "scheduled":
+        if trigger != "manual":
             ok, why = api_usage.allows(db, s, 1)
             if not ok:
                 out[key] = {"status": "skipped", "reason": why, "calls": 0}

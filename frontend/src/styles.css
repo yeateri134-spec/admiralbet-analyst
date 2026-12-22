@@ -67,7 +67,7 @@ h3 { font-size: 13px; margin: 0 0 8px; color: var(--text-secondary); font-weight
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .card-head h2 { margin: 0; }
-.card + .card { margin-top: 14px; }
+.card + .card, .grid + .card, .card + .grid { margin-top: 14px; }
 .grid > .card + .card { margin-top: 0; }
 
 .tile .label { color: var(--text-secondary); font-size: 12px; }

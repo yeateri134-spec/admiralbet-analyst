@@ -11,8 +11,10 @@
     4. graceful close: backend stopped by the shell, no orphan process;
     5. hard kill of the app: the backend notices (stdin pipe closed) and exits by itself, no orphan;
     6. loading screen under the CSP when the backend cannot start (error + Retry shown);
-    7. uninstall: program files and registry entry removed, user data kept, no process left;
-    8. reinstall after uninstall: the kept database is picked up again.
+    7. background runs: the app creates its Task Scheduler entry when the setting is on; Windows starts a run while the
+       app is closed; the app can be opened during a run;
+    8. uninstall: program files, registry entry and Task Scheduler entry removed, user data kept, no process left;
+    9. reinstall after uninstall: the kept database is picked up again; turning background runs off removes the entry.
   Evidence (JSON summary, desktop/backend logs, screenshots) goes to -OutDir.
 
   WARNING on a physical PC: this installs and uninstalls the app and writes a QA marker row into the app's
@@ -122,16 +124,60 @@ try {
   Stop-Process -Id $a.Proc.Id -Force -ErrorAction SilentlyContinue
   Assert "no backend process after the failed start" (Wait-NoBackend 10)
 
-  # ------------------------------------------------------------------ 6. uninstall
+  # ------------------------------------------------------------------ 6. background runs (Task Scheduler)
+  Assert "no Task Scheduler entry before the user turns background runs on" (-not (Get-BackgroundTask))
+  # the setting is written into the database here; the user test clicks the button. No downloads in this test.
+  [void](Set-Setting "automation.fixtures_hours" "0")
+  [void](Set-Setting "automation.background" "true")
+  $a = Start-App
+  $t = $null
+  for ($i = 0; $i -lt 30 -and -not $t; $i++) { Start-Sleep -Seconds 1; $t = Get-BackgroundTask }
+  Assert "the app created its Task Scheduler entry" ([bool]$t) $BackgroundTask
+  $c = Close-App $a
+  [void](Wait-NoBackend 15)
+  if ($t) {
+    $act = $t.Actions[0]
+    Assert "the entry has limited rights and needs a signed-in user" ("$($t.Principal.RunLevel)" -eq "Limited" -and "$($t.Principal.LogonType)" -eq "Interactive") "$($t.Principal.RunLevel), $($t.Principal.LogonType)"
+    Assert "the entry starts the installed app" ($act.Execute.Trim('"') -eq (Get-AppExe).FullName -and $act.Arguments -like "--background-cycle*") "$($act.Execute) $($act.Arguments)"
+    Remove-Item $BackgroundRuns -ErrorAction SilentlyContinue
+    Start-ScheduledTask -TaskName $BackgroundTask
+    for ($i = 0; $i -lt 180 -and -not (Get-BackgroundRun); $i++) { Start-Sleep -Seconds 1 }
+    $r = Get-BackgroundRun
+    $last = (Get-ScheduledTaskInfo -TaskName $BackgroundTask).LastTaskResult
+    if (-not $r -and $last -eq 267011) {       # 0x41303: Windows has not run it (no interactive session on this machine)
+      Record "Windows runs the entry while the app is closed" "NOT RUN" "this machine has no signed-in desktop session for the task; the same command is started directly instead"
+      Start-Process -FilePath $act.Execute.Trim('"') -ArgumentList $act.Arguments -Wait
+      $r = Get-BackgroundRun
+    } else { Assert "Windows runs the entry while the app is closed" ([bool]$r) "last task result $last" }
+    Assert "the background run finished its tasks" ($r.result -eq "finished") "$($r.result): $(($r.tasks | ForEach-Object { "$($_.task)=$($_.status)" }) -join ', ')"
+    $bad = @($r.tasks | Where-Object { $_.status -in "failed", "timeout" })
+    Assert "no task of the background run failed" ($bad.Count -eq 0) (($bad | ForEach-Object { "$($_.task): $($_.note)" }) -join "; ")
+    Assert "nothing is left running after the background run" (Wait-NoBackend 20)
+    # the app is opened while a run is starting or working: it must come up, and only one of them may own the data
+    Start-ScheduledTask -TaskName $BackgroundTask
+    Start-Sleep -Seconds 3
+    $a = Start-App
+    Assert "the app opens while a background run is active" $a.Healthy "port $($a.Port); run: $((Get-BackgroundRun).result)"
+    # a run started while the app is open leaves at once
+    $n = (Get-Content $BackgroundRuns -Raw)
+    $p = Start-Process -FilePath $act.Execute.Trim('"') -ArgumentList $act.Arguments -PassThru
+    $ended = $p.WaitForExit(60000)
+    Assert "a background run does nothing while the app is open" ($ended -and (Get-Content $BackgroundRuns -Raw) -eq $n)
+    $c = Close-App $a
+    Assert "app closes after the overlap test" ($c.Exited -and (Wait-NoBackend 20)) $c.How
+  }
+
+  # ------------------------------------------------------------------ 7. uninstall
   $dir = Get-InstallDir
   $un = (Get-UninstallEntry).UninstallString -replace '"', ''
   Start-Process -FilePath $un -ArgumentList "/S" -Wait
   $gone = Wait-Uninstalled $dir 120
   Assert "uninstall removes the program and its registry entry (uninstaller finished)" $gone $dir
   Assert "uninstall keeps the user's data (database)" (Test-Path $DbFile) $DbFile
+  Assert "uninstall removes the Task Scheduler entry" (-not (Get-BackgroundTask))
   Assert "no app or backend process after uninstall" ((Wait-NoBackend 5) -and -not (Get-Process | Where-Object { $_.Path -like "$dir*" }))
 
-  # ------------------------------------------------------------------ 7. reinstall picks the data up again
+  # ------------------------------------------------------------------ 8. reinstall picks the data up again
   $rc = Install $Installer
   $a = Start-App
   Assert "reinstall starts healthy" $a.Healthy
@@ -139,6 +185,14 @@ try {
     $n = Db-Query "SELECT COUNT(*) FROM settings WHERE key='qa.upgrade-marker'"
     Assert "reinstall uses the kept database" ($n -eq "1") "markers: $n"
   }
+  for ($i = 0; $i -lt 30 -and -not (Get-BackgroundTask); $i++) { Start-Sleep -Seconds 1 }
+  Assert "the Task Scheduler entry comes back with the kept setting" ([bool](Get-BackgroundTask))
+  $c = Close-App $a
+  Assert "close after the reinstall is clean" ($c.Exited -and (Wait-NoBackend 15)) $c.How
+  [void](Set-Setting "automation.background" "false")
+  $a = Start-App
+  for ($i = 0; $i -lt 30 -and (Get-BackgroundTask); $i++) { Start-Sleep -Seconds 1 }
+  Assert "turning background runs off removes the entry" (-not (Get-BackgroundTask))
   $c = Close-App $a
   Assert "final close clean" ($c.Exited -and (Wait-NoBackend 15)) $c.How
 }
@@ -146,6 +200,8 @@ catch {
   Record "QA script" "FAIL" $_.Exception.Message
 }
 finally {
+  if (Get-BackgroundTask) { Unregister-ScheduledTask -TaskName $BackgroundTask -Confirm:$false -ErrorAction SilentlyContinue }
+  if (Test-Path $BackgroundRuns) { Copy-Item -Force $BackgroundRuns $OutDir }
   Get-Process -Name "aba-backend" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   if (Test-Path (Join-Path $DataDir "logs")) { Copy-Item -Recurse -Force (Join-Path $DataDir "logs") (Join-Path $OutDir "app-logs") }
   $Results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir "windows-qa.json") -Encoding utf8

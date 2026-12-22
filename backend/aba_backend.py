@@ -2,6 +2,8 @@
 
 Started by the Tauri shell with:
     aba-backend --port <free port> --data-dir <app data dir> [--frontend-dist <dir>]
+or, without a window and without a web server, by Windows Task Scheduler through the same shell:
+    aba-backend --background-cycle --data-dir <app data dir>
 and the per-launch token in the ABA_API_TOKEN environment variable (never on the command line, where other
 processes could read it).
 
@@ -23,11 +25,14 @@ def _bundle_dir() -> Path:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--port", type=int)
+    ap.add_argument("--background-cycle", action="store_true")
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--frontend-dist", default=None)
     ap.add_argument("--no-stdin-watch", action="store_true")
     a = ap.parse_args(argv)
+    if a.port is None and not a.background_cycle:
+        ap.error("--port is required")
 
     data = Path(a.data_dir)
     data.mkdir(parents=True, exist_ok=True)
@@ -36,6 +41,20 @@ def main(argv=None) -> int:
     dist = Path(a.frontend_dist) if a.frontend_dist else _bundle_dir() / "frontend_dist"
     if dist.exists():
         os.environ["ABA_FRONTEND_DIST"] = str(dist)
+
+    if a.background_cycle:
+        if not a.no_stdin_watch:
+            def end_with_shell():
+                try:
+                    while sys.stdin.read(1):
+                        pass
+                except Exception:  # noqa: BLE001
+                    pass
+                os._exit(4)                 # Windows ended the shell (time limit, uninstall): do not stay behind
+
+            threading.Thread(target=end_with_shell, daemon=True).start()
+        from app.pipeline.cycle import main as background_main
+        return background_main()
 
     import uvicorn
 

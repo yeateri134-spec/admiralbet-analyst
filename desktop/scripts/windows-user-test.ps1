@@ -8,7 +8,7 @@
     2. the Windows warning for a downloaded, unsigned installer (-DisposableMachine turns SmartScreen on if it is off);
     3. the installer wizard, clicked page by page;
     4. start through the Start menu shortcut, then user-walk.cjs: Settings, self-test, Windows Credential Manager,
-       backup / verify / restore, budget, full analysis;
+       backup / verify / restore, budget, full analysis, background runs turned on;
     5. the "Analysis finished" notification: seen on the screen and present in the Windows notification history;
     6. the data folder opened in Explorer; a second start only brings the first window back;
     7. close, restart, End task; the budget survives;
@@ -286,6 +286,8 @@ try {
   $n = @(Get-AppProcess).Count; $nb = @(Get-Process aba-backend -ErrorAction SilentlyContinue).Count
   Assert "a second start only brings the first window back" ($n -eq 1 -and $nb -eq $nBackend -and $wasMin -and -not [Qa.Win]::IsIconic($h)) "app processes $n, backends $nb (before $nBackend), minimised before $wasMin, after $([Qa.Win]::IsIconic($h))"
 
+  Assert "the button created the Task Scheduler entry" ([bool](Get-BackgroundTask)) $BackgroundTask
+
   # ------------------------------------------------------------------ 7. close, restart, End task
   $a.Proc = $main[0]
   $c = Close-App $a
@@ -304,6 +306,7 @@ try {
   $del = @($wz.Boxes.Keys | Where-Object { $_ -match "data" })
   Assert "deleting app data is offered and off by default" ($del.Count -eq 1 -and -not $wz.Boxes[$del[0]]) (($wz.Boxes.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ", ")
   Assert "the user's database is still there" (Test-Path $DbFile)
+  Assert "the Task Scheduler entry is gone with the program" (-not (Get-BackgroundTask))
   [void](Install $Installer)
   $a = Start-App -Cdp
   Assert "reinstalled app starts" $a.Healthy

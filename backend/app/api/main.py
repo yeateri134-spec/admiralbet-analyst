@@ -37,6 +37,7 @@ from ..providers.admiralbet_feed import status as feed_status
 from ..pipeline.training import train_football, train_tennis
 from ..risk_management.risk import AlreadySettled, RiskManager
 from ..core import backup as backup_mod
+from ..core import instance_lock
 from ..core import secrets as secrets_mod
 from ..core.backup import auto_backup_if_due
 from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
@@ -56,8 +57,11 @@ automation: automation_mod.Automation | None = None
 async def lifespan(app: FastAPI):
     global automation
     setup_logging()
-    db = get_db()
     log_ = get_logger("api")
+    waited = instance_lock.take_over()          # before the database is touched: a background run may be using it
+    if waited:
+        log_.info(f"waited for {waited} to finish before starting")
+    db = get_db()
     log_.info(f"backend starting, data dir {CONFIG.data_dir}, desktop mode {api_token() is not None}")
     try:
         b = auto_backup_if_due(db._conn)
@@ -79,6 +83,7 @@ async def lifespan(app: FastAPI):
     yield
     automation.shutdown()
     automation_mod.CURRENT = None
+    instance_lock.release()
     log_.info("backend stopped")
 
 

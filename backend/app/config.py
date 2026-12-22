@@ -117,6 +117,8 @@ DEFAULT_SETTINGS: dict = {
     "automation.report_hour": 8,            # local hour (Europe/Belgrade) of the daily report
     "automation.research_days": 7,          # drift check and market study, only when there are new matches; 0 = off
     "automation.candidate_days": 30,        # trains a candidate model for comparison, never activates it; 0 = off
+    "automation.background": False,         # Windows: also run while the app is closed (Task Scheduler). Off until the user turns it on
+    "automation.background_minutes": 30,    # how often Windows starts a background run
     "automation.max_api_calls_per_day": 100,   # cap on external calls by scheduled jobs per local day (0: none)
     "notifications.desktop": True,          # show notifications as desktop pop-ups (desktop app only)
     "notifications.min_level": "warning",   # lowest level shown as a pop-up: info | warning | critical
@@ -190,6 +192,7 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "automation.report_hour": (0, 23),
     "automation.research_days": (0, 90),
     "automation.candidate_days": (0, 365),
+    "automation.background_minutes": (15, 720),
     "automation.max_api_calls_per_day": (0, 5000),
     "agents.max_api_calls_per_run": (0, 200),
     "agents.max_run_seconds": (60, 7200),

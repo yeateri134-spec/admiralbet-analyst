@@ -21,7 +21,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from ..config import MIN_AUTOMATION_MINUTES, MIN_ODDS_WATCH_MINUTES
-from ..core import api_usage
+from ..core import api_usage, windows_task
 from ..db import Database, get_db
 from ..risk_management.risk import LOCAL_TZ_NAME, local_date
 from . import tasks
@@ -220,7 +220,7 @@ def register_jobs() -> None:
             day = None
             if k == "daily_report" and row.get("idempotency_key", "") and ":" in row["idempotency_key"]:
                 day = row["idempotency_key"].split(":", 1)[1]
-            return job_fn(k, row.get("trigger") or "scheduled", day)
+            return job_fn(k, "manual" if row.get("trigger") == "manual" else "scheduled", day)
         RUNNER.register(k, factory)
     RUNNER.set_cancel_hook("analysis", tasks.stop_active_analysis)
 
@@ -259,6 +259,7 @@ class Automation:
                 first = now + timedelta(seconds=iv if math.isinf(t.first_delay_s) else t.first_delay_s)
                 self.scheduler.add_job(self.tick, "interval", seconds=iv, args=[key], id=key, next_run_time=first,
                                        coalesce=True, max_instances=1, misfire_grace_time=int(iv))
+            windows_task.sync(bool(s["automation.background"]), int(s["automation.background_minutes"]))
         return self.status()
 
     def tick(self, key: str) -> dict:
@@ -319,6 +320,7 @@ class Automation:
         state = "stopped" if s["risk.system_stopped"] else "paused" if s["automation.paused"] else "active"
         return {"state": state, "paused": bool(s["automation.paused"]), "system_stopped": bool(s["risk.system_stopped"]),
                 "tasks": out, "api_usage": api_usage.summary(db, s),
+                "background": windows_task.status(s),
                 "running": [j for j in RUNNER.list(20) if j["status"] in ("running", "retry_wait")],
                 "note": "Automation ends with prepared tickets and reports. It never places a bet: you review and "
                         "place any bet yourself on the official site."}

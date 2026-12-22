@@ -170,3 +170,13 @@ function Db-Exec([string]$Sql) {
   & $py.Source -c $code $DbFile $Sql
   return $LASTEXITCODE -eq 0
 }
+
+# ---- background runs (Windows Task Scheduler)
+$BackgroundTask = "AdmiralBet Analyst Background ($env:USERNAME)"
+$BackgroundRuns = Join-Path $DataDir "background-runs.json"
+function Get-BackgroundTask { Get-ScheduledTask -TaskName $BackgroundTask -ErrorAction SilentlyContinue }
+function Get-BackgroundRun([int]$Index = 0) {
+  if (-not (Test-Path $BackgroundRuns)) { return $null }
+  try { return @(Get-Content $BackgroundRuns -Raw | ConvertFrom-Json)[$Index] } catch { return $null }
+}
+function Set-Setting([string]$Key, [string]$Json) { Db-Exec "INSERT OR REPLACE INTO settings(key, value_json) VALUES ('$Key', '$Json')" }

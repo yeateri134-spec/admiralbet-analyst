@@ -62,6 +62,9 @@ class Policy:
 POLICIES = {
     "analysis": Policy(1, 0, 1800, False, False),
     "settlement": Policy(3, 300, 900, True),
+    "fixtures": Policy(3, 300, 300),
+    "data_refresh": Policy(3, 600, 1800),
+    "admiralbet_feed": Policy(1, 0, 900),            # every attempt costs quota: the next slot tries again
     "odds_watch": Policy(1, 0, 120),
     "provider_health": Policy(2, 600, 180),
     "daily_report": Policy(3, 300, 300, True),
@@ -231,7 +234,7 @@ class JobRunner:
                     break
                 th.join(min(0.5, left))
             if cancel.is_set():
-                self._close(jid, "cancelled", log, error="cancelled by the user or the kill switch")
+                self._close(jid, "cancelled", log, error=getattr(cancel, "reason", "cancelled by the user or the kill switch"))
                 return
             if "error" in box:
                 e = box["error"]
@@ -268,7 +271,18 @@ class JobRunner:
             if status != "retry_wait":
                 self._cancel.pop(jid, None)
                 self._fn.pop(jid, None)
+        if n == 1 and status in ("failed", "timeout") and log.trigger != "manual":
+            self._notify_failure(log.kind, status, error)
         return n == 1
+
+    @staticmethod
+    def _notify_failure(kind: str, status: str, error: str | None) -> None:
+        """At most one message per kind and day; every failure stays in the job history."""
+        from ..core import api_usage
+        from ..notifications import notify
+        name = kind.replace("_", " ")
+        notify(get_db(), "job", "warning", f"Scheduled task {'timed out' if status == 'timeout' else 'failed'}: {name}",
+               (error or "no reason recorded")[:400], dedup_key=f"job:{kind}:{api_usage.today()}", link="/automation")
 
     def _schedule_retry(self, jid, kind, trigger, fn, attempt, pol: Policy, timeout, log: JobLog, e) -> None:
         delay = min(MAX_BACKOFF_S, pol.backoff_s * (2 ** (attempt - 1)))
@@ -338,6 +352,7 @@ class JobRunner:
                 ev = self._cancel.get(jid)
             self._hook(row["kind"])
             if ev is not None:
+                ev.reason = reason
                 ev.set()
             else:   # not running in this process (should not happen after recover): close it
                 db.execute("UPDATE jobs SET status='cancelled', finished_at=?, error=? WHERE id=? AND "

@@ -8,6 +8,8 @@
 //! * keep the UI on 127.0.0.1 only (navigation guard); external links open in the system browser;
 //! * stop the backend when the app exits (and the backend also exits when our stdin pipe closes);
 //! * recover: "Retry" restarts the backend; logs go to <app data>/logs.
+//! * with --background-cycle (Windows Task Scheduler, only if the user turned it on): run the engine once without a
+//!   window or web server, show its notifications, exit.
 //!
 //! The app is read-only towards bookmakers: no command here places bets or touches money.
 
@@ -141,6 +143,7 @@ fn start_backend(app: &AppHandle) -> Result<u16, String> {
         .arg("--data-dir")
         .arg(&data)
         .env("ABA_API_TOKEN", &state.token)
+        .env("ABA_DESKTOP_EXE", std::env::current_exe().unwrap_or_default())
         .stdin(Stdio::piped())
         .stdout(Stdio::from(out))
         .stderr(Stdio::from(err));
@@ -156,6 +159,69 @@ fn start_backend(app: &AppHandle) -> Result<u16, String> {
     *state.port.lock().unwrap() = port;
     Ok(port)
 }
+
+/// One background run. The engine sits next to this program (NSIS layout); the data folder comes from the task entry that
+/// the engine wrote itself. Holding the engine's stdin open ties its life to ours: if Windows ends this process (time
+/// limit, uninstall), the engine ends too. Exit codes: the engine's own, or 2 when it could not be started.
+pub fn background_cycle() -> i32 {
+    let args: Vec<String> = std::env::args().collect();
+    let Some(data) = args.iter().position(|a| a == "--data-dir").and_then(|i| args.get(i + 1)).map(PathBuf::from) else {
+        return 2;
+    };
+    let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("backend"))) else {
+        return 2;
+    };
+    let exe = dir.join(if cfg!(windows) { "aba-backend.exe" } else { "aba-backend" });
+    if !exe.is_file() || !data.is_dir() {
+        return 2;
+    }
+    let logs = data.join("logs");
+    let _ = fs::create_dir_all(&logs);
+    let err = File::create(logs.join("background-stderr.log")).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+    let mut cmd = Command::new(&exe);
+    cmd.current_dir(&dir)
+        .arg("--background-cycle")
+        .arg("--data-dir")
+        .arg(&data)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(err);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let Ok(mut child) = cmd.spawn() else { return 2 };
+    let stdin = child.stdin.take();
+    let mut out = String::new();
+    if let Some(mut s) = child.stdout.take() {
+        let mut raw = Vec::new();
+        let _ = s.read_to_end(&mut raw);
+        out = String::from_utf8_lossy(&raw).into_owned();
+    }
+    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(2);
+    drop(stdin);
+    for line in out.lines().filter_map(|l| l.strip_prefix("ABA_TOAST ")).take(5) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+            toast(v["title"].as_str().unwrap_or_default(), v["body"].as_str().unwrap_or_default());
+        }
+    }
+    code
+}
+
+/// The same notification the open app shows, without a running Tauri app.
+#[cfg(windows)]
+fn toast(title: &str, body: &str) {
+    let _ = notify_rust::Notification::new()
+        .app_id("com.admiralbetanalyst.desktop")
+        .summary(&title.chars().take(120).collect::<String>())
+        .body(&body.chars().take(400).collect::<String>())
+        .show();
+}
+
+#[cfg(not(windows))]
+fn toast(_title: &str, _body: &str) {}
 
 fn js_string(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())

@@ -89,7 +89,7 @@ function Jobs({ refreshKey }: { refreshKey: number }) {
   return (
     <Section title="Job history" actions={<select value={kind} onChange={(e) => setKind(e.target.value)}>
       <option value="">all kinds</option>
-      {["analysis", "fixtures", "admiralbet_feed", "data_refresh", "settlement", "odds_watch", "provider_health", "daily_report"].map((k) => <option key={k} value={k}>{k}</option>)}
+      {["analysis", "fixtures", "admiralbet_feed", "data_refresh", "settlement", "odds_watch", "provider_health", "daily_report", "research"].map((k) => <option key={k} value={k}>{k}</option>)}
     </select>}>
       <ErrorBox error={error} />
       {!data ? <Loading /> : data.length === 0 ? <Empty>No jobs yet.</Empty> : (
@@ -182,6 +182,41 @@ function Notifications({ refreshKey }: { refreshKey: number }) {
   );
 }
 
+const TASK_NAME: Record<string, string> = {
+  provider_health: "Provider checks", fixtures: "Match discovery", admiralbet_feed: "AdmiralBet prices", data_refresh: "Results and statistics", settlement: "Settlement",
+  analysis: "Analysis", odds_watch: "Monitoring", daily_report: "Daily report", research: "Research Lab",
+};
+
+function Background({ b, onChange }: { b: any; onChange: () => void }) {
+  const [minutes, setMinutes] = useState<number>(b.minutes);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = async (values: any) => {
+    setBusy(true); setErr(null);
+    try { await put("/settings", values); onChange(); } catch (e: any) { setErr(e.message); }
+    setBusy(false);
+  };
+  const r = b.last_run;
+  const ran = (r?.tasks || []).filter((t: any) => t.job_id);
+  return (
+    <Section title="When the app is closed" actions={b.supported && (
+      <button className={`btn ${b.enabled ? "" : "primary"}`} disabled={busy} onClick={() => save({ "automation.background": !b.enabled })}>{b.enabled ? "Turn off background runs" : "Turn on background runs"}</button>)}>
+      <ErrorBox error={err} />
+      {!b.supported ? <p style={{ marginTop: 0 }}>Background runs work {b.reason}. Here the schedule runs only while this server is running.</p> : (<>
+        <div className="row"><Badge kind={b.enabled && b.installed ? "good" : b.enabled ? "bad" : undefined}>{b.enabled ? (b.installed ? "ON" : "NOT ACTIVE") : "OFF"}</Badge>
+          <span>{!b.enabled ? "The schedule stops when you close the app." : b.installed ? `Windows starts the app without a window every ${b.minutes} minutes and it does what is due.` : "Turned on here, but Windows has no entry for it. The schedule stops when you close the app."}</span></div>
+        {b.error && <div className="banner bad" style={{ marginTop: 8 }}>{b.error}</div>}
+        {b.enabled && <div className="row" style={{ marginTop: 10 }}>
+          <label className="tiny muted" htmlFor="bg-min">Every N minutes (15 to 720)</label>
+          <input id="bg-min" type="number" min={15} max={720} value={minutes} onChange={(e) => setMinutes(+e.target.value)} style={{ width: 90 }} />
+          <button className="btn small" disabled={busy || minutes === b.minutes} onClick={() => save({ "automation.background_minutes": minutes })}>Save</button></div>}
+      </>)}
+      {r && <div className="tiny" style={{ marginTop: 10 }}><b>Last background run</b> {when(r.started)}: {r.result}.{" "}
+        {ran.length ? ran.map((t: any) => `${TASK_NAME[t.task] || t.task}: ${t.status}${t.note ? ` (${t.note})` : ""}`).join(" · ") : r.tasks?.length ? "Nothing was due." : ""}</div>}
+      <div className="tiny muted" style={{ marginTop: 8 }}>{b.limits}</div>
+    </Section>);
+}
+
 /** One line for the jobs table. Results are free-form JSON: never render an object or a list directly. */
 function jobNote(j: any): string {
   if (j.error) return String(j.error);
@@ -220,7 +255,7 @@ export default function Automation() {
       <ErrorBox error={err} />
       <div className={`banner ${kind === "good" ? "info" : kind}`}>
         <Badge kind={kind}>{label}</Badge>{" "}
-        {st.state === "active" && "Scheduled jobs start on time when the checks below pass. Closing the app stops the schedule; unfinished settlement and report jobs resume at the next start."}
+        {st.state === "active" && <>Scheduled jobs start on time when the checks below pass. {st.background.enabled && st.background.installed ? "When the app is closed, Windows continues with background runs." : "Closing the app stops the schedule; unfinished settlement and report jobs resume at the next start."}</>}
         {st.state === "paused" && "No scheduled job starts. Jobs already running finish. You can still start a task manually."}
         {st.state === "stopped" && <>The kill switch is on: nothing runs, not even manually. Re-enable the system in <Link to="/settings">Settings</Link>.</>}
       </div>
@@ -246,6 +281,7 @@ export default function Automation() {
             </tr>))}</tbody></table></div>
         <div className="tiny muted" style={{ marginTop: 8 }}>{st.note} Before a scheduled job starts it is checked in this order: kill switch, pause, the daily cap on external calls, and whether there is anything to do. Each time slot runs at most once, also across a restart.</div>
       </Section>
+      <Background b={st.background} onChange={() => { reload(); refreshAll(); }} />
       <div className="grid g2">
         <Section title="Schedule & notification settings"><Settings onSaved={() => { reload(); refreshAll(); }} /></Section>
         <Notifications refreshKey={tick} />
