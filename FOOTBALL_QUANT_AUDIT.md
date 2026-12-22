@@ -175,3 +175,28 @@ H7 bi mogla da pokaže koliko vredi brza informacija o postavi, ali ne daje pred
 
 Stvarno korisne promene, po redu: (1) bolja fer cena za sporedna tržišta, (2) kretanje kvote kao cilj, (3) stvaran prikaz
 povreda i postava, (4) stroži i jasniji tiketi. Zamena aktivnog modela je na redu samo ako rezultati to opravdaju.
+
+## 9. Dopuna: H10, zapisano 22.12.2026. pre pokretanja
+
+**Pitanje:** da li opklada kod jedne kladionice donosi novac kad je njena cena viša od fer cene ostatka tržišta?
+
+**Zašto opet:** pravilo je do sada mereno samo od 2021/22, na malom broju opklada. CLV je bio pozitivan, a prinos nedokazan. Sezone 2012/13–
+2018/19 (oko 54.000 mečeva, po 5–7 kladionica) nikad nisu korišćene za novac. Pinnacle kao jedina referenca do sada nije ispitan.
+
+| Deo | Pravilo |
+|---|---|
+| Tržište | 1X2, cena pre meča |
+| Kladionice | svaka obična kladionica posebno, kao da je jedina; najviše jedna opklada po meču i kladionici, na najveći EV |
+| Varijante | **A** prosek ostalih kladionica bez one koja se proverava (najmanje 3); **B** Pinnacle; **C** oba, računa se niža verovatnoća |
+| Fer cena | bez marže, metoda `power`, ista kao u aplikaciji |
+| Uslov | EV od 2% do 15%; iznad 15% se tretira kao greška u podacima, kao i u aplikaciji |
+| Otkrivanje | 2012/13–2018/19 |
+| Potvrda | 2019/20–2026/27. Za varijantu A sezone od 2021/22 su već viđene, i to se navodi uz rezultat |
+| Dokaz | prinos iznad nule, Holm-korigovano p < 0,05 za tri varijante, **u obe faze** |
+| Intervali | nedeljni blok-bootstrap, jednak ulog |
+
+Samo opisno, bez uticaja na odluku: pragovi 0% i 5%, svaka kladionica, sezona i raspon kvota, CLV prema zatvarajućoj Pinnacle ceni, i prinos kada
+je stvarno dobijena cena 1% ili 2% niža od zapisane.
+
+**Poznata slabost:** izvor ne garantuje da su sve cene uzete u istom trenutku. Deo razlike može biti zastarela cena koju igrač ne bi dobio. Zato
+ni pozitivan ishod nije dokaz za AdmiralBet: tada pravilo i dalje mora da prođe papirnu proveru na stvarnim AdmiralBet cenama.
