@@ -42,10 +42,11 @@ from ..core.backup import auto_backup_if_due
 from ..core.logging_setup import get_logger, setup_logging, tail as log_tail
 from ..core.migrations import current_version
 from ..core.security import LocalOnlyMiddleware, SecurityHeadersMiddleware, api_token
+from . import dashboard
 from .routes_agents import router as agents_router
 from .routes_automation import router as automation_router
 from .routes_feed import router as feed_router
-from .routes_ui import router as ui_router
+from .routes_ui import _real_bets, router as ui_router
 
 automation: automation_mod.Automation | None = None
 
@@ -353,6 +354,8 @@ def overview():
         "sources": sources_status(),
         "feed": feed_status(db), "missing_prices_48h": len(tasks.missing_prices(db)),
         "upcoming_72h": tasks.upcoming_events_n(db), "upcoming_priced_72h": tasks.upcoming_priced_events(db),
+        "automation": dashboard.automation_summary(db), "providers": dashboard.provider_summary(db),
+        "model_quality": dashboard.model_quality(db), "tracks": dashboard.tracks(db, perf, _real_bets(db)),
     }
 
 

@@ -76,7 +76,7 @@ export default function PaperTrading() {
         <h2>Ledger (latest {bets.length})</h2>
         {bets.length === 0 ? <div className="muted">No paper bets yet. They are recorded automatically when the daily analysis finds qualified selections.</div> :
           <div className="table-wrap"><table>
-            <thead><tr><th>Kick-off</th><th>Event</th><th>Market</th><th className="num">Odds</th><th className="num">Model p</th>
+            <thead><tr><th>Kick-off</th><th>Event</th><th>Market</th><th className="num">Odds</th><th className="num">Probability</th>
               <th className="num">EV</th><th className="num">Kelly f</th><th>Status</th><th className="num">Closing</th><th className="num">CLV</th><th>Hash</th></tr></thead>
             <tbody>{bets.map((b) => (
               <tr key={b.id}>

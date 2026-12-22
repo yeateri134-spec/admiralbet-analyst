@@ -82,6 +82,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--surface-2); }
 .table-wrap { overflow-x: auto; }
+.scores { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; }
+.scores .meter { width: 50px !important; }
 
 .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); white-space: nowrap; }
 .badge.good { color: var(--good-text); border-color: rgba(10,172,35,.4); }

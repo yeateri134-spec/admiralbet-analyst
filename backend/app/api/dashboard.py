@@ -1,0 +1,111 @@
+"""What the first page shows besides the last run: automation, sources, current problems and model quality.
+
+Every block says which kind of numbers it holds (historical, tracked, paper, real), because they must never be read
+as one track record."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+from ..db import Database
+from ..learning.paper import CONSENSUS_PRICE, paper_stats
+from ..learning.reports import INSUFFICIENT
+from ..providers import registry
+
+
+def _titles() -> dict:
+    from ..pipeline.automation import TASKS
+    return {k: t.title for k, t in TASKS.items()}
+
+
+def automation_summary(db: Database) -> dict:
+    """State, the last job that finished well, and problems that no later success has cleared."""
+    from ..pipeline.automation import TASKS, enabled
+    s = db.get_settings()
+    titles = _titles()
+    since = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+    last = db.one("SELECT kind, finished_at FROM jobs WHERE status='done' ORDER BY finished_at DESC LIMIT 1")
+    problems = []
+    for r in db.query("SELECT kind, status, error, result_json, created_at, finished_at FROM jobs j WHERE created_at >= ? "
+                      "AND rowid = (SELECT MAX(rowid) FROM jobs k WHERE k.kind=j.kind AND k.status NOT IN "
+                      "('running','retry_wait','skipped','cancelled'))", (since,)):
+        err = r["error"] or (json.loads(r["result_json"] or "{}") or {}).get("error")
+        if r["status"] in ("failed", "timeout", "interrupted") or err:
+            problems.append({"kind": r["kind"], "title": titles.get(r["kind"], r["kind"]), "status": r["status"],
+                             "error": str(err or r["status"])[:300], "at": r["finished_at"] or r["created_at"]})
+    return {"state": "stopped" if s["risk.system_stopped"] else "paused" if s["automation.paused"] else "active",
+            "tasks_on": sum(enabled(k, s) for k in TASKS), "tasks_total": len(TASKS),
+            "last_success": {**last, "title": titles.get(last["kind"], last["kind"])} if last else None,
+            "problems": problems}
+
+
+def provider_summary(db: Database) -> list[dict]:
+    out = []
+    for p in registry.status(db):
+        if not p["implemented"]:
+            continue
+        u = p["usage"] or {}
+        err, ok = u.get("last_error"), (u.get("last_success") or {}).get("at")
+        if not p["configured"]:
+            state = "no key"
+        elif not p["enabled"]:
+            state = "off"
+        elif err and (not ok or err["at"] > ok):
+            state = "error"
+        else:
+            state = "on"
+        out.append({"key": p["key"], "name": p["name"], "state": state, "last_success": ok, "last_error": err,
+                    "freshness": p["freshness"]})
+    return out
+
+
+def model_quality(db: Database) -> list[dict]:
+    """Out-of-sample log loss and Brier of the active models next to the market price on the same matches."""
+    out = []
+    for v in db.query("SELECT sport, version FROM model_versions WHERE status='active'"):
+        r = db.one("SELECT created_at, report_json FROM backtest_runs WHERE sport=? AND model_version=? ORDER BY id DESC "
+                   "LIMIT 1", (v["sport"], v["version"]))
+        rep = json.loads(r["report_json"]) if r else {}
+        cmp_ = rep.get("model_comparison_1x2") or {}
+        chosen = cmp_.get("nested_selection") or cmp_.get(rep.get("chosen_1x2_model") or "")
+        rows = []
+        if chosen:
+            mk = (rep.get("market_baselines_1x2") or {}).get("bet365_prematch") or {}
+            rows.append({"market": "1X2", "log_loss": chosen.get("log_loss_on_market_rows", chosen["log_loss"]),
+                         "brier": chosen.get("brier"), "market_log_loss": mk.get("log_loss"), "market_brier": mk.get("brier"),
+                         "n": chosen.get("n") or rep.get("n_eval_matches")})
+        ou = rep.get("over_under_2_5") or {}
+        o = ou.get("nested") or ou.get(ou.get("chosen") or "")
+        if o:
+            rows.append({"market": "O/U 2.5", "log_loss": o["log_loss"], "brier": o.get("brier"),
+                         "market_log_loss": (ou.get("bet365_prematch") or {}).get("log_loss"), "market_brier": None,
+                         "n": rep.get("n_eval_matches")})
+        out.append({"sport": v["sport"], "version": v["version"], "tested_at": r["created_at"] if r else None,
+                    "nested": "nested_selection" in cmp_, "rows": rows})
+    return out
+
+
+def tracks(db: Database, tracked: dict, real: dict) -> list[dict]:
+    """The four records side by side. They are never added together."""
+    def paper(name, st):
+        f = st.get("flat") or {}
+        return {"track": "PAPER", "name": name, "settled": st["n_settled"], "open": st["n_open"],
+                "awaiting": st.get("n_awaiting_result", 0), "win_rate": f.get("win_rate"), "yield": f.get("yield"),
+                "yield_ci95": f.get("yield_ci95"), "clv": (st.get("clv") or {}).get("mean"),
+                "brier": (st.get("calibration") or {}).get("brier"), "log_loss": None,
+                "status": st["validation"]["status"]}
+
+    def ok(x):
+        return None if x == INSUFFICIENT else x
+
+    return [
+        {"track": "TRACKED", "name": "Qualified predictions, flat 1 unit", "settled": tracked["settled_qualified"],
+         "open": None, "awaiting": 0, "win_rate": ok(tracked.get("win_rate")), "yield": ok(tracked.get("yield")),
+         "yield_ci95": (tracked.get("summary") or {}).get("yield_ci95"), "clv": None, "brier": ok(tracked.get("brier")),
+         "log_loss": ok(tracked.get("log_loss")), "status": "not money"},
+        paper("Model strategy", paper_stats(db)),
+        paper("Price above the market consensus", paper_stats(db, strategy=CONSENSUS_PRICE)),
+        {"track": "REAL", "name": "Bets you entered yourself", "settled": real["n_settled"], "open": real["n_open"],
+         "awaiting": 0, "win_rate": ok(real["win_rate"]), "yield": ok(real["yield_"]), "yield_ci95": None, "clv": None,
+         "brier": None, "log_loss": None, "status": "your money"},
+    ]

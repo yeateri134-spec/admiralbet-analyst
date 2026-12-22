@@ -164,7 +164,7 @@ export default function Providers() {
       <Section title="Sources">
         {!data ? <Loading /> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>Provider</th><th>What it gives</th><th>Verification</th><th>AdmiralBet prices?</th><th>Status</th><th>Health</th><th>Use and freshness</th><th /></tr></thead>
+            <thead><tr><th>Provider</th><th>What it gives</th><th>Verification</th><th>AdmiralBet prices?</th><th>Status and health</th><th>Use and freshness</th></tr></thead>
             <tbody>{data.map((p) => (
               <tr key={p.key}>
                 <td><b>{p.name}</b>{p.docs && <div className="tiny muted mono">{p.docs}</div>}</td>
@@ -174,19 +174,19 @@ export default function Providers() {
                       .filter(([, v]) => v).map(([k, v]) => [<span key={`${k}k`} className="k">{k}</span>, <span key={`${k}v`}>{v}</span>])}</div></details></td>
                 <td className="tiny muted" style={{ maxWidth: 280 }}>{p.verification}</td>
                 <td>{p.supports_admiralbet ? <Badge kind="good">yes</Badge> : <Badge>no</Badge>}</td>
-                <td>{!p.implemented ? <Badge kind="warn">not implemented</Badge>
+                <td className="tiny">{!p.implemented ? <Badge kind="warn">not used</Badge>
                   : !p.configured ? <Badge>needs API key</Badge>
-                    : p.enabled ? <Badge kind="good">enabled</Badge> : <Badge>disabled</Badge>}</td>
-                <td className="tiny">{p.health ? <><Badge kind={HEALTH[p.health.status] ?? ""}>{p.health.status}</Badge><div className="muted">{when(p.health.checked_at)}</div></> : "—"}
-                  {checks[p.key] && <div className={checks[p.key].ok ? "pos" : checks[p.key].ok === false ? "neg" : "muted"}>{checks[p.key].message}</div>}</td>
-                <td className="tiny">{p.freshness ? <>{p.freshness.what}: {when(p.freshness.at)}</> : <span className="muted">no data yet</span>}
-                  {p.usage?.requests_total > 0 && <div className="muted">{p.usage.requests_this_month} requests this month · {p.usage.errors_24h} errors in 24 h</div>}
-                  {p.usage?.last_success && <div className="muted">last answer {when(p.usage.last_success)}</div>}
-                  {p.usage?.last_error && <div className="muted">last error {when(p.usage.last_error.at)}: {p.usage.last_error.error_code}</div>}</td>
-                <td><span className="row" style={{ gap: 4 }}>
+                    : p.enabled ? <Badge kind="good">enabled</Badge> : <Badge>disabled</Badge>}
+                  {p.health && <div style={{ marginTop: 4 }}><Badge kind={HEALTH[p.health.status] ?? ""}>{p.health.status}</Badge> <span className="muted">{when(p.health.checked_at)}</span></div>}
+                  {checks[p.key] && <div className={checks[p.key].ok ? "pos" : checks[p.key].ok === false ? "neg" : "muted"}>{checks[p.key].message}</div>}
+                <div className="row" style={{ gap: 4, marginTop: 6 }}>
                   {p.implemented && p.enable_setting && p.key !== "oddspapi" && <button className="btn small" disabled={!p.configured && !p.enabled} onClick={() => setEnabled(p.enable_setting, !p.enabled)}>{p.enabled ? "Disable" : "Enable"}</button>}
                   {p.implemented && p.requires_secret && <button className="btn small" disabled={!p.configured} onClick={() => check(p.key)}>{p.key === "oddspapi" ? "Check key (free)" : "Check (1 request)"}</button>}
-                </span></td>
+                </div></td>
+                <td className="tiny">{p.freshness ? <>{p.freshness.what}: {when(p.freshness.at)}</> : <span className="muted">no data yet</span>}
+                  {p.usage?.requests_total > 0 && <div className="muted">{p.usage.requests_this_month} requests this month · {p.usage.errors_24h} errors in 24 h</div>}
+                  {p.usage?.last_success && <div className="muted">last answer {when(p.usage.last_success.at)}</div>}
+                  {p.usage?.last_error && <div className="muted">last error {when(p.usage.last_error.at)}: {p.usage.last_error.error_code}</div>}</td>
               </tr>))}</tbody></table></div>)}
         <div className="tiny muted" style={{ marginTop: 8 }}>The AdmiralBet website itself is not read by the app: its terms do not allow automated tools.</div>
       </Section>

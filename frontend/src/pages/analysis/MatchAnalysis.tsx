@@ -134,7 +134,7 @@ export default function MatchAnalysis() {
         </div>
       )}
 
-      <div className="grid g2" style={{ marginTop: 14 }}>
+      {preds.length > 0 && <div className="grid g2" style={{ marginTop: 14 }}>
         <div className="card">
           <h2>Model inputs</h2>
           {d.expected_goals && <div style={{ marginBottom: 10 }}>Expected goals (Dixon-Coles): <b>{d.expected_goals.home}</b> – <b>{d.expected_goals.away}</b></div>}
@@ -153,7 +153,7 @@ export default function MatchAnalysis() {
             <ul className="plain tiny">{p0.reasons.notes.map((n: string) => <li key={n}>{n}</li>)}</ul></>)}
           <div className="tiny muted" style={{ marginTop: 8 }}>Components used: {(d.components || []).join(", ") || "—"}</div>
         </div>
-      </div>
+      </div>}
 
       <div style={{ marginTop: 14 }}><Sources eventId={e.id} /></div>
       <div style={{ marginTop: 14 }}><Archive eventId={e.id} /></div>

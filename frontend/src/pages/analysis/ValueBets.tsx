@@ -14,30 +14,32 @@ function Table({ items, showStatus }: { items: any[]; showStatus?: boolean }) {
   return (
     <div className="card table-wrap">
       <table>
-        <thead><tr><th>Event</th><th>Selection</th><th className="num">Odds</th><th className="num">Implied</th><th className="num">Model</th>
-          <th className="num">Adjusted</th><th className="num">Conservative</th><th className="num">EV</th><th className="num">Cons. EV <span className="muted">(range)</span></th><th>Evidence</th><th>Data quality</th><th>Risk</th><th>Confidence</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Event</th><th>Selection</th><th className="num">Odds <span className="muted">(implied)</span></th><th className="num">Model</th>
+          <th className="num">Adjusted <span className="muted">(low end)</span></th><th className="num">EV</th><th className="num">Cons. EV <span className="muted">(range)</span></th><th>Evidence</th><th>Scores (0–100)</th><th>Status</th></tr></thead>
         <tbody>{items.map((p) => (<Fragment key={p.id}>
           <tr>
             <td><Link to={`/research/${p.event_id}`}><b>{p.event_label}</b></Link><div className="tiny muted">{p.sport} · {p.league} · {when(p.start_time)}</div></td>
             <td>{p.selection_label}{(p.reasons?.notes || []).some((n: string) => n.startsWith("UNVALIDATED")) && <div><Badge kind="warn">unvalidated</Badge></div>}</td>
-            <td className="num">{num(p.odds)}</td><td className="num">{pct(p.implied_prob)}</td><td className="num">{pct(p.model_prob)}</td>
-            <td className="num">{pct(p.adjusted_prob)}</td><td className="num">{p.conservative_prob == null ? "—" : pct(p.conservative_prob)}</td>
+            <td className="num">{num(p.odds)}<div className="tiny muted">{pct(p.implied_prob)}</div></td><td className="num">{pct(p.model_prob)}</td>
+            <td className="num">{pct(p.adjusted_prob)}<div className="tiny muted">{p.conservative_prob == null ? "—" : pct(p.conservative_prob)}</div></td>
             <td className={`num ${p.ev > 0 ? "pos" : "neg"}`}>{signedPct(p.ev)}</td>
             <td className="num"><span className={p.ev_conservative > 0 ? "pos" : "neg"}>{p.ev_conservative == null ? "—" : signedPct(p.ev_conservative)}</span>
               <div className="muted"><EvRange p={p} /></div></td>
             <td><GradeBadge grade={p.reasons?.evidence_grade} /></td>
-            <td><Meter value={p.data_quality} /></td><td><Meter value={p.risk_score} /></td><td><Meter value={p.confidence} /></td>
+            <td><div className="scores tiny"><span className="muted">Data</span><Meter value={p.data_quality} /><span className="muted">Risk</span><Meter value={p.risk_score} />
+              <span className="muted">Confidence</span><Meter value={p.confidence} /></div></td>
             <td><QualBadge qualified={p.qualified} />
-              {showStatus && !p.qualified && <div className="tiny muted" style={{ maxWidth: 280 }}>{p.reasons?.reasons?.[0]}</div>}
-              {p.reasons?.gates && <div><button className="btn small" style={{ marginTop: 4 }} onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "Hide gates" : "7 gates"}</button></div>}</td>
-            <td><ExplainButton id={p.id} /></td>
+              {showStatus && !p.qualified && <div className="tiny muted" style={{ maxWidth: 240 }}>{p.reasons?.reasons?.[0]}</div>}
+              <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                {p.reasons?.gates && <button className="btn small" onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "Hide gates" : "7 gates"}</button>}
+                <ExplainButton id={p.id} /></div></td>
           </tr>
-          {open === p.id && <tr><td colSpan={15}><GateList gates={p.reasons?.gates} />
+          {open === p.id && <tr><td colSpan={10}><GateList gates={p.reasons?.gates} />
             {p.reasons?.grade_notes?.length > 0 && <div className="tiny muted">{p.reasons.grade_notes.join(" ")}</div>}</td></tr>}
         </Fragment>))}
         </tbody>
       </table>
-      <div className="tiny muted" style={{ marginTop: 10 }}>Conservative = lower end of the uncertainty interval (lower 95% bound of the model weight, lowest fair price across de-vig methods); ranking uses it. Evidence grade counts evidence (validated weight, value surviving the uncertainty, fresh price, other bookmakers' consensus, a validated paper record), never the size of the probability. Risk: higher = riskier. A positive raw model EV alone never qualifies a bet; the Final Decision agent can still send a selection to manual review.</div>
+      <div className="tiny muted" style={{ marginTop: 10 }}>Low end (conservative) = lower end of the uncertainty interval (lower 95% bound of the model weight, lowest fair price across de-vig methods); ranking uses it. Evidence grade counts evidence (validated weight, value surviving the uncertainty, fresh price, other bookmakers' consensus, a validated paper record), never the size of the probability. Risk: higher = riskier. A positive raw model EV alone never qualifies a bet; the Final Decision agent can still send a selection to manual review.</div>
     </div>
   );
 }
