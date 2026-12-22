@@ -1,11 +1,11 @@
-# Release checklist — AdmiralBet Analyst 0.5.0
+# Release checklist — AdmiralBet Analyst 0.5.1
 
 Stanje 22.12.2026, grana `claude/football-quant-1797941961`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
-menjani; ono što je novo označeno je sa **0.4.0** ili **0.5.0**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
+menjani; ono što je novo označeno je sa **0.4.0**, **0.5.0** ili **0.5.1**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
 
 Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
 
-**Zaključak: 0.5.0 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
+**Zaključak: 0.5.1 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
 kada softverski deo bude spreman, sistem ostaje alat za istraživanje čiji je ispravan izlaz danas **NO BET**: nijedan
 model nema dokazanu prednost nad tržištem.
 
@@ -13,6 +13,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
+| Backend testovi (Linux), **0.5.1** | ✅ 475 passed | `backend/tests`, u petnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.5.0** | ✅ 459 passed | `backend/tests`, u četrnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.4.0** | ✅ 410 passed | `python -m pytest -q` u `backend/`, u četiri paralelna dela (TESTING_REPORT 0h) |
 | Backend testovi (Linux), 0.3.0 | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |

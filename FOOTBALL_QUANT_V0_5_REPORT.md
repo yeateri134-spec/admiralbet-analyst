@@ -1,12 +1,12 @@
 # AdmiralBet Analyst 0.5.0: završni izveštaj
 
-Datum: 22.12.2026. Grana: `claude/football-quant-1797941961`. Polazna verzija: 0.4.0.
+Datum: 22.12.2026. Grana: `claude/football-quant-1797941961`. Polazna verzija: 0.4.0. **Dopuna za 0.5.1 je u sekciji 13.**
 
 **Sistem nema dokazanu prednost nad tržištem.** Ispitana su 63 fudbalska modela na 111.169 stvarnih mečeva i nijedan nije
 dokazano doneo novac. Zato aktivni model nije zamenjen, pragovi nisu spušteni, a uobičajen rezultat ostaje **NO BET**.
 
-Najviše obećava merenje cene u odnosu na druge kladionice. Takve opklade su u istoriji imale pozitivan CLV, ali prinos nije dokazan i
-cene nisu bile AdmiralBet. To sada može da se meri na papiru, čim budu unete AdmiralBet kvote.
+Najviše je obećavalo merenje cene u odnosu na druge kladionice. Takve opklade su u istoriji imale pozitivan CLV, ali prinos nije dokazan ni
+na većem uzorku (sekcija 13), i cene nisu bile AdmiralBet. To sada može da se meri na papiru, čim budu unete AdmiralBet kvote.
 
 ## 1. Šta je implementirano
 
@@ -200,9 +200,9 @@ Ograničenja koja nisu greške: `documentation/KNOWN_LIMITATIONS.md`.
 | Provera | Rezultat |
 |---|---|
 | Backend testovi, Linux | **459 prošlo, 0 palo** |
-| Backend testovi, Windows | u toku (run 51074591197) |
-| Instaler na Windows-u, sa nadogradnjom 0.4.0 → 0.5.0 | u toku |
-| Korisnički prolaz klikanjem na čistoj Windows mašini | u toku |
+| Backend testovi, Windows | **459 prošlo, 0 palo** (run 51074591197) |
+| Instaler na Windows-u, sa nadogradnjom 0.4.0 → 0.5.0 | **palo**: 44 od 45 provera prošlo, početna strana nije radila (sekcija 13) |
+| Korisnički prolaz klikanjem na čistoj Windows mašini | nije pokrenut za 0.5.0, jer je provera instalera pala |
 | `pyflakes`, `tsc`, build interfejsa, `npm audit`, `pip-audit` | bez nalaza |
 
 Test od početka do kraja prolazi svih deset koraka, od preuzimanja meča do izveštaja, uključujući backup i vraćanje baze. **Odgovori sajta i
@@ -220,3 +220,32 @@ Aplikacija to piše na prvoj strani.
 1. **AdmiralBet cene:** besplatan OddsPapi nalog, ili ručni uvoz pre meča i pred početak.
 2. **Vreme:** najmanje 500 rešenih papirnih opklada po istim, nepromenjenim pravilima.
 3. **xG izvor** kao novi ogled. Plaća se, i nema garancije da će pomoći.
+
+## 13. Dopuna: verzija 0.5.1
+
+### Greška nađena u 0.5.0
+
+Windows paket verzije 0.5.0 nije sadržao dva nova fajla. Zbog toga početna strana nije radila, a papirna strategija po očekivanoj zatvarajućoj
+ceni nikad se ne bi pokrenula, bez ikakve poruke. Na Linux-u se to nije videlo; otkrila je Windows provera instalera (run 51074591197). U 0.5.1 u paket
+idu svi JSON fajlovi programa, a samoprovera i Windows provera ih traže. **Verziju 0.5.0 ne treba koristiti.**
+
+### Autopilot
+
+Jedno dugme na početnoj strani pokreće raspored, preuzimanje mečeva, prvi model, čitanje AdmiralBet cena (kad postoji ključ), analizu i rad dok je
+aplikacija zatvorena. Provereno na praznoj instalaciji sa stvarnim podacima (Linux): prvi krug je završen za 6 i po minuta. Autopilot ne postavlja opklade, ne
+menja pragove i ne isključuje kill switch.
+
+### Test H10: da li cena iznad ostatka tržišta donosi novac
+
+Pravilo je zapisano pre pokretanja (`FOOTBALL_QUANT_AUDIT.md`, sekcija 9).
+
+| Varijanta | 2012/13–2018/19 | 2019/20–2026/27 | Dokazano |
+|---|---|---|---|
+| iznad proseka ostalih | +0,5% (9.676 opklada) | −1,1% (2.715) | ne |
+| iznad Pinnacle cene | +2,7% (13.587) | −0,9% (5.711) | ne |
+| iznad oba | **+8,4%** (4.431) | **−2,9%** (1.588) | ne |
+
+Ono što je radilo do 2019. nije se ponovilo. Kvote preko 7 gubile su u obe faze, pa papirna pravila više ne uzimaju kvote preko 5,00. To je stroži uslov
+i mera opreza, a ne dokaz. **Odgovor iz sekcije 12 ostaje: dokazane prednosti nema.**
+
+Dokaz na papiru će trajati dugo: jedna kladionica je po ovom pravilu davala obično oko 56 opklada po sezoni, a potrebno je 500.

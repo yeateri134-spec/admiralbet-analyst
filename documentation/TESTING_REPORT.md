@@ -1,8 +1,33 @@
-# Testing report — AdmiralBet Analyst 0.4.0
+# Testing report — AdmiralBet Analyst 0.5.1
 
-Date: 2026-12-22 · branch `claude/quant-engine-1797921914` (section 0h). Older sections were written on
+Date: 2026-12-22 · branch `claude/football-quant-1797941961` (section 0i). Section 0h was written on
+`claude/quant-engine-1797921914`. Older sections were written on
 `claude/elite-desktop-1797775683` and `claude/quant-audit-1797775683` and are kept as they were. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0i. Versions 0.5.0 and 0.5.1, 2026-12-22
+
+| Check | 0.5.0 | 0.5.1 |
+|---|---|---|
+| Backend tests on Linux (parallel parts) | 459 passed | **475 passed** |
+| Backend tests on Windows | 459 passed (run 51074591197) | run 51079558127, not finished when this was written |
+| Installer QA on Windows | **failed: 1 of 45 checks.** The home page of the installed app answered with HTTP 500 | same run |
+| Click-through on a clean Windows machine | not run, because the installer QA failed | same run |
+| Packaged backend started on Linux: 9 addresses of the main pages and the self-test | not checked, and that is why the fault was missed | all answered, self-test passed |
+| `pyflakes`, `tsc`, frontend build | clean | clean |
+
+**The fault in 0.5.0.** The package lacked `catalogue.json` (the list of sources) and `closing_model.json` (the expected closing price). The first
+broke the home page. The second would have kept the third paper strategy from ever running, without any message. The tests did not see it because
+they run from the source folder, where the files exist. Since 0.5.1 the build takes every JSON file of the program, the self-test checks the files
+and the first page, and the Windows workflow asks for the main pages before it builds the installer.
+
+**First Autopilot run, real data, empty data folder, Linux:** started 14:09:47, finished 14:16:23 UTC (6 min 36 s). Two upcoming matches and 70 prices
+of other bookmakers were stored, the first football model was trained and activated as *not market-validated*, and the analysis ended without a
+qualified selection. No AdmiralBet price was read, because no key is stored.
+
+**Price rule study (H10), real data:** not confirmed; numbers in MODELS_AND_VALIDATION.md.
+
+Simulated, not proof that the real service works: every answer of OddsPapi, API-Football and The Odds API in the tests.
 
 ## 0h. Version 0.4.0, 2026-12-22
 
