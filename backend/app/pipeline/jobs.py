@@ -289,11 +289,13 @@ class JobRunner:
     def _schedule_retry(self, jid, kind, trigger, fn, attempt, pol: Policy, timeout, log: JobLog, e) -> None:
         delay = min(MAX_BACKOFF_S, pol.backoff_s * (2 ** (attempt - 1)))
         when = datetime.now(timezone.utc) + timedelta(seconds=delay)
-        log.lines.append(f"attempt {attempt} failed ({type(e).__name__}: {e}); retry in {delay:.0f}s")
+        from ..core.logging_setup import redact
+        why = redact(f"{type(e).__name__}: {e}")
+        log.lines.append(f"attempt {attempt} failed ({why}); retry in {delay:.0f}s")
         with self._lock:
             get_db().execute("UPDATE jobs SET status='retry_wait', next_retry_at=?, error=?, log=? "
                              "WHERE id=? AND status='running'",
-                             (when.isoformat(), f"{type(e).__name__}: {e}"[:500], "\n".join(log.lines), jid))
+                             (when.isoformat(), why[:500], redact("\n".join(log.lines)), jid))
         t = threading.Timer(delay, self._retry, args=(jid, fn, pol, timeout))
         t.daemon = True
         t.start()

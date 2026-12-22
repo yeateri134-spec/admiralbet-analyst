@@ -97,12 +97,26 @@ def test_the_app_takes_the_folder_from_a_running_background_run(tmp_path, db):
     assert jobs.RUNNER.wait(again["id"], 10)["status"] == "done"
 
 
+def test_a_background_run_that_hangs_cannot_keep_the_app_closed(tmp_path, db, monkeypatch):
+    p = _child(tmp_path, "from app.core import instance_lock as l; import sys\nprint(l.acquire('background'), flush=True); sys.stdin.read()")
+    try:
+        assert p.stdout.readline().strip() == "True"
+        monkeypatch.setattr(lock, "GRACE_S", 1.0)
+        assert lock.take_over(20) == "background"
+        assert p.wait(10) != 0
+        assert lock.owner()["role"] == "app"
+    finally:
+        p.kill()
+        p.wait()
+
+
 def test_a_second_app_on_the_same_folder_is_refused(tmp_path, db):
     p = _child(tmp_path, "from app.core import instance_lock as l; import sys\nprint(l.acquire('app'), flush=True); sys.stdin.read()")
     try:
         p.stdout.readline()
         with pytest.raises(lock.DataFolderBusy, match="Another copy"):
             lock.take_over(1.0)
+        assert p.poll() is None                           # an open app is never ended by another one
     finally:
         p.kill()
         p.wait()
@@ -171,6 +185,37 @@ def test_the_packaged_entry_point_runs_without_a_web_server(tmp_path):
     assert line["result"] == "automation paused"
     r = subprocess.run([sys.executable, "aba_backend.py", "--data-dir", str(tmp_path)], cwd=BACKEND, env=e, capture_output=True, text=True, timeout=60)
     assert r.returncode == 2 and "--port is required" in r.stderr
+
+
+def test_the_packaged_entry_point_works_while_the_shell_holds_its_input(tmp_path):
+    """The way the shell starts it: stdin is a pipe that stays open. On Windows a waiting read on that pipe blocked the
+    import of compiled packages, so this runs every task for real (no downloads)."""
+    Database(tmp_path / "analyst.sqlite3").set_settings({"automation.fixtures_hours": 0, "automation.report_hour": 0})
+    e = {**os.environ, "ABA_DATA_DIR": "", "ABA_DB_PATH": ""}
+    cmd = [sys.executable, "aba_backend.py", "--background-cycle", "--data-dir", str(tmp_path)]
+    p = subprocess.Popen(cmd, cwd=BACKEND, env=e, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        line = next(x for x in p.stdout if x.startswith("ABA_BACKGROUND "))
+        assert json.loads(line.split(" ", 1)[1])["result"] == "finished" and p.wait(20) == 0
+    finally:
+        p.kill()
+        p.wait()
+    runs = json.loads((tmp_path / "background-runs.json").read_text(encoding="utf-8"))
+    assert {t["task"] for t in runs[0]["tasks"]} == set(cycle.ORDER)
+    assert not [t for t in runs[0]["tasks"] if t["status"] in ("failed", "timeout")]
+
+
+def test_the_engine_ends_when_the_shell_is_gone(tmp_path):
+    code = ("from app.core.process import when_shell_ends, hard_exit\nimport time\n"
+            "when_shell_ends(lambda: hard_exit(4))\nimport numpy, pandas, sklearn\nprint('loaded', flush=True)\ntime.sleep(60)")
+    p = _child(tmp_path, code)
+    try:
+        assert p.stdout.readline().strip() == "loaded"
+        p.stdin.close()
+        assert p.wait(15) == 4
+    finally:
+        p.kill()
+        p.wait()
 
 
 # ------------------------------------------------------------------ Task Scheduler entry
@@ -288,3 +333,12 @@ def test_a_key_in_an_error_reaches_neither_the_job_nor_the_notification(db):
         assert "simulated-key" not in json.dumps([stored, a])
     finally:
         _SECRET_VALUES.discard("simulated-key-123456")
+
+
+def test_a_download_waiting_for_its_next_attempt_is_continued_by_the_next_run(db, fake_jobs):
+    now = utcnow()
+    db.insert("jobs", dict(id="wait1", kind="fixtures", trigger="background", status="retry_wait", attempt=1, max_attempts=3,
+                           created_at=now, started_at=now, next_retry_at=now, heartbeat_at=now, timeout_s=60, log=""))
+    out = cycle.run(order=())
+    assert out["result"] == "finished" and fake_jobs == ["fixtures/scheduled"]
+    assert db.one("SELECT status, attempt FROM jobs WHERE id='wait1'") == {"status": "done", "attempt": 2}

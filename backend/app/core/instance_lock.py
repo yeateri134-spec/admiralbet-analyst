@@ -4,7 +4,8 @@ At start-up a process marks jobs left `running` as interrupted, which is only ri
 them. The lock is an operating-system file lock, so it disappears with its process, also after a crash or a kill.
 
 The open app has priority. When it finds a background run it writes a stop request; the background run cancels its
-current job and ends within a few seconds, and the app continues that work itself."""
+current job and ends within a few seconds, and the app continues that work itself. A background run that does not react
+is ended: opening the app must always work. Its job is then marked as interrupted, like after a crash."""
 from __future__ import annotations
 
 import json
@@ -14,7 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..config import CONFIG
+from .process import terminate
 
+GRACE_S = 25.0                    # a background run needs at most about 15 s to end by itself
 _LOCK_BYTE = 1 << 30              # the lock covers one byte far behind the readable text at the start of the file
 _held: dict[str, list] = {}       # path -> [file descriptor, role, count]; the same role may enter more than once
 
@@ -75,6 +78,8 @@ def release() -> None:
         return
     h[2] -= 1
     if h[2] <= 0:
+        os.lseek(h[0], 0, os.SEEK_SET)
+        os.write(h[0], b" " * 256)
         os.close(h[0])            # closing the file ends the lock
         del _held[p]
 
@@ -105,14 +110,19 @@ def take_over(timeout_s: float = 45.0) -> str | None:
     if acquire("app"):
         clear_stop_request()
         return None
-    who = (owner() or {}).get("role") or "another process"
-    end = time.monotonic() + timeout_s
+    first = owner() or {}
+    who = first.get("role") or "another process"
+    start = time.monotonic()
+    end, ended = start + timeout_s, False
     try:
         while time.monotonic() < end:
             request_stop()                 # again each time: a run that is just starting clears an old request
             time.sleep(0.2)
             if acquire("app"):
                 return who
+            if who == "background" and not ended and time.monotonic() - start > GRACE_S and owner() == first:
+                ended = True
+                terminate(int(first["pid"]))
     finally:
         clear_stop_request()
     raise DataFolderBusy("Another copy of the app is using this data folder. Close it and try again.")

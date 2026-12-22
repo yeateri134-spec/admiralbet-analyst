@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import threading
 from pathlib import Path
 
 
@@ -42,17 +41,10 @@ def main(argv=None) -> int:
     if dist.exists():
         os.environ["ABA_FRONTEND_DIST"] = str(dist)
 
+    from app.core.process import hard_exit, when_shell_ends
     if a.background_cycle:
-        if not a.no_stdin_watch:
-            def end_with_shell():
-                try:
-                    while sys.stdin.read(1):
-                        pass
-                except Exception:  # noqa: BLE001
-                    pass
-                os._exit(4)                 # Windows ended the shell (time limit, uninstall): do not stay behind
-
-            threading.Thread(target=end_with_shell, daemon=True).start()
+        if not a.no_stdin_watch:            # Windows ended the shell (time limit, uninstall): do not stay behind
+            when_shell_ends(lambda: hard_exit(4))
         from app.pipeline.cycle import main as background_main
         return background_main()
 
@@ -64,15 +56,7 @@ def main(argv=None) -> int:
     server = uvicorn.Server(config)
 
     if not a.no_stdin_watch:
-        def watch_stdin():
-            try:
-                while sys.stdin.read(1):
-                    pass
-            except Exception:  # noqa: BLE001
-                pass
-            server.should_exit = True
-
-        threading.Thread(target=watch_stdin, daemon=True).start()
+        when_shell_ends(lambda: setattr(server, "should_exit", True))
 
     print(f"ABA_BACKEND_READY port={a.port}", flush=True)
     server.run()

@@ -143,6 +143,14 @@ try {
     Start-ScheduledTask -TaskName $BackgroundTask
     for ($i = 0; $i -lt 180 -and -not (Get-BackgroundRun); $i++) { Start-Sleep -Seconds 1 }
     $r = Get-BackgroundRun
+    if (-not $r) {                             # show where it is stuck: a stop request makes it write its threads
+      Write-Host "----- diagnostics: background run without a result"
+      Get-Process -Name "aba-backend", "admiralbet-analyst" -ErrorAction SilentlyContinue | Format-Table Id, Name, StartTime, CPU | Out-String | Write-Host
+      Set-Content (Join-Path $DataDir "background.stop") "qa"
+      Start-Sleep -Seconds 25
+      Get-Content (Join-Path $DataDir "logs\background-stderr.log") -Tail 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" }
+      Get-ChildItem (Join-Path $DataDir "logs") -Filter "*.jsonl" -ErrorAction SilentlyContinue | Select-Object -Last 1 | Get-Content -Tail 20 | ForEach-Object { Write-Host "  $_" }
+    }
     $last = (Get-ScheduledTaskInfo -TaskName $BackgroundTask).LastTaskResult
     if (-not $r -and $last -eq 267011) {       # 0x41303: Windows has not run it (no interactive session on this machine)
       Record "Windows runs the entry while the app is closed" "NOT RUN" "this machine has no signed-in desktop session for the task; the same command is started directly instead"
@@ -159,10 +167,10 @@ try {
     $a = Start-App
     Assert "the app opens while a background run is active" $a.Healthy "port $($a.Port); run: $((Get-BackgroundRun).result)"
     # a run started while the app is open leaves at once
-    $n = (Get-Content $BackgroundRuns -Raw)
+    $n = (Get-Content $BackgroundRuns -Raw -ErrorAction SilentlyContinue)
     $p = Start-Process -FilePath $act.Execute.Trim('"') -ArgumentList $act.Arguments -PassThru
     $ended = $p.WaitForExit(60000)
-    Assert "a background run does nothing while the app is open" ($ended -and (Get-Content $BackgroundRuns -Raw) -eq $n)
+    Assert "a background run does nothing while the app is open" ($ended -and $n -and (Get-Content $BackgroundRuns -Raw) -eq $n)
     $c = Close-App $a
     Assert "app closes after the overlap test" ($c.Exited -and (Wait-NoBackend 20)) $c.How
   }

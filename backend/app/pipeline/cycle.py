@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..core import instance_lock as lock
+from ..core.process import hard_exit
 from ..db import get_db
 
 # results before settlement, settlement before the analysis, the analysis before the report, research last
@@ -128,6 +129,8 @@ def run(order: tuple = ORDER, max_seconds: float = MAX_SECONDS) -> dict:
             rec["tasks"].append({"task": key, "status": j.get("status"), "job_id": job["id"],
                                  "note": note if isinstance(note, str) else None})
             log.info(f"background {key}: {j.get('status')} {note if isinstance(note, str) else ''}")
+        for j in db.query("SELECT id FROM jobs WHERE status='running'"):      # a second attempt that started meanwhile
+            _wait(RUNNER, j["id"], until)
         rec["result"] = "stopped: the app was opened" if lock.stop_requested() else "finished"
         toasts = take_for_desktop(db, db.get_settings())
     except Exception as e:  # noqa: BLE001 - the next run starts fresh; the reason must stay visible
@@ -148,7 +151,7 @@ def main() -> int:
         while not lock.stop_requested():
             time.sleep(0.5)
         time.sleep(STOP_GRACE_S + 5)
-        os._exit(3)
+        hard_exit(3)
 
     threading.Thread(target=watch, daemon=True).start()
     out = run()
