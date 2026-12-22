@@ -1,8 +1,41 @@
-# Testing report — AdmiralBet Analyst 0.3.0
+# Testing report — AdmiralBet Analyst 0.4.0
 
-Date: 2026-12-20 · branch `claude/elite-desktop-1797775683`, updated for audit phases 1–7 on
-`claude/quant-audit-1797775683`. Every result below comes from a command that was run. Anything that was not run is
+Date: 2026-12-22 · branch `claude/quant-engine-1797921914` (section 0h). Older sections were written on
+`claude/elite-desktop-1797775683` and `claude/quant-audit-1797775683` and are kept as they were. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0h. Version 0.4.0, 2026-12-22
+
+| Check | Result |
+|---|---|
+| Backend tests on Linux (`python -m pytest -q`, four parallel parts) | **409 passed** (92 + 153 + 109 + 55) |
+| Backend tests on Windows | **409 passed** (run 51019254447) |
+| Installer QA on Windows (`desktop/scripts/windows-qa.ps1`) | **44 of 44 passed, 0 not run**: upgrade 0.3.0 → 0.4.0 with database v10 → v11, background runs, uninstall, reinstall |
+| Click-through on a clean Windows machine (`desktop/scripts/windows-user-test.ps1`) | **36 passed, 0 failed, 1 not run** (notification drawn on the screen: that machine draws none) |
+| Installer | `AdmiralBet Analyst_0.4.0_x64-setup.exe`, SHA-256 `ba37711281b46835a59c2ca8a66c6e0e7702511e8e88ab7128b360a0d3bd2b77`, built from `6ab4233`, not signed |
+| Background run through the desktop shell on Linux, real football-data.co.uk files | 30 s; a second run at once does nothing; a run while the app is open does nothing; killing the shell ends the engine; opening the app during a job took 2 s, the job was cancelled and its time slot stayed free |
+| `pyflakes`, `tsc`, frontend build, `cargo clippy -D warnings`, `npm audit`, `pip-audit` | clean |
+
+Background runs on the Windows machine: the app created the entry (limited rights, signed-in user only); Windows started it
+while the app was closed; provider checks, analysis, monitoring and the daily report finished; nothing was left running;
+the entry disappeared when the setting was turned off and with the uninstaller. The downloads were switched off in that
+test, and the database was empty, so it shows that the mechanism works on Windows, not that a full day of data was
+processed there.
+
+| Run | Result |
+|---|---|
+| [51012229959](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51012229959) | failed: 2 of 404 backend tests. Windows could not read who owns the data folder (fixed) |
+| [51014722666](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51014722666) | failed in the installer QA: **a background run started by Task Scheduler never ended, and the app could not open meanwhile** |
+| [51019254447](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51019254447) | everything passed |
+
+The second failure was a serious fault in the application. The engine waited in a read on the input pipe of the shell,
+and that fits a known Windows behaviour in which loading compiled packages then waits too. The pipe is now looked at
+without waiting, a forced end no longer runs library clean-up, and the app ends a background run that does not react
+within 25 seconds. The blocked threads themselves were not observed; what is proven is that the same test passes after
+the change.
+
+Not tested: AdmiralBet prices with a real OddsPapi key (the feed tests use **SIMULATED** answers), a physical PC with
+Windows 10/11, a background run over several days, sleep and wake-up of a real computer.
 
 ## 0g. Automated Windows user walk-through, 2026-12-21
 

@@ -180,3 +180,10 @@ function Get-BackgroundRun([int]$Index = 0) {
   try { return @(Get-Content $BackgroundRuns -Raw | ConvertFrom-Json)[$Index] } catch { return $null }
 }
 function Set-Setting([string]$Key, [string]$Json) { Db-Exec "INSERT OR REPLACE INTO settings(key, value_json) VALUES ('$Key', '$Json')" }
+function Get-ToastHistory {
+  # texts of this app's notifications in the Windows notification history (WinRT: Windows PowerShell 5.1 only)
+  $code = "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; " +
+    "[Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('$AppId') | " +
+    "ForEach-Object { (`$_.Content.GetElementsByTagName('text') | ForEach-Object { `$_.InnerText }) -join ' | ' }"
+  return @(& powershell.exe -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))))
+}

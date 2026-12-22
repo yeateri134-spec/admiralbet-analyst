@@ -161,6 +161,15 @@ try {
     $bad = @($r.tasks | Where-Object { $_.status -in "failed", "timeout" })
     Assert "no task of the background run failed" ($bad.Count -eq 0) (($bad | ForEach-Object { "$($_.task): $($_.note)" }) -join "; ")
     Assert "nothing is left running after the background run" (Wait-NoBackend 20)
+    # a notification that waits in the database is shown by the background run (the row is SIMULATED)
+    $before = (Get-BackgroundRun).started
+    $row = Db-Exec "INSERT INTO alerts(created_at, level, kind, title, message) VALUES (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'), 'warning', 'provider', 'QA background notice', 'SIMULATED by the installer QA')"
+    Start-ScheduledTask -TaskName $BackgroundTask
+    for ($i = 0; $i -lt 120 -and (Get-BackgroundRun).started -eq $before; $i++) { Start-Sleep -Seconds 1 }
+    [void](Wait-NoBackend 20)
+    Start-Sleep -Seconds 5
+    $h = Get-ToastHistory
+    Assert "Windows received a notification from a background run (notification history)" ($row -and @($h | Where-Object { $_ -like "*QA background notice*" }).Count -gt 0) (($h | Select-Object -First 3) -join " ## ")
     # the app is opened while a run is starting or working: it must come up, and only one of them may own the data
     Start-ScheduledTask -TaskName $BackgroundTask
     Start-Sleep -Seconds 3
