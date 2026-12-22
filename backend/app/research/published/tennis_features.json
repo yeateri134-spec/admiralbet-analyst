@@ -1,15 +1,15 @@
 {
  "benchmark": "elo_recalibrated",
- "created_at": "2026-12-22T08:20:22+00:00",
+ "created_at": "2026-12-22T08:22:10+00:00",
  "evaluated": 28733,
- "headline": "Best forecast: elo+all, -0.0104 log loss against the corrected Elo (95% CI -0.0119 to -0.0089), 28,733 test matches. Not compared with odds, so no recommendations.",
+ "headline": "Best forecast: Elo with all inputs, -0.0104 log loss against the corrected Elo (95% CI -0.0119 to -0.0089), 28,733 test matches. Not compared with odds, so no recommendations.",
  "holm_tests": 12,
  "meta": {
   "app_version": "0.3.0",
   "code": {
-   "commit": "f1af365f680ef2d7fab822b021d5fdd15bbe387d",
+   "commit": "42cdb7689142249f4d9a6749c2c12345b2e393dc",
    "from": "checkout",
-   "source_sha256": "f08ca6c72565e5d6deeac7ba3c2dfab16c015e9f3053aa8f47e4d15561a03aae"
+   "source_sha256": "d8782940ca449e34a9534aa98d5c08ea01635047d67edf4a9d0748b2cf17fd3b"
   },
   "dataset": {
    "matches": 82787,
@@ -80,7 +80,7 @@
    "training": "for every test year: 2013 up to the year before (ratings from 2010)",
    "validation": "for every test year: the year just before it (L2, number of trees)"
   },
-  "seconds": 80.5,
+  "seconds": 88.4,
   "trigger": "development"
  },
  "models": {
@@ -284,7 +284,7 @@
   }
  },
  "note": "This source has no odds. A better forecast here does not show that a bookmaker's price can be beaten, so tennis gives no recommendations.",
- "result_sha256": "daca69a956c2bf660e9a16133c8bc2f6701aadc83e6e97f41b7939449d284fa1",
+ "result_sha256": "cdea5b79a4b225da798eb4eda6100c76f6fb5b4106b1ddfab9deae97b3071518",
  "segments_elo+all": {
   "best_of": {
    "3": {
