@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { num, pct, signedPct, when } from "../../api";
 import { LineChart } from "../../components/Charts";
+import { PriceBadge, ReferenceTable } from "../../components/Feed";
 import { Badge, Empty, ErrorBox, ExplainButton, Loading, Meter, Page, QualBadge, SaveButton, Section, useApi } from "../../components/ui";
 
 function Provenance({ eventId }: { eventId: number }) {
@@ -43,6 +44,32 @@ function Sources({ eventId }: { eventId: number }) {
     </Section>);
 }
 
+/** Everything the archive knows about the prices: opening, now, closing, margin, and where each number came from. */
+function Archive({ eventId }: { eventId: number }) {
+  const { data, error } = useApi<any>(`/odds/archive/${eventId}`, [eventId]);
+  if (error) return <ErrorBox error={error} />;
+  const pc = (x: any) => (x == null ? "—" : `${(x * 100).toFixed(1)}%`);
+  return (
+    <Section title="Odds archive" actions={data ? <span className="tiny muted">{data.links.map((l: any) => l.provider).join(", ") || "imported by hand"}</span> : undefined}>
+      {!data ? <Loading /> : <>
+        {!data.markets.length ? <Empty>No AdmiralBet price has been stored for this match.</Empty> : data.markets.map((m: any) => (
+          <div key={`${m.market}${m.line}`} style={{ marginBottom: 14 }}>
+            <h3>{m.market}{m.line != null ? ` ${m.line}` : ""} · AdmiralBet</h3>
+            <div className="table-wrap"><table>
+              <thead><tr><th>Selection</th><th className="num">Opening</th><th className="num">Now</th><th className="num">Closing</th><th className="num">Low – high</th><th className="num">Changes</th><th>Last seen</th></tr></thead>
+              <tbody>{m.selections.map((s: any) => (<tr key={s.selection}><td>{s.selection}</td><td className="num">{num(s.opening)}</td>
+                <td className="num">{s.current == null ? <Badge kind="warn">withdrawn</Badge> : num(s.current)}</td><td className="num">{num(s.closing)}</td>
+                <td className="num">{num(s.low)} – {num(s.high)}</td><td className="num">{s.changes}</td><td className="tiny">{when(s.last_seen_at)}<div className="muted">{s.points[s.points.length - 1].provider || "import"}</div></td></tr>))}</tbody></table></div>
+            {Object.keys(m.stages).length > 0 && <div className="tiny muted" style={{ marginTop: 4 }}>{Object.entries(m.stages).map(([k, v]: any) => `${k}: margin ${pc(v.margin)}, without margin ${Object.entries(v.fair).map(([s, p]: any) => `${s} ${pc(p)}`).join(" / ")}`).join(" · ")}</div>}
+          </div>))}
+        {data.other_bookmakers.length > 0 && <details><summary>Other bookmakers ({new Set(data.other_bookmakers.map((r: any) => r.bookmaker)).size}), reference only</summary>
+          <div className="table-wrap"><table><thead><tr><th>Bookmaker</th><th>Market</th><th className="num">Odds</th><th>Price as of</th><th>Source</th></tr></thead>
+            <tbody>{data.other_bookmakers.map((r: any, i: number) => (<tr key={i}><td>{r.bookmaker.replace(/_/g, " ")}</td><td>{r.market} {r.selection}{r.line != null ? ` ${r.line}` : ""}</td><td className="num">{num(r.odds)}</td><td className="tiny">{when(r.last_seen_at)}</td><td className="tiny muted">{r.provider}</td></tr>))}</tbody></table></div></details>}
+        <div className="tiny muted" style={{ marginTop: 8 }}>{data.note} Closing = last price seen within {data.closing_rule_minutes} minutes before the start.</div>
+      </>}
+    </Section>);
+}
+
 function KV({ obj }: { obj: Record<string, any> | null | undefined }) {
   if (!obj) return <span className="muted">—</span>;
   return (
@@ -62,6 +89,7 @@ export default function MatchAnalysis() {
   const d = data.model_details || {};
   const preds = data.predictions as any[];
   const p0 = preds[0];
+  const ref0 = data.reference_analyses?.[0];
   // line movement chart: one chart per market group, max 3 series each
   const groups: Record<string, any[]> = {};
   for (const s of data.odds_history) {
@@ -69,9 +97,12 @@ export default function MatchAnalysis() {
     (groups[k] = groups[k] || []).push(s);
   }
   return (
-    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · AdmiralBet prices from: {e.source}</>}
+    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · found by: {e.source}</>}
       actions={<><Link to="/research" className="btn small">← All matches</Link><SaveButton kind="match" refId={e.id} title={`${e.label} (${e.league || e.sport})`} /></>}>
-      {!preds.length && <div className="banner warn">This event has not been analysed (skipped or no analysis run). See the last run's skip reasons in Overview.</div>}
+      {!preds.length && !ref0 && <div className="banner warn">This event has not been analysed (skipped or no analysis run). See the last run's skip reasons on the Dashboard.</div>}
+      {ref0 && <div style={{ marginBottom: 14 }}><Section title="Reference analysis" actions={<><PriceBadge status={ref0.price_status} /><span className="tiny muted">{when(ref0.at)}</span></>}>
+        {ref0.price_status === "ADMIRALBET PRICE MISSING" && <div className="banner warn">No AdmiralBet price is known for this match, so its value cannot be judged. NO BET.</div>}
+        <ReferenceTable r={ref0} /></Section></div>}
       {p0 && (
         <div className="grid g4">
           <div className="card tile"><div className="label">Model confidence</div><div className="value"><Meter value={p0.confidence} /></div></div>
@@ -125,6 +156,7 @@ export default function MatchAnalysis() {
       </div>
 
       <div style={{ marginTop: 14 }}><Sources eventId={e.id} /></div>
+      <div style={{ marginTop: 14 }}><Archive eventId={e.id} /></div>
       <div style={{ marginTop: 14 }}><Provenance eventId={e.id} /></div>
       <div className="card" style={{ marginTop: 14 }}>
         <h2>AdmiralBet line movement</h2>

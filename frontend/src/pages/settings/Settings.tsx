@@ -39,9 +39,11 @@ const AI: Field[] = [
   { key: "llm.language", label: "Summary language", type: "select", options: [["en", "English"], ["sr", "Srpski (latinica)"]] },
 ];
 const AUTO: Field[] = [
+  { key: "paper.consensus_strategy", label: "Second paper strategy: AdmiralBet price above the market consensus", type: "bool", hint: "Paper only, measured separately. Never creates a recommendation or a ticket." },
+  { key: "providers.oddspapi.monthly_requests", label: "OddsPapi: requests per month", hint: "Your plan's limit from the vendor is used when it is lower." },
+  { key: "providers.oddspapi.reserve_requests", label: "OddsPapi: requests kept for closing prices" },
   { key: "sources.football_seasons_back", label: "Football seasons of history" },
   { key: "sources.tennis_years_back", label: "Tennis years of history" },
-  { key: "sources.admiralbet_web_enabled", label: "Enable AdmiralBet web source (only after checking the site's terms)", type: "bool" },
   { key: "update.repo", label: "Update check: GitHub repository (owner/name)", type: "text" },
 ];
 

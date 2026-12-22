@@ -10,8 +10,10 @@ Why a separate ledger (predictions are already stored)?
 * Settlement is a second hash chain (`paper_settlements`), written once per bet: result, closing
   line, CLV, P&L. A settled bet can never be re-settled (trigger), and `verify_chain` checks that the
   settlement columns of `paper_bets` still match the settlement chain.
-* At most ONE paper bet per event (selections of the same match are correlated), recorded at least
-  10 minutes before the start.
+* At most ONE paper bet per event and strategy (selections of the same match are correlated), recorded at
+  least 10 minutes before the start.
+* Strategies never share statistics or validation: `model_value` (the app's qualified selections, the only one that
+  can ever lift the EXPERIMENTAL label) and `consensus_price` (learning/consensus_strategy.py).
 * Two staking tracks: flat 1 unit (the honest yardstick) and fractional Kelly on a notional
   100-unit bank, computed on the CONSERVATIVE probability (lower bound of the model weight). The
   Kelly track is EXPERIMENTAL until the strategy passes the validation criteria below.
@@ -40,7 +42,11 @@ FROZEN = ("created_at", "event_id", "sport", "league", "event_label", "start_tim
           "line", "odds_taken", "model_version", "model_prob", "adjusted_prob", "fair_market_prob", "ev",
           "confidence", "data_quality", "stake_flat", "kelly_fraction", "source", "prev_hash")
 FROZEN_V2 = FROZEN + ("hash_version", "conservative_prob", "devig_method", "fair_odds")
-HASH_VERSION = 2
+FROZEN_V3 = FROZEN_V2 + ("strategy", "context_json")
+HASH_VERSION = 3
+MODEL_VALUE, CONSENSUS_PRICE = "model_value", "consensus_price"
+STRATEGIES = {MODEL_VALUE: "Model value (qualified selections)",
+              CONSENSUS_PRICE: "AdmiralBet price above the market consensus"}
 SETTLEMENT_FIELDS = ("paper_bet_id", "settled_at", "status", "result_source", "closing_odds", "closing_fair_prob",
                      "closing_captured_at", "closing_source", "clv", "pnl_flat", "prev_hash")
 MIN_FOR_STATS = 30
@@ -62,7 +68,8 @@ def _canonical(row: dict, fields) -> str:
 
 
 def record_hash(row: dict) -> str:
-    fields = FROZEN_V2 if int(row.get("hash_version") or 1) >= 2 else FROZEN
+    v = int(row.get("hash_version") or 1)
+    fields = FROZEN_V3 if v >= 3 else FROZEN_V2 if v == 2 else FROZEN
     return hashlib.sha256(_canonical(row, fields).encode()).hexdigest()
 
 
@@ -83,6 +90,26 @@ def _dt(s: str) -> datetime:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+def insert_bet(db: Database, row: dict, now: datetime) -> int | None:
+    """Appends one frozen, hash-chained paper bet. None when this strategy already has a bet on the match or the
+    ledger refuses it (too close to the start). `row` has every frozen field except the chain fields."""
+    if (_dt(row["start_time"]) - now).total_seconds() < MIN_START_MINUTES * 60:
+        return None
+    try:
+        with db.tx() as conn:
+            if conn.execute("SELECT 1 FROM paper_bets WHERE event_id=? AND strategy=?",
+                            (row["event_id"], row["strategy"])).fetchone():
+                return None
+            last = conn.execute("SELECT hash FROM paper_bets ORDER BY id DESC LIMIT 1").fetchone()
+            row = {**row, "created_at": now.replace(microsecond=0).isoformat(), "stake_flat": 1.0,
+                   "prev_hash": last[0] if last else GENESIS, "hash_version": HASH_VERSION}
+            row["hash"] = record_hash(row)
+            return conn.execute(f"INSERT INTO paper_bets ({','.join(row)}) VALUES ({','.join('?' for _ in row)})",
+                                tuple(row.values())).lastrowid
+    except sqlite3.IntegrityError:
+        return None          # refused by a ledger trigger (duplicate event or too close to the start)
+
+
 def record_qualified(db: Database, candidates, settings: dict, now: datetime | None = None) -> int:
     """Record final recommendations as paper bets: the best qualified selection per event, once per event,
     only before the start. Returns the number of new paper bets."""
@@ -92,36 +119,19 @@ def record_qualified(db: Database, candidates, settings: dict, now: datetime | N
     frac = float(settings.get("risk.kelly_fraction", 0.25))
     cap = float(settings.get("risk.max_stake_pct", 2.0)) / 100.0
     for c in best_per_event([c for c in candidates if c.qualified]):
-        if (_dt(c.start_time) - now).total_seconds() < MIN_START_MINUTES * 60:
-            continue
         p_stake = c.conservative_prob if c.conservative_prob is not None else None
-        try:
-            with db.tx() as conn:
-                if conn.execute("SELECT 1 FROM paper_bets WHERE event_id=?", (c.event_id,)).fetchone():
-                    continue
-                last = conn.execute("SELECT hash FROM paper_bets ORDER BY id DESC LIMIT 1").fetchone()
-                row = {"created_at": now.replace(microsecond=0).isoformat(), "event_id": c.event_id,
-                       "sport": c.sport, "league": c.league,
-                       "event_label": c.event_label, "start_time": c.start_time, "market": c.market,
-                       "selection": c.selection, "line": c.line, "odds_taken": float(c.odds),
-                       "model_version": c.model_version, "model_prob": float(c.model_prob),
-                       "adjusted_prob": float(c.adjusted_prob),
-                       "fair_market_prob": None if c.fair_market_prob is None else float(c.fair_market_prob),
-                       "ev": float(c.ev), "confidence": float(c.confidence), "data_quality": float(c.data_quality),
-                       "stake_flat": 1.0,
-                       "kelly_fraction": kelly_fraction(p_stake, c.odds, frac, cap),
-                       "source": "auto_qualified", "prev_hash": last[0] if last else GENESIS,
-                       "hash_version": HASH_VERSION,
-                       "conservative_prob": None if p_stake is None else float(p_stake),
-                       "devig_method": c.devig_method,
-                       "fair_odds": None if c.fair_odds is None else float(c.fair_odds)}
-                row["hash"] = record_hash(row)
-                cols = ",".join(row)
-                conn.execute(f"INSERT INTO paper_bets ({cols}) VALUES ({','.join('?' for _ in row)})",
-                             tuple(row.values()))
-                new += 1
-        except sqlite3.IntegrityError:
-            continue          # refused by a ledger trigger (duplicate event or too close to the start)
+        row = {"event_id": c.event_id, "sport": c.sport, "league": c.league,
+               "event_label": c.event_label, "start_time": c.start_time, "market": c.market,
+               "selection": c.selection, "line": c.line, "odds_taken": float(c.odds),
+               "model_version": c.model_version, "model_prob": float(c.model_prob),
+               "adjusted_prob": float(c.adjusted_prob),
+               "fair_market_prob": None if c.fair_market_prob is None else float(c.fair_market_prob),
+               "ev": float(c.ev), "confidence": float(c.confidence), "data_quality": float(c.data_quality),
+               "kelly_fraction": kelly_fraction(p_stake, c.odds, frac, cap), "source": "auto_qualified",
+               "conservative_prob": None if p_stake is None else float(p_stake), "devig_method": c.devig_method,
+               "fair_odds": None if c.fair_odds is None else float(c.fair_odds), "strategy": MODEL_VALUE,
+               "context_json": None}
+        new += insert_bet(db, row, now) is not None
     return new
 
 
@@ -171,6 +181,7 @@ def verify_chain(db: Database) -> dict:
 def settle_paper(db: Database, settings: dict | None = None) -> int:
     """Settle open paper bets whose prediction has a real result. Each settlement is written once to the
     hash-chained `paper_settlements` table."""
+    from .settlement import outcome_won
     settings = settings or db.get_settings()
     gap = float(settings.get("settlement.max_closing_gap_minutes", DEFAULT_MAX_GAP_MINUTES))
     method = settings.get("filter.devig_method", "power")
@@ -180,7 +191,13 @@ def settle_paper(db: Database, settings: dict | None = None) -> int:
                    "IFNULL(line,-999)=IFNULL(?,-999) AND result IS NOT NULL ORDER BY id DESC LIMIT 1",
                    (b["event_id"], b["market"], b["selection"], b["line"]))
         if not p:
-            continue
+            # a strategy without a model has no tracked prediction: the same real result, from the match itself
+            e = db.one("SELECT home_score, away_score FROM events WHERE id=? AND status='finished' AND home_score "
+                       "IS NOT NULL AND away_score IS NOT NULL", (b["event_id"],))
+            if not e:
+                continue
+            won = outcome_won(b["market"], b["selection"], b["line"], e["home_score"], e["away_score"])
+            p = {"result": "push" if won is None else "won" if won else "lost"}
         status = {"won": "won", "lost": "lost"}.get(p["result"], "void")
         cl = closing_line(db, b["event_id"], b["market"], b["selection"], b["line"], b["start_time"], gap, method)
         clv = None if cl["fair_prob"] is None else b["odds_taken"] * cl["fair_prob"] - 1.0
@@ -267,17 +284,32 @@ def validation_status(settled: list[dict]) -> dict:
 
 
 def strategy_validated(db: Database) -> bool:
-    """True only when the paper ledger passes every minimum criterion (cheap when the sample is too small)."""
-    settled = db.query("SELECT * FROM paper_bets WHERE status IN ('won','lost') ORDER BY start_time, id")
+    """True only when the paper record of the app's own recommendations (model_value) passes every minimum criterion
+    (cheap when the sample is too small). Results of another strategy never count."""
+    settled = db.query("SELECT * FROM paper_bets WHERE strategy=? AND status IN ('won','lost') ORDER BY start_time, id",
+                       (MODEL_VALUE,))
     if len(settled) < VALIDATION_MIN_BETS:
         return False
     return validation_status(settled)["status"] != "NOT VALIDATED"
 
 
-def paper_stats(db: Database, start_bank: float = 100.0) -> dict:
-    rows = db.query("SELECT * FROM paper_bets ORDER BY start_time, id")
+AWAITING = "AWAITING VERIFIED RESULT"
+AWAITING_AFTER_H = 4.0          # an open bet this long after the start has no verified result yet
+
+
+def shown_status(row: dict, now: datetime | None = None) -> str:
+    """Status for display. The stored status stays 'open' until a real result settles the bet once."""
+    if row["status"] != "open":
+        return row["status"]
+    late = (now or datetime.now(timezone.utc)) - _dt(row["start_time"])
+    return AWAITING if late.total_seconds() > AWAITING_AFTER_H * 3600 else "open"
+
+
+def paper_stats(db: Database, start_bank: float = 100.0, strategy: str = MODEL_VALUE) -> dict:
+    rows = db.query("SELECT * FROM paper_bets WHERE strategy=? ORDER BY start_time, id", (strategy,))
     settled = [r for r in rows if r["status"] in ("won", "lost")]
-    out = {"track": "PAPER (simulated bets, never placed)",
+    out = {"track": "PAPER (simulated bets, never placed)", "strategy": strategy, "strategy_name": STRATEGIES[strategy],
+           "n_awaiting_result": sum(shown_status(r) == AWAITING for r in rows),
            "n_total": len(rows), "n_open": sum(r["status"] == "open" for r in rows), "n_settled": len(settled),
            "n_void": sum(r["status"] == "void" for r in rows), "chain": verify_chain(db),
            "min_for_stats": MIN_FOR_STATS, "min_for_claims": MIN_BETS_FOR_CLAIMS,

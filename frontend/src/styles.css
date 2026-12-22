@@ -61,6 +61,7 @@ h3 { font-size: 13px; margin: 0 0 8px; color: var(--text-secondary); font-weight
 .sub { color: var(--text-secondary); margin-top: 4px; font-size: 13px; }
 
 .grid { display: grid; gap: 14px; }
+.grid > * { min-width: 0; }
 .g4 { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .g2 { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }

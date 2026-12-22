@@ -26,20 +26,23 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
      pre-match stanje; odluka u trenutku kvalifikacije je u istoriji i u paper ledgeru.
 3b. **CLV traži stvarnu closing cenu.** Cena važi kao closing samo ako je viđena najviše 90 min pre početka.
    AdmiralBet kvote se unose ručno, pa to zavisi od korisnika: **Odds Intelligence → Closing capture** pokazuje
-   kojim mečevima treba ponovni uvoz. Automatsko osvežavanje ne postoji (nema dozvoljenog automatskog izvora
-   AdmiralBet kvota). Bez toga CLV ostaje prazan, pa paper validacija ne može da prođe.
+   kojim mečevima treba ponovni uvoz. Kad automatski izvor prođe test, aplikacija sama čita te cene. Bez toga CLV ostaje prazan, pa paper validacija ne može da prođe.
 
 ## Podaci i izvori
 
-4. **AdmiralBet: samo ručni uvoz kvota.** Od faze 2 uvoz se proverava pre upisa (zbir kvota, nemoguće kvote,
-   konflikti, mečevi koji su počeli, duplikati imena) i svaki ostaje u `import_log`. Provere hvataju greške koje
-   se vide iz samih kvota; pogrešno prepisana kvota koja izgleda verovatno (npr. 2.10 umesto 2.01) ne može se
-   otkriti bez drugog izvora. Slična imena se samo označavaju, nikad se automatski ne spajaju.
-   * AdmiralBet nema javni API, a ponuda na sajtu je u iframe-u eksternog provajdera.
-   * Automatsko čitanje sajta nije implementirano i ništa se ne zaobilazi.
-   * Web izvor postoji samo kao isključena opcija sa proverom robots.txt i nije verifikovan.
-5. **OddsPapi nije implementiran.** Navodi `admiralbet.rs`, ali licenca, cena i šema podataka nisu provereni. Slot
-   za ključ je zato sakriven.
+4. **Automatske AdmiralBet kvote još nisu potvrđene.** Konektor za OddsPapi postoji i testiran je simuliranim
+   odgovorima, ali nikad sa pravim ključem. Dok test ugovora ne prođe sa vašim ključem, aplikacija piše
+   `ADMIRALBET AUTOMATED FEED UNAVAILABLE` i kvote se unose ručno.
+   * Spisak u dokumentaciji izvora nije dokaz. I kad test prođe, samo vi možete uporediti uzorak sa sajtom.
+   * Uvoz proverava zbir kvota, nemoguće kvote, konflikte i duplikate. Pogrešno prepisana kvota koja izgleda verovatno
+     (npr. 2.10 umesto 2.01) ne može se otkriti bez drugog izvora.
+   * Sajt admiralbet.rs se ne čita: uslovi zabranjuju automatizovane alate.
+5. **Besplatna kvota je mala.** 250 zahteva mesečno je oko 8 dnevno: dovoljno za nekoliko osvežavanja dnevno i cene pred
+   početak mečeva sa otvorenom papirnom opkladom, ne i za praćenje svakog pomaka. Pomaci između dva čitanja se ne vide.
+5a. **Automatski se nalaze samo fudbalski mečevi**, i to kad football-data.co.uk objavi kolo (oko dva puta nedeljno).
+   Tenis i košarka se i dalje uvoze ručno.
+5b. **Konsenzus drugih kladionica može biti star nekoliko dana**, jer potiče iz tog fajla. Vreme cene piše uz njega.
+   Konsenzus stariji od 24 h može da obori selekciju, ali se ne računa kao potvrda.
 6. **The Odds API** daje samo konsenzus drugih kladionica, bez AdmiralBet-a. Koristi se kao referentna provera
    koja može samo da poništi selekciju, nikad da je kvalifikuje. Nije testiran sa pravim ključem; konektor je
    testiran simuliranim HTTP odgovorima.

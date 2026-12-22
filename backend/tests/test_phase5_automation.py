@@ -454,8 +454,7 @@ def test_settlement_job_does_not_retry_a_refused_source(db, monkeypatch):
 # ------------------------------------------------------------------------------------------- scheduler gate
 def test_gate_order_kill_switch_pause_cap_then_work(db):
     s = db.get_settings()
-    assert automation.gate("analysis", db, s) == (False, "no upcoming event with AdmiralBet prices: import the "
-                                                         "offer first")
+    assert automation.gate("analysis", db, s) == (False, "no upcoming match in the next 72 h")
     db.set_settings({"providers.the_odds_api.enabled": True, "agents.max_api_calls_per_run": 10,
                      "automation.max_api_calls_per_day": 5})
     ok, why = automation.gate("analysis", db, db.get_settings())

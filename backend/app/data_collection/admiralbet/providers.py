@@ -2,12 +2,10 @@
 
 Research summary (see documentation/ADMIRALBET_INTEGRATION.md):
 * AdmiralBet does not publish an official public odds API.
-* Third-party aggregators advertise AdmiralBet RS odds feeds (API key required);
-  that is the most robust compliant option if the user subscribes to one.
-* The website itself loads its offer from JSON endpoints. Using them is only
-  acceptable if robots.txt and the site's terms allow it; this provider is
-  therefore OFF by default, checks robots.txt on every path, rate-limits, sends
-  no credentials and stops on any block/CAPTCHA.
+* One licensed aggregator documents an admiralbet.rs feed: see providers/oddspapi.py
+  (own key, contract test before use).
+* The site's terms (read in December 2026) do not allow automated tools, so the
+  website source stays off. There is no scraper: fetch_offers never reads a page.
 * Manual import (user copies the odds they see on admiralbet.rs) always works.
 
 No provider can place bets, log in, deposit or withdraw: there is no such code.
@@ -145,11 +143,8 @@ class ManualImportProvider:
 
 
 class AdmiralBetWebProvider:
-    """Read-only access to publicly served AdmiralBet offer data.
-
-    Disabled unless the user enables it in Settings after reviewing the site's
-    terms. The concrete offer endpoint is NOT hard-coded from guesses: it has to
-    be verified against the live site first (see ADMIRALBET_INTEGRATION.md).
+    """Placeholder for the public website. Not used: the site's terms do not allow automated tools (see
+    ADMIRALBET_INTEGRATION.md). Only the diagnostics probe (robots.txt, reachability of the home page) exists.
     """
     name = "admiralbet_web"
 
@@ -175,11 +170,11 @@ class AdmiralBetWebProvider:
 
     def status(self) -> dict:
         return {"provider": self.name, "ready": False, "enabled": self.enabled, "kind": "web",
-                "note": "Live offer parsing not yet verified against the real site from this environment. "
-                        "Use manual import or an aggregator until verified."}
+                "note": "Off: the site's terms do not allow automated tools. Automatic prices come from the OddsPapi "
+                        "connector (own key), otherwise use manual import."}
 
     def fetch_offers(self) -> list[EventOffer]:
         if not self.enabled:
             raise ProviderNotReady("AdmiralBet web source disabled in Settings.")
-        raise ProviderNotReady("AdmiralBet web offer parser has not been verified against the live site yet; "
-                               "no odds will be invented. Use manual import.")
+        raise ProviderNotReady("The AdmiralBet website is not read automatically (its terms do not allow it); no odds "
+                               "will be invented. Use the OddsPapi connector or manual import.")

@@ -8,7 +8,9 @@
 | football-data.co.uk niže lige (E2, E3, EC, SC0–SC3, B1, G1, T1, SP2, D2, I2, F2) | Isto kao glavne lige (rezultati, šutevi gde postoje, Bet365 pre-match i closing) | Istraživanje manje efikasnih liga (`app/research/football_lab.py`) | Ne koristi se u produkciji dok liga ne prođe validaciju |
 | football-data.co.uk „extra“ lige (`new/{KOD}.csv`: ARG, AUT, BRA, CHN, DNK, FIN, IRL, JPN, MEX, NOR, POL, ROU, SWE, SWZ, USA) | Rezultati + **samo closing** kvote (Pinnacle, Bet365, prosek, max) | Istraživanje | Nema šuteva ni pre-match kvota → poređenje samo sa closing tržištem |
 | AdmiralBet (ručni uvoz) | Aktuelne kvote koje korisnik prepiše | Value detekcija, monitoring | Tačnost zavisi od prepisa |
-| AdmiralBet (web) | — | Isključeno dok se ne verifikuje (vidi ADMIRALBET_INTEGRATION.md) | — |
+| OddsPapi (`admiralbet.rs`) | AdmiralBet kvote pre meča, ako vaš ključ prođe test ugovora | Arhiva AdmiralBet kvota, value detekcija | **Nije testirano sa pravim ključem.** 250 zahteva mesečno u besplatnom planu (vidi ADMIRALBET_INTEGRATION.md) |
+| football-data.co.uk `fixtures.csv` | Mečevi sledećeg kola, vreme početka, 1X2 kvote 6 kladionica, prosek i maksimum | Automatsko otkrivanje mečeva, konsenzus tržišta | Objavljuje se oko dva puta nedeljno pred kolo; O/U 2,5 ima samo jedna kladionica, pa nema O/U konsenzusa |
+| AdmiralBet (sajt) | — | Ne čita se: uslovi sajta zabranjuju automatizovane alate | — |
 | Košarka (CSV `data/raw/basketball/games.csv`) | date, league, home, away, home_pts, away_pts | Eksperimentalni model | Nema ugrađenog besplatnog izvora |
 
 Lige (podesivo): E0 Premier League, E1 Championship, SP1 La Liga, D1 Bundesliga, I1 Serie A, F1 Ligue 1,
@@ -29,6 +31,12 @@ tada `train tennis` automatski koristi njega i dobija poređenje sa tržištem. 
 3. `python -m app.cli train tennis --no-download`.
 
 Isto važi za fudbal: `data/raw/football/{LIGA}_{SEZONA}.csv`, npr. `E0_2526.csv`.
+
+## Kako se svaki izvor prati
+
+*Data Providers* za svaki izvor pokazuje: status, da li ključ postoji, stanje, pokrivene kladionice, sportove i tržišta,
+ograničenja, istoriju, cenu, broj zahteva u mesecu, poslednji uspešan odgovor, poslednju grešku i svežinu podataka.
+Evidencija zahteva je u tabeli `provider_requests` (bez ključeva i bez sadržaja odgovora).
 
 ## Istraživanje kvalitetnijih izvora (decembar 2026)
 

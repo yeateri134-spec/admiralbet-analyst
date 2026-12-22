@@ -1,67 +1,67 @@
-# AdmiralBet integracija — istraživanje i trenutno stanje
+# AdmiralBet integracija: šta postoji, šta radi i šta nije potvrđeno
 
-## Šta je istraženo
+Stanje 22.12.2026. Pun pregled izvora, sa cenama i uslovima, je u `AUTOMATION_AND_MODEL_AUDIT.md` (odeljak 5).
 
-| Opcija | Nalaz | Status u sistemu |
+## Zaključak
+
+| Put | Status |
+|---|---|
+| Zvanični API AdmiralBet-a | Ne postoji javno. |
+| Sajt admiralbet.rs | **Ne čita se.** Uslovi korišćenja zabranjuju automatizovane alate, a ponuda je u iframe-u trećeg lica. U aplikaciji nema scraper-a i izvor se ne može uključiti. |
+| OddsPapi (licencirani agregator) | Jedini nađeni izvor čija dokumentacija navodi `admiralbet.rs`. **Konektor je napisan i testiran simuliranim odgovorima. Sa pravim ključem nije testiran**, pa aplikacija prikazuje `ADMIRALBET AUTOMATED FEED UNAVAILABLE` dok test ugovora ne prođe sa vašim ključem. |
+| odds-api.io | Navodi AdmiralBet BA/DE/ES/IT, ne i RS. Plaćen. Ne koristi se. |
+| The Odds API | Nema AdmiralBet. Služi samo kao referenca drugih kladionica. |
+| Ručni uvoz | Radi, bez ključa. |
+
+Kvote AdmiralBet-a za BiH, Crnu Goru ili Italiju nisu kvote za Srbiju i ne prihvataju se kao zamena.
+
+## Kako se uključuje automatski izvor
+
+1. Otvorite besplatan nalog na oddspapi.io (250 zahteva mesečno, bez kartice, prema njihovoj dokumentaciji).
+2. U aplikaciji: *Data Providers → API keys* sačuvajte ključ. Ključ ide u Windows Credential Manager.
+3. *Data Providers → AdmiralBet prices → Run contract test*. Test troši najviše 6 zahteva i proverava:
+   nalog i kvotu, da li plan sadrži `admiralbet.rs`, tržišta, mečeve, prepoznate lige, da li kvote **stvarno stižu
+   pod imenom `admiralbet.rs`** i da li je marža verovatna.
+4. Uporedite prikazani uzorak (do 5 mečeva) sa sajtom i kliknite da li se kvote slažu.
+
+| Stanje | Značenje |
+|---|---|
+| UNAVAILABLE | nema ključa, isključeno, test nije prošao ili ste javili da se kvote ne slažu |
+| CONNECTED | test je prošao, a vi još niste uporedili uzorak sa sajtom |
+| CONFIRMED | test je prošao i uporedili ste uzorak |
+| DEGRADED | radilo je, ali poslednje osvežavanje nije uspelo ili je staro |
+
+## Kako radi osvežavanje
+
+* Mesečna kvota se ravnomerno deli na preostale dane. Rezerva (30 zahteva) čuva se za cene pred početak mečeva sa
+  otvorenom papirnom opkladom, jer bez njih nema CLV.
+* `/account` i `/historical-odds` se ne naplaćuju iz kvote. Zahtevi koje potrošite van aplikacije se takođe računaju.
+* Kvota se koristi samo ako su kladionica, tržište i ishod aktivni i nisu suspendovani. Povučena kvota se označava, ne briše.
+* Kvote koje su same sa sobom u sukobu (npr. siguran dobitak) ne ulaze u arhivu; čuvaju se kao odbijene, sa razlogom.
+* Greška jednog izvora ne zaustavlja analizu. Ona se vidi u statusu, u obaveštenju i u evidenciji zahteva.
+* Ključ se nikad ne upisuje u bazu, log ili poruku o grešci. Preusmeravanja se odbijaju.
+* Uslovi izvora zabranjuju dalju distribuciju podataka: AdmiralBet kvote ostaju u lokalnoj bazi i ne idu u repozitorijum.
+
+## Bez automatskog izvora
+
+Aplikacija sama nalazi mečeve i kvote drugih kladionica (football-data.co.uk), pravi **referentnu analizu** (model pored
+konsenzusa tržišta) i javlja jednom dnevno za koje mečeve nema AdmiralBet cene. Takav meč nikad ne može biti preporuka.
+Kvote možete uneti ručno (*Odds Intelligence → Import*).
+
+## Dve odvojene arhive
+
+| Tabela | Sadržaj | Zaštita |
 |---|---|---|
-| Zvanični javni API | AdmiralBet (admiralbet.rs / admiralbet.me) **ne objavljuje** javni API za kvote. | — |
-| Licencirani agregator kvota | Postoje komercijalni agregatori koji navode AdmiralBet RS/ME u svojim feed-ovima (npr. OddsPapi). Zahtevaju API ključ. Njihova dokumentacija nije bila dostupna iz ovog okruženja, pa konektor **nije pisan napamet**. | Planirano: provider klasa po verifikaciji šeme. |
-| Javni JSON podaci koje koristi sam sajt | Sajt je SPA koji učitava ponudu iz JSON endpoint-a. Korišćenje je prihvatljivo **samo** ako robots.txt i uslovi korišćenja to dozvoljavaju. | `AdmiralBetWebProvider` — isključen po defaultu, parser **nije verifikovan**. |
-| Ručni uvoz | Korisnik kopira kvote koje vidi na sajtu (CSV/JSON, podržane srpske oznake 1/X/2, 1X, GG/NG, 0-2, 3+ …). | **Radi** (Settings → Import, `POST /api/import/odds`, `python -m app.cli import-odds`). |
+| `odds_snapshots` | samo AdmiralBet: svaka promena, izvor, vreme izvora, vreme prikupljanja, poslednji put viđeno, povučeno | baza odbija red sa drugom kladionicom, izmenu i brisanje |
+| `market_odds` | druge kladionice i proseci | baza odbija red sa imenom AdmiralBet-a, izmenu i brisanje |
 
-## Pravila koja kod sprovodi (`data_collection/http.py`)
-
-* robots.txt se proverava za **svaku** putanju; zabranjena putanja se nikad ne poziva.
-* Najmanje 3 s između zahteva prema AdmiralBet hostu, jasan User-Agent, keš.
-* Na 401/403/429 ili CAPTCHA stranicu: prekid i prijava (`SourceBlocked`) — **bez zaobilaženja**.
-* Nema login-a, nema lozinki u kodu ni u bazi; API ključevi samo kroz environment varijable.
-* Ne postoji nijedna funkcija koja postavlja opkladu, uplaćuje ili isplaćuje novac.
-
-## Zašto web provider ne vraća kvote (nalaz od 17.12.2026)
-
-Provereno čitanjem javnog HTML-a i JS bundle-a, bez prijave, bez zaobilaženja zaštite, ≥3 s između zahteva:
-
-* `robots.txt`: `User-agent: *` zabranjuje samo `/profile`, `/login`, `/forgot-password`.
-* admiralbet.rs je Angular SPA. Sportska ponuda (rute `sport`, `sport-prematch`) **nije** deo samog sajta:
-  komponenta traži URL za `iframe` od `.../digitain-sport/birman/api/digitain-sport/init-iframe`, a ponudu,
-  kvote i tržišta prikazuje **eksterni sportsbook provajder (Digitain)** unutar tog iframe-a, sa sopstvenog domena.
-* To znači da na admiralbet.rs ne postoji JSON endpoint sa kvotama koji bi se mogao čitati. Automatsko
-  čitanje bi zahtevalo pozive ka API-ju treće strane, koji nije javno dokumentovan, za koji AdmiralBet ne daje
-  dozvolu i koji nije namenjen spoljnim klijentima. **Zato to nije implementirano.**
-* Stranica `/terms-and-conditions` se iscrtava u pregledaču (SPA), pa njen tekst nije bilo moguće pročitati
-  iz statičkog HTML-a. Pre bilo kakve automatizacije uslove treba pročitati ručno.
-
-Odluka: `AdmiralBetWebProvider.fetch_offers()` ostaje `ProviderNotReady`. `probe()` radi (robots.txt +
-dostupnost) i prikazuje se u Settings. Podržani putevi za kvote:
-
-1. **Ručni uvoz** (radi): CSV/JSON sa kvotama koje vidite na sajtu. Od faze 2 audita svaki uvoz se proverava
-   (`data_collection/admiralbet/importer.py`): pregled bez upisa, zbir inverznih kvota po tržištu, nemoguće kvote,
-   konflikti i duplikati, mečevi koji su počeli, prepoznavanje istog meča pod drugačijim zapisom imena. Svaka kvota
-   pokazuje na zapis u `import_log` (SHA-256 sadržaja, vreme, prihvaćeno i odbijeno, sve poruke).
-2. **Licencirani agregator** (planirano): npr. OddsPapi navodi AdmiralBet RS feed. Konektor će biti napisan
-   tek kada se dokumentacija i uslovi licence mogu proveriti, uz test na snimljenom odgovoru.
+Pregled po meču: *Match Research → meč → Odds archive* (početna, sadašnja i closing kvota, marža, verovatnoće bez marže).
 
 ## Istorijske AdmiralBet kvote
 
-Nisu javno dostupne. Backtest zato koristi Bet365 pre-match kvote kao najbližu zamenu za „kvotu u trenutku
-predikcije“, a Pinnacle closing kvote za CLV. Marža AdmiralBet-a je u praksi često veća od Bet365, pa su
-backtest rezultati za AdmiralBet **optimistični** — to je navedeno i u izveštaju.
+OddsPapi navodi istoriju završenih mečeva od januara 2026, bez trošenja kvote. Dok se to ne potvrdi pravim ključem,
+backtest koristi Bet365 i Pinnacle cene kao zamenu i ne važi kao backtest na AdmiralBet kvotama.
 
-## Ponovna provera (decembar 2026)
+## Šta aplikacija nikad ne radi
 
-| Opcija | Nalaz |
-|---|---|
-| OddsPapi | Navodi `admiralbet.rs` kao bookmaker u feed-u ([stranica](https://oddspapi.io/sportsbooks/admiralbet.rs)). Ovo je jedina pronađena opcija koja izgleda kao **pre-match kvote AdmiralBet Srbija preko API-ja**. Licenca, cena, pokrivenost i kašnjenje **nisu provereni** (potreban nalog). |
-| The Odds API | AdmiralBet nije na spisku bookmaker-a ([the-odds-api.com](https://the-odds-api.com/)). |
-| Oddin.gg | Partnerstvo sa AdmiralBet BiH, ali samo za esport ([vest](https://oddin.gg/en/news/admiralbet-bosnia-oddin-gg-partnership)) — nije relevantno za Srbiju i fudbal/tenis. |
-| Sajt admiralbet.rs | Sportska ponuda je u iframe-u eksternog provajdera (Digitain). Čitanje tog iframe-a bi značilo zaobilaženje platforme, pa se **ne radi**. |
-
-**Zaključak:** pouzdana i dozvoljena automatska integracija trenutno ne postoji bez ugovora sa agregatorom.
-Preporučeni put je:
-1. Ručni uvoz (radi danas).
-2. OddsPapi probni nalog → provera uslova (da li dozvoljavaju ličnu analitičku upotrebu) → konektor kao nova
-   `OddsProvider` klasa, uz test na snimljenom odgovoru.
-3. Svaki uvezeni snimak se čuva (`odds_snapshots`). Paper trading ledger posle nekoliko meseci daje **prvi pravi
-   backtest na AdmiralBet kvotama** i CLV prema AdmiralBet closing kvoti.
-
-Sistem ostaje read-only: nema prijave, uplata ni postavljanja opklada, ni u jednoj od ovih opcija.
+Nema prijave na nalog, čuvanja lozinke, zaobilaženja zaštite, uplate, isplate ni postavljanja opklade.

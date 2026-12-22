@@ -41,15 +41,46 @@ TEAM_ALIASES = {
     "sporting braga": "Sp Braga", "braga": "Sp Braga", "vitoria guimaraes": "Guimaraes",
 }
 
-LEAGUE_ALIASES = {
-    "E0": ["premier league", "england premier league", "engleska 1", "engleska premijer liga", "premijer liga"],
-    "E1": ["championship", "england championship", "engleska 2"],
-    "SP1": ["la liga", "laliga", "spanija 1", "primera division", "spain la liga"],
-    "D1": ["bundesliga", "nemacka 1", "germany bundesliga"],
-    "I1": ["serie a", "italija 1", "italy serie a"],
-    "F1": ["ligue 1", "francuska 1", "france ligue 1"],
-    "N1": ["eredivisie", "holandija 1", "netherlands eredivisie"],
-    "P1": ["primeira liga", "liga portugal", "portugalija 1"],
+# football-data.co.uk code -> (country, tier, display name, accepted names). A name is accepted only when it consists
+# of exactly these words (in any order, season and round numbers ignored): "2. Bundesliga" is D2 and "Austrian
+# Bundesliga" is unknown, never D1.
+LEAGUES: dict[str, tuple[str, int, str, tuple[str, ...]]] = {
+    "E0": ("england", 1, "England Premier League", ("premier league", "english premier league", "epl", "engleska 1",
+                                                    "engleska premijer liga", "premijer liga", "engleska 1 liga")),
+    "E1": ("england", 2, "England Championship", ("championship", "english championship", "engleska 2",
+                                                  "engleska 2 liga", "engleska championship")),
+    "E2": ("england", 3, "England League One", ("english league one", "engleska 3", "engleska 3 liga")),
+    "E3": ("england", 4, "England League Two", ("english league two", "engleska 4", "engleska 4 liga")),
+    "EC": ("england", 5, "England National League", ("english national league", "engleska 5", "engleska 5 liga")),
+    "SC0": ("scotland", 1, "Scotland Premiership", ("scottish premiership", "skotska 1", "skotska 1 liga")),
+    "SC1": ("scotland", 2, "Scotland Championship", ("scottish championship", "skotska 2", "skotska 2 liga")),
+    "SC2": ("scotland", 3, "Scotland League One", ("scottish league one", "skotska 3", "skotska 3 liga")),
+    "SC3": ("scotland", 4, "Scotland League Two", ("scottish league two", "skotska 4", "skotska 4 liga")),
+    "D1": ("germany", 1, "Germany Bundesliga", ("bundesliga", "german bundesliga", "nemacka 1", "nemacka 1 liga",
+                                                "nemacka bundesliga", "1 bundesliga")),
+    "D2": ("germany", 2, "Germany 2. Bundesliga", ("2 bundesliga", "german 2 bundesliga", "nemacka 2",
+                                                   "nemacka 2 liga", "nemacka 2 bundesliga")),
+    "SP1": ("spain", 1, "Spain LaLiga", ("la liga", "laliga", "spanija 1", "spanija 1 liga", "primera division",
+                                         "spain la liga", "spain primera division", "laliga ea sports")),
+    "SP2": ("spain", 2, "Spain LaLiga 2", ("la liga 2", "laliga 2", "spanija 2", "spanija 2 liga",
+                                           "segunda division", "spain segunda division", "laliga hypermotion")),
+    "I1": ("italy", 1, "Italy Serie A", ("serie a", "italian serie a", "italija 1", "italija 1 liga",
+                                         "italija serie a")),
+    "I2": ("italy", 2, "Italy Serie B", ("serie b", "italian serie b", "italija 2", "italija 2 liga",
+                                         "italija serie b")),
+    "F1": ("france", 1, "France Ligue 1", ("ligue 1", "french ligue 1", "francuska 1", "francuska 1 liga")),
+    "F2": ("france", 2, "France Ligue 2", ("ligue 2", "french ligue 2", "francuska 2", "francuska 2 liga")),
+    "N1": ("netherlands", 1, "Netherlands Eredivisie", ("eredivisie", "dutch eredivisie", "holandija 1",
+                                                        "holandija 1 liga")),
+    "B1": ("belgium", 1, "Belgium Pro League", ("jupiler pro league", "belgian pro league", "belgija 1",
+                                                "belgija 1 liga", "belgium first division a",
+                                                "belgium jupiler pro league")),
+    "P1": ("portugal", 1, "Portugal Primeira Liga", ("primeira liga", "liga portugal", "portugalija 1",
+                                                     "portugalija 1 liga", "portuguese primeira liga")),
+    "T1": ("turkey", 1, "Turkey Super Lig", ("super lig", "turkish super lig", "turska 1", "turska 1 liga",
+                                             "turkiye super lig")),
+    "G1": ("greece", 1, "Greece Super League", ("greek super league", "grcka 1", "grcka 1 liga",
+                                                "greece super league 1")),
 }
 
 
@@ -107,11 +138,40 @@ class NameMatcher:
         return None, round(best[0], 3), "ambiguous-or-unknown"
 
 
+_ROUND = re.compile(r"\b(?:round|kolo|matchday|md|week|gameweek)\s*\d+\b|\b\d+\s*(?:round|kolo)\b")
+_SEASON = re.compile(r"\b(?:19|20)\d\d(?:\s+\d\d(?:\d\d)?)?\b|\b\d\d\s+\d\d\b")
+
+
+def _league_words(name: str) -> frozenset:
+    s = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"[^a-z0-9 ]+", " ", s)
+    s = _SEASON.sub(" ", _ROUND.sub(" ", s))
+    return frozenset(s.split())
+
+
+_LEAGUE_BY_WORDS: dict[frozenset, str] = {}
+for _code, (_country, _tier, _display, _names) in LEAGUES.items():
+    for _n in (_display, _code, *_names):
+        _LEAGUE_BY_WORDS.setdefault(_league_words(_n), _code)
+
+
 def league_code(name: str | None) -> str | None:
-    if not name:
-        return None
-    n = normalize(name)
-    for code, names in LEAGUE_ALIASES.items():
-        if any(normalize(a) == n or normalize(a) in n for a in names):
-            return code
-    return None
+    """The dataset league a bookmaker's league name means, or None. The words must match completely: a name that
+    only contains a known name ("2. Bundesliga", "Austrian Bundesliga", "Brazil Serie A") is not that league."""
+    return _LEAGUE_BY_WORDS.get(_league_words(name)) if name else None
+
+
+def league_name(code: str) -> str:
+    return LEAGUES[code][2] if code in LEAGUES else code
+
+
+def canonical_team(name: str, aliases: dict[str, str] | None = None) -> str:
+    """Normalised identity of a team name after the known aliases ("Manchester United" and "Man United" are equal)."""
+    n = normalize(str(name).replace(".", ""))
+    for k, v in (aliases or {}).items():
+        if normalize(k) == n:
+            return normalize(v)
+    return normalize(_ALIAS_TABLE[n]) if n in _ALIAS_TABLE else n
+
+
+_ALIAS_TABLE = {normalize(_k): _v for _k, _v in TEAM_ALIASES.items()}

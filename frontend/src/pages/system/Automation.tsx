@@ -7,7 +7,9 @@ import {
 import { Field, Form } from "../settings/Settings";
 
 const FIELDS: Field[] = [
-  { key: "automation.refresh_minutes", label: "Analysis: every N minutes (0 = off, min 15)", hint: "Uses the stored AdmiralBet offer; import fresh prices first." },
+  { key: "automation.refresh_minutes", label: "Analysis: every N minutes (0 = off, min 15)", hint: "Runs only when prices, matches, results or the model changed." },
+  { key: "automation.fixtures_hours", label: "Upcoming matches: every N hours (0 = off)", hint: "Finds the next round and other bookmakers' prices (football-data.co.uk)." },
+  { key: "automation.feed_hours", label: "AdmiralBet prices: every N hours (0 = off)", hint: "Only when the feed has passed its contract test. Paced to the monthly quota." },
   { key: "automation.odds_watch_minutes", label: "Odds & event monitoring: every N minutes (0 = off, min 5)", hint: "Local checks only, no external call." },
   { key: "automation.settlement_hours", label: "Results & settlement: every N hours (0 = off)", hint: "Downloads results only when a finished match is waiting." },
   { key: "automation.health_hours", label: "Provider checks: every N hours (0 = off)", hint: "Only providers you enabled with a key." },
@@ -85,7 +87,7 @@ function Jobs({ refreshKey }: { refreshKey: number }) {
   return (
     <Section title="Job history" actions={<select value={kind} onChange={(e) => setKind(e.target.value)}>
       <option value="">all kinds</option>
-      {["analysis", "settlement", "odds_watch", "provider_health", "daily_report"].map((k) => <option key={k} value={k}>{k}</option>)}
+      {["analysis", "fixtures", "admiralbet_feed", "data_refresh", "settlement", "odds_watch", "provider_health", "daily_report"].map((k) => <option key={k} value={k}>{k}</option>)}
     </select>}>
       <ErrorBox error={error} />
       {!data ? <Loading /> : data.length === 0 ? <Empty>No jobs yet.</Empty> : (

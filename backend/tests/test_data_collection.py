@@ -111,6 +111,7 @@ def test_web_provider_never_invents_odds():
 
 
 class FakeResp:
+    headers: dict = {}
     def __init__(self, code, text=""):
         self.status_code, self.text, self.content = code, text, text.encode()
 

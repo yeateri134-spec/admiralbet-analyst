@@ -92,7 +92,7 @@ def test_agents_providers_and_full_run(client):
     assert not any(x["uses_llm"] and x["sets_probabilities"] for x in a["agents"])
     prov = {p["key"]: p for p in client.get("/api/providers").json()}
     assert prov["admiralbet_manual"]["implemented"] and not prov["admiralbet_web"]["implemented"]
-    assert not prov["oddspapi"]["implemented"]
+    assert prov["oddspapi"]["implemented"] and not prov["oddspapi"]["configured"]
     assert prov["the_odds_api"]["supports_admiralbet"] is False
     job = client.post("/api/agents/run", params={"hours": 48}).json()
     for _ in range(200):
@@ -147,7 +147,7 @@ def test_ui_endpoints(client, tmp_path, monkeypatch):
     vv = client.get("/api/value/views").json()
     assert vv["best_singles"][0]["id"] == pid and vv["best_value"][0]["id"] == pid
     pc = client.get("/api/performance/center").json()
-    assert set(pc) == {"backtest", "paper", "real", "tracked"} and "Not money" in pc["paper"]["label"]
+    assert set(pc) == {"backtest", "paper", "paper_consensus", "real", "tracked"} and "Not money" in pc["paper"]["label"]
     assert "Actual money" in pc["real"]["label"] and pc["real"]["stats"]["yield_"] == "Insufficient Data"
     d = client.get("/api/research/discovery").json()
     assert d["tested"] == 0 and d["discoveries"] == []

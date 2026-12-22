@@ -40,6 +40,7 @@ from datetime import datetime, timedelta, timezone
 
 from ...db import Database, utcnow
 from ...domain import COMPLETE_MARKETS, MARKETS
+from ..sports_data.names import canonical_team, load_user_aliases
 from ..sports_data.names import normalize as _normalize
 from .markets import canonical_market, canonical_selection
 from .providers import MODELLED_SPORTS, OTHER_SPORTS, parse_time
@@ -243,11 +244,12 @@ def _match_existing(db: Database, sport: str, home: str, away: str, start: datet
     hi = _to_utc_iso(start + timedelta(hours=SIMILAR_EVENT_WINDOW_H))
     cands = db.query("SELECT id, sport, home, away, start_time, status FROM events WHERE sport=? AND start_time "
                      "BETWEEN ? AND ?", (sport, lo, hi))
-    nh, na = normalize(home), normalize(away)
+    aliases = load_user_aliases().get("teams", {})
+    nh, na = canonical_team(home, aliases), canonical_team(away, aliases)      # "Man United" = "Manchester United"
     same, notes = [], []
     for c in cands:
         dt_h = abs((datetime.fromisoformat(c["start_time"]) - start).total_seconds()) / 3600
-        ch, ca = normalize(c["home"]), normalize(c["away"])
+        ch, ca = canonical_team(c["home"], aliases), canonical_team(c["away"], aliases)
         if (ch, ca) == (nh, na):
             if dt_h <= SAME_EVENT_WINDOW_H:
                 same.append((dt_h, c))
@@ -436,11 +438,11 @@ def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = Non
             for k, v in (e.get("extra") or {}).items():
                 db.execute("INSERT OR REPLACE INTO event_extra(event_id, key, value) VALUES (?,?,?)", (eid, k, str(v)))
             for s in e["snapshots"]:
-                prev = db.one("SELECT id, odds, captured_at, last_seen_at FROM odds_snapshots WHERE event_id=? AND "
+                prev = db.one("SELECT id, odds, captured_at, last_seen_at, withdrawn_at FROM odds_snapshots WHERE event_id=? AND "
                               "market=? AND selection=? AND IFNULL(line,-999)=IFNULL(?,-999) AND captured_at<=? "
                               "ORDER BY captured_at DESC, id DESC LIMIT 1",
                               (eid, s["market"], s["selection"], s["line"], s["seen_at"]))
-                if prev and abs(prev["odds"] - s["odds"]) < 1e-9:
+                if prev and not prev["withdrawn_at"] and abs(prev["odds"] - s["odds"]) < 1e-9:
                     if s["seen_at"] > (prev["last_seen_at"] or prev["captured_at"]):
                         db.execute("UPDATE odds_snapshots SET last_seen_at=? WHERE id=?", (s["seen_at"], prev["id"]))
                     seen_only += 1
@@ -448,7 +450,7 @@ def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = Non
                 db.insert("odds_snapshots", dict(event_id=eid, source=SOURCE, market=s["market"],
                                                  selection=s["selection"], line=s["line"], odds=float(s["odds"]),
                                                  captured_at=s["seen_at"], collected_at=collected,
-                                                 last_seen_at=s["seen_at"], import_id=import_id))
+                                                 last_seen_at=s["seen_at"], import_id=import_id, provider=SOURCE))
                 new_snaps += 1
     plan.update(committed=True, import_id=import_id,
                 stored={"events": sum(1 for e in plan["events"] if e.get("event_id")), "new_events": new_events,

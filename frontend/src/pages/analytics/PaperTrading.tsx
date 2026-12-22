@@ -3,7 +3,22 @@ import { LineChart } from "../../components/Charts";
 import { Link } from "react-router-dom";
 import { Badge, ErrorBox, ExportButton, Loading, Page, Tile, useApi } from "../../components/ui";
 
-const STATUS_KIND: Record<string, "good" | "bad" | "info" | ""> = { won: "good", lost: "bad", open: "info", void: "" };
+function Consensus({ c }: { c: any }) {
+  const s = c.stats, on = !!s.flat;
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <div className="card-head"><h2>Second strategy: {s.strategy_name}</h2><Badge kind="warn">{s.validation.status}</Badge></div>
+      <div className="tiny muted" style={{ marginBottom: 10 }}>Rule, fixed in advance: {c.rule} It never creates a recommendation or a ticket, and its results never count for the validation of the model strategy above.</div>
+      <div className="grid g4">
+        <Tile label="Recorded" value={s.n_total} hint={`${s.n_open} open${s.n_awaiting_result ? `, ${s.n_awaiting_result} awaiting a verified result` : ""}`} />
+        <Tile label="Settled" value={s.n_settled} hint="validation needs 500" />
+        <Tile label="Yield (flat)" small={!on} value={on ? signedPct(s.flat.yield) : INSUFFICIENT} hint={on ? `95% CI ${signedPct(s.flat.yield_ci95[0])} … ${signedPct(s.flat.yield_ci95[1])}` : undefined} />
+        <Tile label="CLV vs AdmiralBet closing" small={!on || s.clv?.mean == null} value={on && s.clv?.mean != null ? signedPct(s.clv.mean) : INSUFFICIENT} hint={on && s.clv ? `n=${s.clv.n}` : undefined} />
+      </div>
+    </div>);
+}
+
+const STATUS_KIND: Record<string, "good" | "warn" | "bad" | "info" | ""> = { won: "good", lost: "bad", open: "info", void: "", "AWAITING VERIFIED RESULT": "warn" };
 
 export default function PaperTrading() {
   const { data, error } = useApi("/paper");
@@ -17,12 +32,12 @@ export default function PaperTrading() {
   const bets = (data.bets || []) as any[];
   return (
     <Page title="Paper Trading"
-      sub="The best qualified selection of each event (one per match) is frozen at least 10 minutes before kick-off in a hash-chained ledger and settled automatically. Nothing is ever placed with a bookmaker."
+      sub="The best selection of each event (one per match and strategy) is frozen at least 10 minutes before kick-off in a hash-chained ledger and settled automatically. Nothing is ever placed with a bookmaker."
       actions={<><span className="label-strip sim">Simulated · not money</span><ExportButton dataset="paper_bets" /></>}>
       {cov?.needed_now > 0 && <div className="banner warn">⚠ {cov.needed_now} event(s) with an open paper bet or qualified selection start soon without a price seen in the closing window. Import the current AdmiralBet prices now, otherwise their CLV cannot be measured: <Link to="/odds">Odds Intelligence → Closing capture</Link>.</div>}
       <div className="banner info">ℹ {data.note} Stakes: flat 1 unit, and a separate fractional-Kelly track on a notional 100-unit bank.</div>
       <div className="grid g4">
-        <Tile label="Recorded paper bets" value={s.n_total} hint={`${s.n_open} open · ${s.n_void} void`} />
+        <Tile label="Recorded paper bets" value={s.n_total} hint={`${s.n_open} open · ${s.n_void} void${s.n_awaiting_result ? ` · ${s.n_awaiting_result} awaiting a verified result` : ""}`} />
         <Tile label="Settled" value={s.n_settled} hint={`stats from ${s.min_for_stats}, claims from ${s.min_for_claims}`} />
         <Tile label="Yield (flat)" small={!enough} value={enough ? signedPct(s.flat.yield) : INSUFFICIENT}
           hint={enough ? `95% CI ${signedPct(s.flat.yield_ci95[0])} … ${signedPct(s.flat.yield_ci95[1])}` : undefined} />
@@ -56,6 +71,7 @@ export default function PaperTrading() {
               yFmt={(v) => v.toFixed(1)} xFmt={(v) => `#${v}`} yLabel="bank units" /></div>
         </div>
       )}
+      {data.consensus && <Consensus c={data.consensus} />}
       <div className="card" style={{ marginTop: 14 }}>
         <h2>Ledger (latest {bets.length})</h2>
         {bets.length === 0 ? <div className="muted">No paper bets yet. They are recorded automatically when the daily analysis finds qualified selections.</div> :
@@ -65,13 +81,13 @@ export default function PaperTrading() {
             <tbody>{bets.map((b) => (
               <tr key={b.id}>
                 <td className="tiny">{String(b.start_time).slice(0, 16).replace("T", " ")}</td>
-                <td>{b.event_label}<div className="tiny muted">{b.sport} · {b.league}</div></td>
+                <td>{b.event_label}<div className="tiny muted">{b.sport} · {b.league} · {b.strategy === "model_value" ? "model" : "consensus"} strategy</div></td>
                 <td>{b.market} {b.selection}{b.line != null ? ` ${b.line}` : ""}</td>
                 <td className="num">{num(b.odds_taken)}</td>
                 <td className="num">{pct(b.adjusted_prob)}</td>
                 <td className="num">{signedPct(b.ev)}</td>
                 <td className="num">{num(b.kelly_fraction, 3)}</td>
-                <td><Badge kind={STATUS_KIND[b.status] ?? ""}>{b.status}</Badge></td>
+                <td><Badge kind={STATUS_KIND[b.shown_status] ?? ""}>{b.shown_status}</Badge></td>
                 <td className="num">{b.closing_odds != null ? num(b.closing_odds) : "—"}</td>
                 <td className={`num ${b.clv > 0 ? "pos" : b.clv < 0 ? "neg" : ""}`}>{b.clv != null ? signedPct(b.clv) : "—"}</td>
                 <td className="tiny muted" title={b.hash}>{String(b.hash).slice(0, 10)}…</td>

@@ -12,11 +12,13 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from ..core import secrets as secrets_mod
-from ..data_collection.admiralbet.providers import MODELLED_SPORTS, AdmiralBetWebProvider, ProviderNotReady
-from ..data_collection.http import SourceError
+from ..data_collection.admiralbet.providers import MODELLED_SPORTS
+from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, consensus_json
 from ..data_collection.sports_data.names import NameMatcher, load_user_aliases
-from ..data_collection.store import latest_odds, store_offers, upcoming_events
+from ..data_collection.store import latest_odds, upcoming_events
 from ..db import utcnow
+from ..learning import consensus_strategy
+from ..learning.consensus_strategy import CONSENSUS_MIN_EV
 from ..learning.paper import record_qualified, strategy_validated
 from ..learning.reports import INSUFFICIENT, performance
 from ..odds_monitor.monitor import check_value_changes, detect_moves, first_seen_map
@@ -37,6 +39,8 @@ from ..value_detection.engine import (best_per_event, evaluate_event, evidence_g
 from .base import Agent, AgentContext, AgentSkip, Contract, StepResult
 
 PIPELINE: list[Agent] = []
+PRICE_MISSING = "ADMIRALBET PRICE MISSING"
+PRICE_STALE = "ADMIRALBET PRICE STALE"
 
 
 def agent(**kw):
@@ -67,24 +71,23 @@ def risk_gate(ctx: AgentContext) -> StepResult:
 
 # ------------------------------------------------------------------------------------------- 2 offer
 @agent(name="odds_ingestion", title="Odds Intelligence: AdmiralBet offer",
-       role="Loads AdmiralBet events and odds in the analysis window: manual imports, plus the web source only if "
-            "the user enabled it after checking the site's terms.",
+       role="Loads the upcoming matches and the stored AdmiralBet prices (automatic feed or manual import). Matches "
+            "without an AdmiralBet price are kept for the reference analysis and never recommended.",
        requires=("hours_ahead",), provides=("events",), timeout_s=120)
 def odds_ingestion(ctx: AgentContext) -> StepResult:
     w: list[str] = []
-    web = AdmiralBetWebProvider(ctx.settings)
-    if web.enabled:
-        try:
-            r = store_offers(ctx.db, web.fetch_offers())
-            ctx.log(f"AdmiralBet web: {r}")
-        except (ProviderNotReady, SourceError) as e:
-            w.append(f"AdmiralBet web source unavailable: {e}")
     events = upcoming_events(ctx.db, int(ctx.get("hours_ahead")))
+    priced = {r["event_id"] for r in ctx.db.query("SELECT DISTINCT event_id FROM odds_snapshots WHERE withdrawn_at IS NULL")}
+    for e in events:
+        e["priced"] = e["id"] in priced
+    n_priced = sum(e["priced"] for e in events)
     if not events:
-        w.append("No upcoming AdmiralBet events in the window. Import the current offer first.")
+        w.append("No upcoming matches in the window: no fixtures found yet and no AdmiralBet offer imported.")
+    elif not n_priced:
+        w.append(f"{PRICE_MISSING} for all {len(events)} upcoming match(es): reference analysis only, NO BET.")
     return StepResult("warning" if w else "ok", output={"events": events}, warnings=w,
-                      summary={"events": len(events), "by_sport": dict(Counter(e["sport"] for e in events)),
-                               "window_hours": int(ctx.get("hours_ahead"))})
+                      summary={"events": len(events), "with_admiralbet_price": n_priced,
+                               "by_sport": dict(Counter(e["sport"] for e in events)), "window_hours": int(ctx.get("hours_ahead"))})
 
 
 # ------------------------------------------------------------------------------------------- 3 models
@@ -155,13 +158,15 @@ def data_quality(ctx: AgentContext) -> StepResult:
                        "WHERE event_id=?", (e["id"],))
         age = (now - _utc(r["t"])).total_seconds() / 3600 if r and r["t"] else None
         per_event[e["id"]] = {"odds_age_hours": None if age is None else round(age, 1),
-                              "stale_odds": age is None or age > max_h, "n_odds": r["n"] if r else 0}
+                              "stale_odds": age is None or age > max_h, "n_odds": r["n"] if r else 0,
+                              "missing": not e["priced"]}
     datasets = {}
     for sport, st in ctx.get("datasets_status").items():
         age_d = (date.today() - date.fromisoformat(st["last_date"])).days if st["last_date"] else None
         datasets[sport] = {**st, "age_days": age_d, "stale": age_d is not None and age_d > max_d}
     w = []
-    n_stale = sum(v["stale_odds"] for v in per_event.values())
+    n_stale = sum(v["stale_odds"] and not v["missing"] for v in per_event.values())
+    n_missing = sum(v["missing"] for v in per_event.values())
     if n_stale:
         w.append(f"{n_stale} event(s) have AdmiralBet prices older than {max_h:g}h")
     for sport, d in datasets.items():
@@ -174,6 +179,7 @@ def data_quality(ctx: AgentContext) -> StepResult:
     return StepResult("warning" if w else "ok", warnings=w,
                       output={"quality": {"events": per_event, "datasets": datasets}},
                       summary={"events_checked": len(per_event), "stale_prices": n_stale,
+                               "missing_prices": n_missing,
                                "stale_datasets": [k for k, d in datasets.items() if d["stale"]]})
 
 
@@ -264,6 +270,10 @@ def value_detection(ctx: AgentContext) -> StepResult:
         for p in ctx.opt(f"preds:{sport}", []):
             ctx.check()
             ev = p["event"]
+            if not ev.get("priced", True):
+                skipped.append({"event": ev["label"], "event_id": ev["id"], "sport": sport,
+                                "reason": f"{PRICE_MISSING}: compared with other bookmakers only, no value check"})
+                continue
             analysed += 1
             try:
                 cs = evaluate_event(ev, p["offered"], p["pred"], ctx.settings, evidence=p["evidence"],
@@ -291,10 +301,32 @@ def value_detection(ctx: AgentContext) -> StepResult:
 
 # ------------------------------------------------------------------------------------------- 7 reference odds
 @agent(name="reference_odds", title="Odds Intelligence: market reference",
-       role="Fetches other bookmakers' prices (The Odds API, when enabled with a key) for the events being "
-            "priced and computes their de-vigged consensus. Reference only: never stored as AdmiralBet odds.",
+       role="Other bookmakers' prices for the upcoming matches as a de-vigged consensus: from the odds archive and, when "
+            "enabled with a key, fresh from The Odds API. Reference only: never stored or shown as AdmiralBet odds.",
        requires=("events", "candidates"), provides=("reference",), timeout_s=120, max_api_calls=10)
 def reference_odds(ctx: AgentContext) -> StepResult:
+    events = ctx.get("events")
+    reference = {}
+    for ev in events:
+        c = consensus(ctx.db, ev["id"])
+        if c:
+            reference[ev["id"]] = c
+    from_archive = len(reference)
+    live, why = {}, None
+    try:
+        live, w, extra = _live_reference(ctx, events)
+    except AgentSkip as e:
+        w, extra, why = [], {}, str(e)
+    for eid, r in live.items():                 # prices read now replace older archived ones
+        reference[eid] = {**r, "as_of": utcnow(), "age_hours": 0.0, "source": "The Odds API"}
+    if not reference and why:
+        raise AgentSkip(f"no archived prices of at least {MIN_CONSENSUS_BOOKS} other bookmakers; {why}")
+    return StepResult("warning" if w else "ok", warnings=w, output={"reference": reference},
+                      summary={"events_with_consensus": len(reference), "from_archive": from_archive,
+                               "from_the_odds_api": len(live), "the_odds_api": why or "used", **extra})
+
+
+def _live_reference(ctx: AgentContext, events: list[dict]) -> tuple[dict, list[str], dict]:
     s = ctx.settings
     if not s["providers.the_odds_api.enabled"]:
         raise AgentSkip("The Odds API is disabled (Data Providers page)")
@@ -333,7 +365,7 @@ def reference_odds(ctx: AgentContext) -> StepResult:
         ref_events += batch["events"]
     aliases = load_user_aliases().get("teams", {})
     reference = {}
-    for ev in ctx.get("events"):
+    for ev in events:
         if ev["id"] not in target:
             continue
         start = _utc(ev["start_time"])
@@ -355,9 +387,8 @@ def reference_odds(ctx: AgentContext) -> StepResult:
         record(ctx.db, "reference_odds", the_odds_api.SOURCE, payload, event_id=ev["id"], source_ref=r["id"],
                source_ts=r["start"])
         reference[ev["id"]] = {"consensus": cons, "books": payload["books"], "ref_event": r["id"]}
-    return StepResult("warning" if w else "ok", warnings=w, output={"reference": reference},
-                      summary={"sport_keys": sport_keys, "requests_made": fetched, "reference_events": len(ref_events),
-                               "matched_events": len(reference), "priced_events": len(target), "quota": quota})
+    return reference, w, {"sport_keys": sport_keys, "requests_made": fetched, "reference_events": len(ref_events),
+                          "matched_events": len(reference), "priced_events": len(target), "quota": quota}
 
 
 # ------------------------------------------------------------------------------------------- 8 injuries
@@ -444,15 +475,83 @@ def market_intel(ctx: AgentContext) -> StepResult:
             n_ref += 1
             m.update(reference_prob=r["prob"], reference_books=r["n_books"], reference_spread=r["spread"],
                      reference_fair_odds=1.0 / r["prob"], ev_vs_reference=r["prob"] * c.odds - 1.0,
-                     model_minus_reference=c.adjusted_prob - r["prob"])
+                     model_minus_reference=c.adjusted_prob - r["prob"],
+                     reference_as_of=(reference.get(c.event_id) or {}).get("as_of"),
+                     reference_age_hours=(reference.get(c.event_id) or {}).get("age_hours"),
+                     reference_source=(reference.get(c.event_id) or {}).get("source"))
         c.details["market"] = m
     return StepResult("ok", output={"market_annotated": True},
                       summary={"selections": len(ctx.get("candidates")), "with_reference_price": n_ref})
 
 
+# ------------------------------------------------------------------------------------------- 9b reference analysis
+@agent(name="reference_analysis", title="Reference Analysis",
+       role="For every modelled match, also without an AdmiralBet price: the model next to the other bookmakers' "
+            "consensus and the lowest AdmiralBet price at which the paper rule would look at it. Information only: it "
+            "never recommends and never changes a probability.",
+       requires=("events",), optional=tuple(f"preds:{s}" for s in sorted(MODELLED_SPORTS)) + ("reference", "quality", "analysis_run_id"),
+       provides=("event_analyses",), timeout_s=60)
+def reference_analysis(ctx: AgentContext) -> StepResult:
+    reference, quality = ctx.opt("reference", {}) or {}, (ctx.opt("quality", {}) or {}).get("events", {})
+    preds = {p["event"]["id"]: p["pred"] for s in sorted(MODELLED_SPORTS) for p in ctx.opt(f"preds:{s}", []) or []}
+    counts: Counter = Counter()
+    n = 0
+    for ev in ctx.get("events"):
+        ctx.check()
+        pred, ref = preds.get(ev["id"]), reference.get(ev["id"])
+        if pred is None and ref is None:
+            continue
+        q = quality.get(ev["id"], {})
+        st = PRICE_MISSING if not ev.get("priced", True) else PRICE_STALE if q.get("stale_odds") else "PRICED"
+        counts[st] += 1
+        payload = {"price_status": st, "odds_age_hours": q.get("odds_age_hours"),
+                   "rows": reference_rows(pred, ref, ev["sport"]),
+                   "consensus": {k: v for k, v in (consensus_json(ref) or {}).items() if k != "prices"} or None,
+                   "model_available": pred is not None,
+                   "note": "The consensus is the market's estimate, not a recommendation. The model has not beaten the "
+                           "market out of sample; a difference between them is usually information the model lacks."}
+        prev = ctx.db.one("SELECT payload_json FROM event_analyses WHERE event_id=? ORDER BY id DESC LIMIT 1", (ev["id"],))
+        raw = json.dumps(to_jsonable(payload), sort_keys=True)
+        if not prev or _without_age(prev["payload_json"]) != _without_age(raw):
+            ctx.db.insert("event_analyses", dict(at=utcnow(), run_id=ctx.opt("analysis_run_id"), event_id=ev["id"],
+                                                 price_status=st, payload_json=raw))
+        n += 1
+    return StepResult("ok", output={"event_analyses": n}, summary={"events": n, "by_price_status": dict(counts),
+                                                                  "with_consensus": len(reference)})
+
+
+def _without_age(raw: str) -> str:
+    d = json.loads(raw)
+    d.pop("odds_age_hours", None)
+    (d.get("consensus") or {}).pop("age_hours", None)
+    return json.dumps(d, sort_keys=True)
+
+
+def reference_rows(pred, ref: dict | None, sport: str) -> list[dict]:
+    """1X2 (or match winner) rows: model, consensus, fair odds and the price from which the paper rule applies."""
+    market, sels = ("1X2", ("1", "X", "2")) if sport == "football" else ("ML", ("1", "2"))
+    out = []
+    for s in sels:
+        c = ((ref or {}).get("consensus") or {}).get((market, s, None))
+        m = pred.probs.get((market, s, None)) if pred is not None else None
+        out.append({"market": market, "selection": s, "model_prob": _p(m), "consensus_prob": _p(c["prob"]) if c else None,
+                    "consensus_books": c["n_books"] if c else None,
+                    "consensus_fair_odds": round(1 / c["prob"], 3) if c else None,
+                    "watch_from_odds": round((1 + CONSENSUS_MIN_EV) / c["prob"], 2) if c else None,
+                    "model_minus_consensus": _p(m - c["prob"]) if c and m is not None else None})
+    return out
+
+
+def _p(x):
+    return None if x is None else round(float(x), 4)
+
+
 # ------------------------------------------------------------------------------------------- 10 decision
 TEAM_OF = {("1X2", "1"): "home", ("1X2", "2"): "away", ("DC", "1X"): "home", ("DC", "X2"): "away",
            ("ML", "1"): "home", ("ML", "2"): "away", ("SPREAD", "1"): "home", ("SPREAD", "2"): "away"}
+
+
+REFERENCE_MAX_AGE_H = 24.0
 
 
 def contradiction_items(c, settings: dict, quality: dict, injuries: dict) -> list[tuple[str, str]]:
@@ -506,11 +605,16 @@ def _final_checks(c, settings: dict, quality: dict) -> tuple[bool, bool]:
         note_gate(c, "freshness", f"{c.sport} data {d['age_days']} days old (limit "
                                   f"{settings['decision.max_dataset_age_days']})")
     m = c.details.get("market") or {}
-    agrees = ("reference_prob" in m and m["ev_vs_reference"] > 0
+    ref_age = m.get("reference_age_hours")
+    fresh = ref_age is None or ref_age <= REFERENCE_MAX_AGE_H      # an old consensus can object, but never confirm
+    agrees = ("reference_prob" in m and fresh and m["ev_vs_reference"] > 0
               and abs(m["model_minus_reference"]) <= float(settings["decision.max_reference_disagreement"]))
     if agrees:
         note_gate(c, "market_comparison", f"+EV also against the consensus of {m['reference_books']} other "
                                           f"bookmaker(s) ({m['ev_vs_reference']:+.1%})")
+    elif "reference_prob" in m and not fresh:
+        note_gate(c, "market_comparison", f"the other bookmakers' consensus is {ref_age:.0f} h old: not counted as "
+                                          "confirmation")
     elif "reference_prob" not in m:
         note_gate(c, "market_comparison", "other bookmakers' consensus not available (reference odds off or "
                                           "event not matched)")
@@ -617,7 +721,7 @@ def supersede_open_proposals(db, run_id, evaluated_event_ids: set, now: datetime
 @agent(name="ticket_optimizer", title="Ticket Optimization",
        role="Builds Conservative / Balanced / Higher-risk tickets and best singles from final selections only, "
             "with correlation control; records qualified selections as paper bets (simulation).",
-       requires=("final", "risk_status", "analysis_run_id"), optional=("candidates",),
+       requires=("final", "risk_status", "analysis_run_id"), optional=("candidates", "events", "reference"),
        provides=("tickets", "new_paper_bets"), timeout_s=120)
 def ticket_optimizer(ctx: AgentContext) -> StepResult:
     final = ctx.get("final")
@@ -628,6 +732,9 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
                                           {c.event_id for c in ctx.opt("candidates", []) or []})
     # paper ledger: the best final selection per event, once per event (correlated selections excluded)
     new_paper = record_qualified(ctx.db, best_per_event(final), ctx.settings)
+    # a separate paper strategy without a model; it never touches selections, tickets or the validation of the model
+    second = consensus_strategy.record(ctx.db, ctx.opt("events", []) or [], ctx.opt("reference", {}) or {}) \
+        if ctx.settings["paper.consensus_strategy"] else {"new": 0, "off": True}
     validated = strategy_validated(ctx.db)
     tk = build_tickets(best_per_event(final), ctx.settings,
                        stake_label=None if validated else EXPERIMENTAL_STAKE,
@@ -651,8 +758,9 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
     rejected = {k: sum(p["rejected"].get(k, 0) for p in rep.get("profiles", {}).values())
                 for k in rep.get("reason_text", {})}
     return StepResult("ok", output={"tickets": {"stored": stored, "by_category": by_cat, "message": tk["message"]},
-                                    "new_paper_bets": new_paper},
+                                    "new_paper_bets": new_paper + second["new"]},
                       summary={"tickets": stored, "by_category": by_cat, "new_paper_bets": new_paper,
+                               "consensus_paper": second,
                                "superseded_proposals": superseded, "message": tk["message"], "pool_size": tk.get("pool_size", 0),
                                "rejected_combinations": {k: v for k, v in rejected.items() if v},
                                "report": rep})

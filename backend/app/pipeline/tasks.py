@@ -4,6 +4,10 @@ a ticket in the statistics, a report or a notification.
 
 * analysis        the multi-agent run: match discovery from the stored offer, model inference, value detection,
                   final decision, tickets and paper bets (one per event). Ends at prepared tickets.
+* fixtures        the coming round from the public fixtures file: matches and other bookmakers' prices.
+* admiralbet_feed AdmiralBet prices through the licensed aggregator; only after its contract test passed with the
+                  user's key, and only within the monthly quota. Also the last price before kick-off (closing line).
+* data_refresh    new results and statistics of the current season (and missing earlier seasons) for the models.
 * settlement      downloads results (football-data.co.uk, only when a finished match is waiting) and settles
                   predictions, tickets and paper bets; CLV is computed at settlement from the closing price.
 * odds_watch      local checks only (no external call): matches that need fresh AdmiralBet prices before kick-off
@@ -14,6 +18,8 @@ a ticket in the statistics, a report or a notification.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import datetime, timedelta, timezone
 
 from ..core import api_usage
@@ -34,6 +40,28 @@ def upcoming_priced_events(db, hours: int = 72) -> int:
     return db.one("SELECT COUNT(*) n FROM events e WHERE e.status='scheduled' AND e.start_time > ? AND "
                   "e.start_time <= ? AND EXISTS (SELECT 1 FROM odds_snapshots o WHERE o.event_id=e.id)",
                   (lo, hi))["n"]
+
+
+def upcoming_events_n(db, hours: int = 72) -> int:
+    lo, hi = (_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()
+    return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND start_time > ? AND start_time <= ?",
+                  (lo, hi))["n"]
+
+
+def input_state(db) -> dict:
+    """What an analysis depends on. An unchanged state means a new run would repeat the previous one."""
+    from ..data_collection.sports_data.football_data_uk import FootballDataUK
+    files = _file_mtimes(FootballDataUK().dir)
+    return {"admiralbet": db.one("SELECT COALESCE(MAX(id), 0) n FROM odds_snapshots")["n"],
+            "withdrawn": db.one("SELECT COUNT(*) n FROM odds_snapshots WHERE withdrawn_at IS NOT NULL")["n"],
+            "market": db.one("SELECT COALESCE(MAX(id), 0) n FROM market_odds")["n"],
+            "models": db.one("SELECT COALESCE(MAX(id), 0) n FROM model_versions WHERE status='active'")["n"],
+            "data": round(max(files.values()), 0) if files else 0,
+            "last_match": db.one("SELECT MAX(start_time) t FROM events WHERE status='scheduled' AND start_time <= ?",
+                                 ((_now() + timedelta(hours=72)).isoformat(),))["t"],
+            "settings": hashlib.sha256(json.dumps({k: v for k, v in db.get_settings().items() if k.split(".")[0] in
+                                                   ("filter", "decision", "tickets", "risk", "paper")},
+                                                  sort_keys=True).encode()).hexdigest()[:12]}
 
 
 def settlement_due(db) -> dict:
@@ -59,7 +87,6 @@ def stop_active_analysis() -> None:
 
 
 def _charge_run_usage(db, agent_run_id) -> int:
-    import json
     if not agent_run_id:
         return 0
     r = db.one("SELECT usage_json FROM agent_runs WHERE id=?", (agent_run_id,))
@@ -76,7 +103,10 @@ def analysis_fn(hours: int = 72, trigger: str = "manual"):
     def fn(log):
         from .daily import run_daily_analysis
         db = get_db()
+        state = input_state(db)
         summary = run_daily_analysis(db, hours, log=log, trigger=trigger)
+        if not summary.get("error"):
+            summary["input_state"] = state
         calls = _charge_run_usage(db, summary.get("agent_run_id"))
         if calls:
             log(f"{calls} external call(s) counted for today")
@@ -92,6 +122,84 @@ def analysis_fn(hours: int = 72, trigger: str = "manual"):
                        dedup_key=f"analysis:{rid}", link="/value-bets")
         return summary
     return fn
+
+
+# ------------------------------------------------------------------------------------------------ matches and prices
+def fixtures_fn(log) -> dict:
+    from ..data_collection.discovery import discover_football
+    from ..data_collection.http import SourceBlocked, SourceError
+    from ..providers.base import log_request
+    from .jobs import RetryableError
+    db = get_db()
+    leagues = list(db.get_settings()["sources.football_leagues"])
+    try:
+        out = discover_football(db, leagues, max_age_s=1800, log=log)
+    except SourceBlocked as e:
+        log_request(db, "football_data_uk", "/fixtures.csv", status=None, ok=False, error_code="blocked")
+        notify(db, "provider", "warning", "Match list not available", f"football-data.co.uk refused the request: {e}",
+               dedup_key=f"fixtures:{api_usage.today()}", link="/providers")
+        return {"error": f"refused, not retrying: {e}"}
+    except SourceError as e:
+        log_request(db, "football_data_uk", "/fixtures.csv", status=None, ok=False, error_code="unreachable")
+        raise RetryableError(f"fixtures file not available: {e}") from e
+    log_request(db, "football_data_uk", "/fixtures.csv", status=200, ok=True, items=out["fixtures"])
+    api_usage.charge(db, "football_data_uk", 1)
+    return out
+
+
+def feed_fn(purpose: str | None = None):
+    def fn(log) -> dict:
+        from ..providers import admiralbet_feed as feed
+        from ..providers.base import ProviderError, QuotaExceeded
+        from . import context
+        from .daily import Mapper
+        db = get_db()
+        s = db.get_settings()
+        why = ""
+        p = purpose
+        if p is None:
+            p, why = feed.due(db, s)
+            if p is None:
+                return {"skipped": why}
+        before = feed.request_usage(db, "oddspapi")["requests_this_month"]
+        try:
+            out = feed.refresh(db, purpose=p, mapper=Mapper(context.load_datasets()), log=log)
+        except (QuotaExceeded, ProviderError) as e:
+            notify(db, "provider", "warning", "AdmiralBet prices were not refreshed", str(e),
+                   dedup_key=f"feed:{api_usage.today()}:{type(e).__name__}", link="/providers")
+            return {"error": str(e)}
+        finally:
+            api_usage.charge(db, "oddspapi", feed.request_usage(db, "oddspapi")["requests_this_month"] - before)
+        return out
+    return fn
+
+
+def data_refresh_fn(log) -> dict:
+    """Results and statistics of the chosen leagues: missing seasons once, the current season when older than 6 h."""
+    from ..data_collection.http import SourceBlocked, SourceError
+    from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
+    from . import context
+    from .jobs import RetryableError
+    db = get_db()
+    s = db.get_settings()
+    fd = FootballDataUK()
+    got: list[str] = []
+
+    def count(msg):
+        got.append(msg)
+        log(msg)
+
+    try:
+        fd.download(list(s["sources.football_leagues"]), seasons_for(int(s["sources.football_seasons_back"])), log=count)
+    except SourceBlocked as e:
+        return {"error": f"refused, not retrying: {e}", "downloaded": len(got)}
+    except SourceError as e:
+        raise RetryableError(f"results download failed: {e}") from e
+    finally:
+        api_usage.charge(db, "football_data_uk", len(got))
+        if got:
+            context.invalidate()
+    return {"downloaded": len(got), "files": fd.available()["n_files"]}
 
 
 # ------------------------------------------------------------------------------------------------ settlement
@@ -145,9 +253,14 @@ def odds_watch_fn(log) -> dict:
     s = db.get_settings()
     out = {"closing_capture": 0, "value_changes": 0, "moves": 0, "limits": 0}
     cov = closing_coverage(db, float(s.get("settlement.max_closing_gap_minutes", 90)), hours_ahead=6)
+    from ..providers import admiralbet_feed
+    automatic = admiralbet_feed.usable(db, s)[0]
     for it in cov["items"]:
         if it["status"] != "needed_now":
             continue
+        if automatic and it["open_paper_bet"] and db.one("SELECT 1 FROM event_links WHERE event_id=? AND provider="
+                                                         "'oddspapi'", (it["event_id"],)):
+            continue                            # the feed task reads this closing price itself
         why = "an open paper bet" if it["open_paper_bet"] else f"{it['qualified_selections']} qualified selection(s)"
         if notify(db, "closing_capture", "warning", "Import prices before kick-off",
                   f"{it['label']} starts at {it['start_time'][:16]} UTC and has {why}. Import the current AdmiralBet "
@@ -169,6 +282,7 @@ def odds_watch_fn(log) -> dict:
                   dedup_key=f"move:{m['event_id']}:{m['market']}:{m['selection']}:{m['line']}:{m['current']}",
                   event_id=m["event_id"], link="/odds"):
             out["moves"] += 1
+    out["missing_prices"] = _missing_prices_alert(db, s, admiralbet_feed.status(db, s))
     risk = RiskManager(db).status()
     if risk["daily_limit_reached"]:
         if notify(db, "risk", "critical", "Daily loss limit reached",
@@ -177,6 +291,28 @@ def odds_watch_fn(log) -> dict:
             out["limits"] += 1
     log(f"closing capture {out['closing_capture']}, value changes {out['value_changes']}, moves {out['moves']}")
     return out
+
+
+def missing_prices(db, hours: float = 48) -> list[dict]:
+    """Upcoming matches the app knows about for which no AdmiralBet price is stored."""
+    rows = db.query("SELECT e.id, e.sport, e.league, e.home, e.away, e.start_time FROM events e WHERE e.status='scheduled' "
+                    "AND e.start_time > ? AND e.start_time <= ? AND NOT EXISTS (SELECT 1 FROM odds_snapshots o WHERE "
+                    "o.event_id=e.id AND o.withdrawn_at IS NULL) ORDER BY e.start_time",
+                    ((_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()))
+    return [{**r, "label": f"{r['home']} - {r['away']}"} for r in rows]
+
+
+def _missing_prices_alert(db, s: dict, feed: dict) -> int:
+    """One digest per local day, not one message per match."""
+    miss = missing_prices(db)
+    if not miss:
+        return 0
+    how = ("The automatic feed is connected; these matches are not in its offer yet." if feed["state"] != "UNAVAILABLE"
+           else f"{feed['text']}: {feed['reason']}. Import the prices by hand if you want these matches analysed for value.")
+    notify(db, "price_missing", "info", f"AdmiralBet price missing for {len(miss)} match(es)",
+           "; ".join(m["label"] for m in miss[:6]) + (f" and {len(miss) - 6} more. " if len(miss) > 6 else ". ") + how,
+           dedup_key=f"price_missing:{api_usage.today()}", link="/matches")
+    return len(miss)
 
 
 # ------------------------------------------------------------------------------------------------ providers

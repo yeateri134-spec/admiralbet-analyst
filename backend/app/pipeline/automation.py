@@ -9,6 +9,7 @@ Automation ends with prepared tickets and reports. The user reviews and places a
 """
 from __future__ import annotations
 
+import json
 import math
 import threading
 import time
@@ -37,10 +38,20 @@ class Task:
 
 
 TASKS = {
+    "fixtures": Task("fixtures", "Match discovery",
+                     "Finds the coming football round and stores other bookmakers' prices as a reference.",
+                     "football-data.co.uk (one public file)", 15),
+    "admiralbet_feed": Task("admiralbet_feed", "AdmiralBet prices",
+                            "Refreshes AdmiralBet prices of the chosen leagues and reads the last price before kick-off "
+                            "of matches with an open paper bet. Runs only after the contract test passed.",
+                            "OddsPapi (your key, within the monthly quota)", 45),
+    "data_refresh": Task("data_refresh", "Results and statistics",
+                         "Keeps the results the football model learns from up to date.",
+                         "football-data.co.uk (missing seasons once, then the current season)", 90),
     "analysis": Task("analysis", "Analysis",
-                     "Matches from the stored AdmiralBet offer, model inference, value detection, final decision, "
-                     "tickets and paper bets. Ends at prepared tickets.",
-                     "only enabled providers (reference odds, injuries), within the per-run cap", math.inf),
+                     "Upcoming matches, model inference, value detection, final decision, tickets and paper bets. "
+                     "Runs when prices, matches or data changed. Ends at prepared tickets.",
+                     "only enabled providers (reference odds, injuries), within the per-run cap", 240),
     "settlement": Task("settlement", "Results and settlement",
                        "Downloads results when a finished match is waiting, then settles predictions, tickets and "
                        "paper bets and measures CLV.", "football-data.co.uk (current-season files, at most every 6 h)",
@@ -57,8 +68,19 @@ TASKS = {
 }
 
 
+FEED_CHECK_S = 20 * 60          # how often the feed task looks whether a refresh or a closing price is due
+DATA_REFRESH_S = 24 * 3600
+
+
 def interval_s(key: str, s: dict) -> float | None:
     """Seconds between runs, None when the task is off (or a daily task)."""
+    if key == "fixtures":
+        h = int(s["automation.fixtures_hours"])
+        return h * 3600 if h > 0 else None
+    if key == "admiralbet_feed":
+        return FEED_CHECK_S if int(s["automation.feed_hours"]) > 0 else None
+    if key == "data_refresh":
+        return DATA_REFRESH_S if int(s["automation.fixtures_hours"]) > 0 else None
     if key == "analysis":
         m = int(s["automation.refresh_minutes"])
         return max(MIN_AUTOMATION_MINUTES, m) * 60 if m > 0 else None
@@ -86,6 +108,8 @@ def schedule_text(key: str, s: dict) -> str:
     iv = interval_s(key, s)
     if iv is None:
         return "off"
+    if key == "admiralbet_feed":
+        return f"every {int(s['automation.feed_hours'])} h, plus closing prices"
     return f"every {iv / 3600:g} h" if iv >= 3600 else f"every {iv / 60:g} min"
 
 
@@ -94,6 +118,11 @@ def needed_calls(key: str, db: Database, s: dict) -> int:
         return tasks.analysis_external_calls(s)
     if key == "settlement":
         return len(s["sources.football_leagues"]) if tasks.settlement_due(db)["football_events"] else 0
+    if key == "fixtures":
+        return 1
+    if key == "admiralbet_feed":
+        from ..providers import admiralbet_feed
+        return admiralbet_feed.refresh_cost(db, s) if admiralbet_feed.usable(db, s)[0] else 0
     if key == "provider_health":
         from ..providers import registry
         return sum(1 for k in registry.CHECKABLE if registry.configured_and_enabled(db, k))
@@ -102,9 +131,19 @@ def needed_calls(key: str, db: Database, s: dict) -> int:
 
 def has_work(key: str, db: Database, s: dict) -> tuple[bool, str]:
     if key == "analysis":
-        n = tasks.upcoming_priced_events(db)
-        return (n > 0, f"{n} upcoming event(s) with AdmiralBet prices" if n else
-                "no upcoming event with AdmiralBet prices: import the offer first")
+        n, priced = tasks.upcoming_events_n(db), tasks.upcoming_priced_events(db)
+        if not n:
+            return False, "no upcoming match in the next 72 h"
+        last = db.one("SELECT result_json FROM jobs WHERE kind='analysis' AND status='done' ORDER BY finished_at DESC "
+                      "LIMIT 1")
+        prev = (json.loads(last["result_json"] or "{}") if last else {}).get("input_state")
+        if prev and prev == tasks.input_state(db):
+            return False, "nothing changed since the last analysis (prices, matches, results, model)"
+        return True, f"{n} upcoming match(es), {priced} with AdmiralBet prices"
+    if key == "admiralbet_feed":
+        from ..providers import admiralbet_feed
+        purpose, why = admiralbet_feed.due(db, s)
+        return purpose is not None, why
     if key == "settlement":
         d = tasks.settlement_due(db)
         if d["events"] or d["open_paper_bets"]:
@@ -121,6 +160,12 @@ def has_work(key: str, db: Database, s: dict) -> tuple[bool, str]:
 def job_fn(key: str, trigger: str, day: str | None = None) -> Callable:
     if key == "analysis":
         return tasks.analysis_fn(72, trigger)
+    if key == "fixtures":
+        return tasks.fixtures_fn
+    if key == "admiralbet_feed":
+        return tasks.feed_fn(None if trigger == "scheduled" else "manual")
+    if key == "data_refresh":
+        return tasks.data_refresh_fn
     if key == "settlement":
         return tasks.settlement_fn
     if key == "odds_watch":

@@ -176,3 +176,5 @@ Stanje svakog koraka je u sekciji 8.
 | Korak | Implementirano | Testovi | Stvarni podaci | Statistički validirano |
 |---|---|---|---|---|
 | Istraživanje fudbala | ✅ | ✅ `backend/tests/test_residual_research.py` | ✅ 42.067 mečeva | rezultat: nema prednosti |
+| Izvori kvota, registar, arhiva, otkrivanje mečeva | ✅ | ✅ `backend/tests/test_quant_feed.py` (simulirani odgovori) | delimično: fajl sa mečevima da, OddsPapi **ne** (nema ključa) | nije primenljivo |
+| Papirna strategija „cena iznad konsenzusa“ | ✅ | ✅ | ne (treba AdmiralBet cena) | ne: 0 rešenih opklada |

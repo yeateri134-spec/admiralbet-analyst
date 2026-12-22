@@ -15,7 +15,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from ..config import CONFIG, DEFAULT_SETTINGS, SETTING_BOUNDS, SETTING_CHOICES, SettingsError, validate_settings
+from ..config import (APP_VERSION, CONFIG, DEFAULT_SETTINGS, SETTING_BOUNDS, SETTING_CHOICES, SettingsError,
+                      validate_settings)
 from ..core.audit import audit
 from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, ManualImportProvider
 from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
@@ -32,6 +33,7 @@ from ..pipeline import context
 from ..pipeline import automation as automation_mod
 from ..pipeline import tasks
 from ..pipeline.jobs import RUNNER, get_job, list_jobs, start_job
+from ..providers.admiralbet_feed import status as feed_status
 from ..pipeline.training import train_football, train_tennis
 from ..risk_management.risk import AlreadySettled, RiskManager
 from ..core import backup as backup_mod
@@ -42,6 +44,7 @@ from ..core.migrations import current_version
 from ..core.security import LocalOnlyMiddleware, SecurityHeadersMiddleware, api_token
 from .routes_agents import router as agents_router
 from .routes_automation import router as automation_router
+from .routes_feed import router as feed_router
 from .routes_ui import router as ui_router
 
 automation: automation_mod.Automation | None = None
@@ -77,13 +80,13 @@ async def lifespan(app: FastAPI):
     log_.info("backend stopped")
 
 
-APP_VERSION = "0.3.0"
 # Audit phase 7: no /docs or /redoc (Swagger/ReDoc load scripts from a CDN, which the CSP blocks anyway) and the
 # OpenAPI schema lives under /api, so the host check and, in desktop mode, the per-launch token protect it.
 app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
 app.include_router(agents_router)
 app.include_router(automation_router)
+app.include_router(feed_router)
 app.include_router(ui_router)
 app.add_middleware(LocalOnlyMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)   # outermost: also covers the 403s from LocalOnly
@@ -348,6 +351,8 @@ def overview():
         "risk": RiskManager(db).status(),
         "unread_alerts": db.one("SELECT COUNT(*) n FROM alerts WHERE is_read=0")["n"],
         "sources": sources_status(),
+        "feed": feed_status(db), "missing_prices_48h": len(tasks.missing_prices(db)),
+        "upcoming_72h": tasks.upcoming_events_n(db), "upcoming_priced_72h": tasks.upcoming_priced_events(db),
     }
 
 
@@ -361,7 +366,12 @@ def matches(hours: int = 72):
                          "FROM predictions WHERE event_id=?", (e["id"],))
         mapping = db.one("SELECT * FROM event_mapping WHERE event_id=?", (e["id"],))
         best = max(preds, key=lambda p: (p["qualified"], p["ev"]), default=None)
-        out.append({**e, "n_odds": len(latest_odds(db, e["id"])), "analysed": bool(preds),
+        ref = db.one("SELECT at, price_status, payload_json FROM event_analyses WHERE event_id=? ORDER BY id DESC LIMIT 1",
+                     (e["id"],))
+        n_odds = len(latest_odds(db, e["id"]))
+        out.append({**e, "n_odds": n_odds, "analysed": bool(preds),
+                    "price_status": "PRICED" if n_odds else "ADMIRALBET PRICE MISSING",
+                    "reference": {**_j(ref["payload_json"], {}), "at": ref["at"]} if ref else None,
                     "mapped": bool(mapping), "n_qualified": sum(p["qualified"] for p in preds),
                     "best": None if not best else {**best, "label": selection_label(best["market"], best["selection"],
                                                                                     best["line"])},
@@ -382,6 +392,9 @@ def match_detail(event_id: int):
     return {"event": {**e, "label": f"{e['home']} - {e['away']}"},
             "mapping": _j(m["match_info_json"], {}) if m else None, "predictions": preds,
             "odds_history": odds_history(db, event_id),
+            "reference_analyses": [{"at": r["at"], "price_status": r["price_status"], **_j(r["payload_json"], {})}
+                                   for r in db.query("SELECT * FROM event_analyses WHERE event_id=? ORDER BY id DESC "
+                                                     "LIMIT 20", (event_id,))],
             "model_details": preds[0]["details"] if preds else None}
 
 
@@ -541,10 +554,15 @@ def perf():
 
 @app.get("/api/paper")
 def paper(limit: int = 500):
-    from ..learning.paper import paper_stats
+    from ..learning.consensus_strategy import RULE_TEXT
+    from ..learning.paper import CONSENSUS_PRICE, STRATEGIES, paper_stats, shown_status
     db = get_db()
     rows = db.query("SELECT * FROM paper_bets ORDER BY id DESC LIMIT ?", (limit,))
+    for r in rows:
+        r["shown_status"], r["strategy_name"] = shown_status(r), STRATEGIES[r["strategy"]]
+        r["context"] = _j(r.pop("context_json"), None)
     return {"stats": paper_stats(db), "bets": rows,
+            "consensus": {"stats": paper_stats(db, strategy=CONSENSUS_PRICE), "rule": RULE_TEXT},
             "note": "Paper bets are simulated, recorded before kick-off and never placed with any bookmaker."}
 
 

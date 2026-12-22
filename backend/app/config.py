@@ -7,10 +7,12 @@ path that places bets, deposits or withdraws money.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+APP_VERSION = "0.3.0"
 
 
 def _env_path(name: str, default: Path) -> Path:
@@ -87,6 +89,8 @@ DEFAULT_SETTINGS: dict = {
     # A closing price counts only if AdmiralBet still showed it this close to kick-off (minutes);
     # otherwise CLV is not computed for the bet (no stale "closing" line).
     "settlement.max_closing_gap_minutes": 90,
+    # Second paper strategy: AdmiralBet price above the other bookmakers' consensus. Paper only, own statistics.
+    "paper.consensus_strategy": True,
     # --- tickets ---------------------------------------------------------
     "tickets.conservative_max_legs": 2,
     "tickets.balanced_max_legs": 3,
@@ -94,15 +98,17 @@ DEFAULT_SETTINGS: dict = {
     "tickets.max_tickets_per_event": 2,   # one event may appear in at most this many tickets (all profiles)
     "tickets.max_legs_per_league": 2,     # legs from one league in one ticket (concentration control)
     # --- sources ---------------------------------------------------------
-    "sources.admiralbet_web_enabled": False,   # must be explicitly enabled after checking ToS
+    "sources.admiralbet_web_enabled": False,   # cannot be turned on: the site's terms do not allow automated tools
     "sources.admiralbet_base_url": "https://www.admiralbet.rs",
     "sources.football_leagues": ["E0", "E1", "SP1", "D1", "I1", "F1", "N1", "P1"],
     "sources.football_seasons_back": 4,
     "sources.tennis_years_back": 4,
-    "automation.refresh_minutes": 0,   # 0 = periodic refresh disabled
+    "automation.refresh_minutes": 240,      # analysis; runs only when prices, matches or data changed. 0 = off
     # --- automation (audit phase 5): every job ends with prepared tickets at most; it never places a bet -----
     "automation.paused": False,             # True = no scheduled job starts (manual runs still allowed)
     "automation.settlement_hours": 6,       # results + settlement; 0 = off. Downloads only when something is due
+    "automation.fixtures_hours": 6,         # upcoming matches + other bookmakers' prices (public file); 0 = off
+    "automation.feed_hours": 8,             # AdmiralBet prices, only after the contract test passed; 0 = off
     "automation.odds_watch_minutes": 15,    # local checks: closing capture, odds moves, value changes; 0 = off
     "automation.health_hours": 24,          # provider checks (only enabled providers with a key); 0 = off
     "automation.daily_report": True,        # one report per local day
@@ -119,6 +125,12 @@ DEFAULT_SETTINGS: dict = {
     "providers.the_odds_api.markets": "h2h,totals",
     "providers.the_odds_api.max_calls_per_run": 4,
     "providers.the_odds_api.min_refresh_minutes": 60,   # reuse stored reference odds younger than this
+    "providers.oddspapi.enabled": False,       # AdmiralBet prices (own key + passed contract test)
+    "providers.oddspapi.monthly_requests": 250,   # requests the app may use per month (the free plan's quota)
+    "providers.oddspapi.reserve_requests": 30,    # kept for closing prices of matches with an open paper bet
+    "providers.oddspapi.max_calls_per_run": 12,
+    "providers.oddspapi.reference_bookmakers": [],   # other bookmakers read together with AdmiralBet (extra requests)
+    "providers.oddspapi.tournament_ids": [],      # manual league mapping, e.g. "E0=17", if a league is not recognised
     "providers.api_football.enabled": False,   # injury reports (needs an API key)
     "providers.api_football.max_calls_per_run": 8,
     # --- final decision: these checks can only make a selection MORE conservative ----------
@@ -167,6 +179,8 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "automation.refresh_minutes": (0, 1440),
     "automation.settlement_hours": (0, 48),
     "automation.odds_watch_minutes": (0, 1440),
+    "automation.fixtures_hours": (0, 72),
+    "automation.feed_hours": (0, 72),
     "automation.health_hours": (0, 168),
     "automation.report_hour": (0, 23),
     "automation.max_api_calls_per_day": (0, 5000),
@@ -174,6 +188,9 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "agents.max_run_seconds": (60, 7200),
     "providers.the_odds_api.max_calls_per_run": (0, 50),
     "providers.the_odds_api.min_refresh_minutes": (5, 1440),
+    "providers.oddspapi.monthly_requests": (0, 1_000_000),
+    "providers.oddspapi.reserve_requests": (0, 1000),
+    "providers.oddspapi.max_calls_per_run": (1, 100),
     "providers.api_football.max_calls_per_run": (0, 50),
     "decision.max_odds_age_hours": (0.1, 72.0),
     "decision.max_dataset_age_days": (1, 365),
@@ -186,6 +203,11 @@ SETTING_CHOICES: dict[str, tuple[str, ...]] = {
     "llm.language": ("en", "sr"),
     "notifications.min_level": ("info", "warning", "critical"),
     "providers.the_odds_api.regions": ("eu", "uk", "us", "us2", "au", "eu,uk", "uk,eu"),
+}
+SETTING_LIST_PATTERNS: dict[str, tuple[str, str]] = {
+    "providers.oddspapi.tournament_ids": (r"[A-Z0-9]{2,4}=\d{1,9}", "entries like E0=17"),
+    "providers.oddspapi.reference_bookmakers": (r"(?!.*admiral)[a-z0-9.+_-]{2,40}",
+                                                "bookmaker names as OddsPapi writes them (not AdmiralBet)"),
 }
 MIN_AUTOMATION_MINUTES = 15
 MIN_ODDS_WATCH_MINUTES = 5
@@ -223,6 +245,9 @@ def validate_settings(values: dict, current: dict | None = None) -> dict:
         elif isinstance(d, list):
             if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
                 raise SettingsError(f"{k} must be a list of strings")
+            pat = SETTING_LIST_PATTERNS.get(k)
+            if pat and (len(v) > 30 or not all(re.fullmatch(pat[0], x) for x in v)):
+                raise SettingsError(f"{k} must contain {pat[1]}")
             clean[k] = v
         elif isinstance(d, str):
             if not isinstance(v, str):
@@ -245,6 +270,9 @@ def validate_settings(values: dict, current: dict | None = None) -> dict:
     if not (merged["tickets.conservative_max_legs"] <= merged["tickets.balanced_max_legs"]
             <= merged["tickets.higher_risk_max_legs"]):
         raise SettingsError("ticket leg limits must satisfy conservative <= balanced <= higher-risk")
+    if clean.get("sources.admiralbet_web_enabled"):
+        raise SettingsError("reading the AdmiralBet site automatically is not allowed by its terms (checked in December "
+                            "2026), so this source stays off. Use the OddsPapi connector or manual import")
     url = merged["sources.admiralbet_base_url"]
     if not (isinstance(url, str) and url.startswith("https://")):
         raise SettingsError("sources.admiralbet_base_url must be an https:// address")

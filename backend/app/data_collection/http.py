@@ -14,6 +14,8 @@ import hashlib
 import threading
 import time
 import urllib.robotparser
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -106,4 +108,13 @@ class PoliteHttp:
             raise SourceBlocked(f"{url}: CAPTCHA/bot challenge returned - not circumventing.")
         cp.parent.mkdir(parents=True, exist_ok=True)
         cp.write_bytes(body)
+        cp.with_suffix(".modified").write_text(r.headers.get("Last-Modified") or "", encoding="ascii", errors="ignore")
         return body
+
+    def last_modified(self, url: str, params: dict | None = None) -> datetime | None:
+        """When the publisher last changed the copy in the cache (its Last-Modified header), None when unknown."""
+        f = self._cache_path(url, params).with_suffix(".modified")
+        try:
+            return parsedate_to_datetime(f.read_text(encoding="ascii")).astimezone(timezone.utc)
+        except (OSError, TypeError, ValueError):
+            return None

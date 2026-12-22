@@ -337,7 +337,128 @@ def _m10(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS ix_tickets_open ON tickets(status) WHERE result IS NULL")
 
 
-MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10)]
+def _m11(conn: sqlite3.Connection) -> None:
+    """Automatic odds collection (quant engine, phase 1).
+
+    * odds_snapshots (AdmiralBet prices only) learns which provider delivered a price, the provider's own time of the
+      last change and when the price was withdrawn from the offer;
+    * market_odds is the archive of OTHER bookmakers' prices and averages. A CHECK constraint makes it impossible to
+      store an AdmiralBet price there, and nothing copies a row from it into odds_snapshots;
+    * event_links connects one match to its identifiers at each provider;
+    * provider_requests logs every request to an external provider (no URL parameters, no keys);
+    * provider_contracts holds the results of contract tests and the user's price confirmations (append-only);
+    * paper_bets gets a strategy: every strategy is measured and validated on its own;
+    * event_analyses holds the reference analysis of matches, also when AdmiralBet's price is missing (append-only)."""
+    _add_column(conn, "odds_snapshots", "bookmaker", "TEXT NOT NULL DEFAULT 'admiralbet.rs'")
+    _add_column(conn, "odds_snapshots", "provider", "TEXT")
+    _add_column(conn, "odds_snapshots", "source_ts", "TEXT")
+    _add_column(conn, "odds_snapshots", "withdrawn_at", "TEXT")
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS market_odds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        provider TEXT NOT NULL,
+        bookmaker TEXT NOT NULL CHECK (lower(bookmaker) NOT LIKE '%admiral%'),
+        market TEXT NOT NULL, selection TEXT NOT NULL, line REAL,
+        odds REAL NOT NULL CHECK (odds > 1.0),
+        source_ts TEXT,                       -- publication time given by the source
+        captured_at TEXT NOT NULL,            -- first time this price was collected
+        last_seen_at TEXT NOT NULL,           -- latest time the source is known to have shown it (file: publication time)
+        validation_status TEXT NOT NULL DEFAULT 'valid'
+    );
+    CREATE INDEX IF NOT EXISTS ix_market_odds ON market_odds(event_id, bookmaker, market, selection, line, id);
+    CREATE TABLE IF NOT EXISTS event_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        provider TEXT NOT NULL,
+        provider_event_id TEXT NOT NULL,
+        method TEXT NOT NULL,                 -- created | dataset_names | normalised_names
+        linked_at TEXT NOT NULL,
+        UNIQUE(provider, provider_event_id)
+    );
+    CREATE INDEX IF NOT EXISTS ix_event_links ON event_links(event_id, provider);
+    CREATE TABLE IF NOT EXISTS provider_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        endpoint TEXT NOT NULL,               -- path only
+        status INTEGER,                       -- HTTP status, NULL when there was no answer
+        ok INTEGER NOT NULL,
+        error_code TEXT,
+        latency_ms INTEGER,
+        billable INTEGER NOT NULL DEFAULT 1,
+        items INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS ix_provider_requests ON provider_requests(provider, at);
+    CREATE TABLE IF NOT EXISTS provider_contracts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        kind TEXT NOT NULL,                   -- contract | confirmation
+        ok INTEGER NOT NULL,
+        app_version TEXT,
+        ref_id INTEGER,                       -- confirmation: the contract test whose sample was compared
+        report_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_provider_contracts ON provider_contracts(provider, kind, id);
+    CREATE TABLE IF NOT EXISTS provider_cache (
+        provider TEXT NOT NULL, key TEXT NOT NULL,
+        fetched_at TEXT NOT NULL, payload_json TEXT NOT NULL,
+        PRIMARY KEY (provider, key)
+    );
+    CREATE TABLE IF NOT EXISTS event_analyses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        run_id INTEGER,
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        price_status TEXT NOT NULL,           -- PRICED | ADMIRALBET PRICE MISSING | ADMIRALBET PRICE STALE
+        payload_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_event_analyses ON event_analyses(event_id, id)
+    """)
+    # paper ledger: more than one strategy, each with its own statistics. One bet per match and STRATEGY.
+    _add_column(conn, "paper_bets", "strategy", "TEXT NOT NULL DEFAULT 'model_value'")
+    _add_column(conn, "paper_bets", "context_json", "TEXT")
+    conn.execute("DROP INDEX IF EXISTS ux_paper_sel")
+    conn.execute("CREATE UNIQUE INDEX ux_paper_sel ON paper_bets(strategy, event_id, market, selection, "
+                 "IFNULL(line,-999))")
+    conn.execute("DROP TRIGGER IF EXISTS paper_bets_one_per_event")
+    for trig in (
+        """CREATE TRIGGER paper_bets_one_per_event BEFORE INSERT ON paper_bets
+           WHEN EXISTS (SELECT 1 FROM paper_bets WHERE event_id = NEW.event_id AND strategy = NEW.strategy)
+           BEGIN SELECT RAISE(ABORT, 'paper ledger already has a bet of this strategy on this event'); END""",
+        """CREATE TRIGGER IF NOT EXISTS paper_bets_strategy_immutable BEFORE UPDATE OF strategy, context_json ON paper_bets
+           BEGIN SELECT RAISE(ABORT, 'paper bets are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS odds_snapshots_origin_immutable BEFORE UPDATE OF bookmaker, provider, source_ts
+           ON odds_snapshots BEGIN SELECT RAISE(ABORT, 'odds snapshots are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS odds_snapshots_withdrawn_once BEFORE UPDATE OF withdrawn_at ON odds_snapshots
+           WHEN OLD.withdrawn_at IS NOT NULL AND NEW.withdrawn_at IS NOT OLD.withdrawn_at
+           BEGIN SELECT RAISE(ABORT, 'a withdrawal time is written once'); END""",
+        """CREATE TRIGGER IF NOT EXISTS odds_snapshots_only_admiralbet BEFORE INSERT ON odds_snapshots
+           WHEN lower(NEW.bookmaker) NOT LIKE 'admiralbet%'
+           BEGIN SELECT RAISE(ABORT, 'odds_snapshots holds AdmiralBet prices only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS market_odds_immutable BEFORE UPDATE OF event_id, provider, bookmaker, market,
+           selection, line, odds, source_ts, captured_at, validation_status ON market_odds
+           BEGIN SELECT RAISE(ABORT, 'market odds are immutable'); END""",
+        """CREATE TRIGGER IF NOT EXISTS market_odds_seen_forward BEFORE UPDATE OF last_seen_at ON market_odds
+           WHEN NEW.last_seen_at < OLD.last_seen_at
+           BEGIN SELECT RAISE(ABORT, 'last_seen_at can only move forward'); END""",
+        """CREATE TRIGGER IF NOT EXISTS market_odds_no_delete BEFORE DELETE ON market_odds
+           BEGIN SELECT RAISE(ABORT, 'market odds cannot be deleted'); END""",
+        """CREATE TRIGGER IF NOT EXISTS provider_contracts_immutable BEFORE UPDATE ON provider_contracts
+           BEGIN SELECT RAISE(ABORT, 'provider contracts are append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS provider_contracts_no_delete BEFORE DELETE ON provider_contracts
+           BEGIN SELECT RAISE(ABORT, 'provider contracts are append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS event_analyses_immutable BEFORE UPDATE ON event_analyses
+           BEGIN SELECT RAISE(ABORT, 'event analyses are append-only'); END""",
+        """CREATE TRIGGER IF NOT EXISTS event_analyses_no_delete BEFORE DELETE ON event_analyses
+           BEGIN SELECT RAISE(ABORT, 'event analyses are append-only'); END""",
+    ):
+        conn.execute(trig)
+
+
+MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10),
+              (11, _m11)]
 LATEST = MIGRATIONS[-1][0]
 
 

@@ -13,7 +13,7 @@ SERVICE = "AdmiralBetAnalyst"
 KNOWN = {
     "api_football": ("API_FOOTBALL_KEY", "API-Football (api-sports.io) key: fixtures, injuries, lineups"),
     "the_odds_api": ("THE_ODDS_API_KEY", "The Odds API key: odds from international bookmakers (no AdmiralBet)"),
-    "oddspapi": ("ODDSPAPI_KEY", "OddsPapi key (lists admiralbet.rs; connector pending verification)"),
+    "oddspapi": ("ODDSPAPI_KEY", "OddsPapi key: automatic AdmiralBet Serbia prices (free plan available)"),
     "anthropic": ("ANTHROPIC_API_KEY", "Optional LLM for research summaries (never used for probabilities)"),
 }
 FORBIDDEN_WORDS = ("password", "admiralbet_login", "bookmaker")

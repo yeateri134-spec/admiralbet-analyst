@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { INSUFFICIENT, num, pct, signedPct, when } from "../../api";
+import { FEED_KIND, FeedBanner } from "../../components/Feed";
 import { Badge, ErrorBox, Loading, NoBet, Page, PdfButton, Tile, useApi } from "../../components/ui";
 
 export default function Overview() {
@@ -14,6 +15,7 @@ export default function Overview() {
       actions={<PdfButton label="PDF report of the last run" />}>
       {risk.system_stopped && <div className="banner bad">■ System is STOPPED (kill switch). No analysis or recommendations until re-enabled in Settings.</div>}
       {risk.warnings.filter((w: string) => !w.startsWith("System stopped")).map((w: string) => <div key={w} className="banner warn">⚠ {w}</div>)}
+      <FeedBanner feed={o.feed} link />
       {!o.active_models.length && (
         <div className="banner info">ℹ No model trained yet. Recommendations stay disabled until a walk-forward backtest has been run
           (Model Intelligence → Train). This is intentional: test before recommending.</div>
@@ -69,9 +71,8 @@ export default function Overview() {
           <h3 style={{ marginTop: 16 }}>Odds sources</h3>
           <table><tbody>
             <tr><td>AdmiralBet manual import</td><td><Badge kind="good">ready</Badge></td></tr>
-            <tr><td>AdmiralBet web</td><td><Badge kind={o.sources.admiralbet_web.ready ? "good" : "warn"}>{o.sources.admiralbet_web.ready ? "ready" : "not verified / disabled"}</Badge></td></tr>
+            <tr><td>AdmiralBet automatic feed</td><td><Badge kind={FEED_KIND[o.feed.state]}>{o.feed.state.toLowerCase()}</Badge></td></tr>
           </tbody></table>
-          <div className="tiny muted" style={{ marginTop: 8 }}>{o.sources.admiralbet_web.note}</div>
         </div>
       </div>
       {o.unread_alerts > 0 && <div className="banner info" style={{ marginTop: 14 }}>🔔 {o.unread_alerts} unread alerts — <Link to="/odds">Odds Intelligence</Link></div>}

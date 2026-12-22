@@ -19,7 +19,8 @@ from ..data_collection.admiralbet.providers import MODELLED_SPORTS, OTHER_SPORTS
 from ..data_collection.store import upcoming_events
 from ..db import get_db, utcnow
 from ..domain import COMPLETE_MARKETS, MARKETS, selection_label
-from ..learning.paper import paper_stats
+from ..learning.consensus_strategy import RULE_TEXT
+from ..learning.paper import CONSENSUS_PRICE, paper_stats
 from ..learning.reports import INSUFFICIENT, benjamini_hochberg, performance
 from ..pipeline import context
 from ..pipeline.training import to_jsonable
@@ -262,6 +263,9 @@ def performance_center():
                      "runs": bts},
         "paper": {"label": "PAPER - simulated forward bets recorded before kick-off, never placed. Not money.",
                   "stats": paper_stats(db)},
+        "paper_consensus": {"label": "PAPER - second strategy (AdmiralBet price above the market consensus), measured "
+                                     "separately. Not money.",
+                            "rule": RULE_TEXT, "stats": paper_stats(db, strategy=CONSENSUS_PRICE)},
         "real": {"label": "REAL - bets you reported placing yourself on AdmiralBet. Actual money.",
                  "stats": _real_bets(db)},
         "tracked": {"label": "TRACKED PREDICTIONS - accuracy of every qualified prediction (flat 1 unit).",
@@ -298,7 +302,8 @@ def discovery(alpha: float = 0.05):
                     if p is not None:
                         segs.append({"source": "backtest", "sport": r["sport"], "dimension": dim[3:], "segment": str(name),
                                      "n": s["n_bets"], "yield": s["yield"], "ci95": s.get("yield_ci95"), "p": p})
-    settled = db.query("SELECT sport, league, market, odds_taken, status FROM paper_bets WHERE status IN ('won','lost')")
+    settled = db.query("SELECT sport, league, market, odds_taken, status FROM paper_bets WHERE strategy='model_value' "
+                       "AND status IN ('won','lost')")
     for dim in ("league", "market"):
         groups: dict[tuple, list] = {}
         for b in settled:
@@ -364,7 +369,7 @@ EXPORTS = {
                   "adjusted_prob, conservative_prob, ev, ev_conservative, confidence, data_quality FROM predictions "
                   "WHERE qualified=1 ORDER BY start_time DESC",
     "paper_bets": "SELECT id, created_at, sport, league, event_label, start_time, market, selection, line, odds_taken, "
-                  "model_prob, adjusted_prob, ev, status, closing_odds, clv, pnl_flat, hash FROM paper_bets ORDER BY id",
+                  "model_prob, adjusted_prob, ev, status, closing_odds, clv, pnl_flat, strategy, hash FROM paper_bets ORDER BY id",
     "tickets": "SELECT id, run_id, created_at, category, total_odds, est_prob, est_ev, suggested_stake, status, result, "
                "legs_json FROM tickets ORDER BY id DESC",
     "real_bets": "SELECT id, ticket_id, created_at, stake, total_odds, status FROM user_bets ORDER BY id",

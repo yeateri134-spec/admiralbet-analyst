@@ -44,6 +44,9 @@ class Mapper:
             m = NameMatcher(self.fb_teams[code], self.aliases)
             h, sh, _ = m.match(ev["home"])
             a, sa, _ = m.match(ev["away"])
+        elif code:
+            # a known league without local data must never borrow another league's data (relegated clubs overlap)
+            return None, f"league {code} ({ev.get('league')}) is known, but its results are not downloaded"
         else:
             h, sh, _ = self.fb_all.match(ev["home"])
             a, sa, _ = self.fb_all.match(ev["away"])
