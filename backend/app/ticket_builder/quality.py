@@ -133,7 +133,7 @@ def analyse(legs: list, e: dict, deps: list[dict], corr, stake: float, paper_val
     weakest = min(legs, key=lambda c: (conservative_prob(c) * c.odds - 1, c.adjusted_prob))
     bases = {d.get("basis") for d in deps}
     risk = "none" if len(legs) == 1 else "not measured" if "assumed" in bases else "low"
-    return {"market_prob": round(e["p_market"], 4), "market_ev": round(e["p_market"] * e["odds"] - 1, 4), "product_if_independent": round(naive, 4),
+    return {"market_prob": round(e["p_market"], 4), "market_basis": e.get("market_basis"), "market_ev": round(e["p_market"] * e["odds"] - 1, 4), "product_if_independent": round(naive, 4),
             "correlation_risk": risk, "correlation_effect": round(e["p"] - naive, 5),
             "weakest_leg": {"event": weakest.event_label, "selection": weakest.selection_label, "odds": weakest.odds,
                             "adjusted_prob": round(weakest.adjusted_prob, 4), "ev_conservative": round(conservative_prob(weakest) * weakest.odds - 1, 4)},

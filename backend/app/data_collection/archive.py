@@ -222,6 +222,35 @@ def consensus(db: Database, event_id: int, *, max_age_h: float | None = None, no
             "age_hours": round((now - dt(as_of)).total_seconds() / 3600, 1)}
 
 
+def goal_prices(db: Database, event_id: int, c: dict | None) -> dict:
+    """The consensus, and for 1X2 and over/under 2.5 without enough single bookmakers the de-vigged published market
+    average. That average is what the goal-market study was computed from. Used only for derived goal markets and for the
+    dependence inside one match; the value engine and the paper rules keep asking for single bookmakers (n_books = 0 here)."""
+    out = dict((c or {}).get("consensus") or {})
+    avg: dict[tuple, dict] = {}
+    for r in latest_market(db, event_id):
+        if r["bookmaker"] == "market_average" and (r["market"], r["line"]) in (("1X2", None), ("OU", 2.5)):
+            avg.setdefault((r["market"], r["line"]), {})[r["selection"]] = r["odds"]
+    for (market, line), o in avg.items():
+        need = COMPLETE[market]
+        if set(o) == set(need) and (market, need[0], line) not in out:
+            for s, p in zip(need, fair_probabilities([o[s] for s in need])):
+                out[(market, s, line)] = {"prob": float(p), "n_books": 0, "spread": 0.0, "basis": "published market average"}
+    return out
+
+
+def complete_market(db: Database, event_id: int, c: dict | None) -> dict:
+    """Which reference data of a match is complete: every outcome priced by at least MIN_CONSENSUS_BOOKS single bookmakers
+    ("books"), or only by the published market average ("average"), or not at all (None)."""
+    have = goal_prices(db, event_id, c)
+
+    def state(market, line):
+        rows = [have.get((market, s, line)) for s in COMPLETE[market]]
+        return None if not all(rows) else "books" if all(r["n_books"] >= MIN_CONSENSUS_BOOKS for r in rows) else "average"
+    r = {"1X2": state("1X2", None), "OU 2.5": state("OU", 2.5)}
+    return {**r, "all": all(r.values())}
+
+
 # ------------------------------------------------------------------------------------------------ line history
 def line_history(db: Database, event_id: int, gap_minutes: float = 90.0) -> dict:
     """Everything known about one match's prices: each AdmiralBet change with its origin, the margin and the de-vigged

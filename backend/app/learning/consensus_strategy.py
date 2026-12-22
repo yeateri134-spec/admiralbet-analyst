@@ -15,6 +15,7 @@ its closing line value is positive and its yield is not proven to be above zero,
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, dt
@@ -137,6 +138,6 @@ def _record(db: Database, events: list[dict], references: dict, now: datetime, r
         if r["bet"] and insert_bet(db, r["bet"], now) is not None:
             out["new"] += 1
         else:
-            why = r["reason"] or "already recorded, or too close to the start"
-            out["reasons"][why.split(" were read")[0]] = out["reasons"].get(why.split(" were read")[0], 0) + 1
+            why = re.sub(r"were read \d+ h apart", "were read too far apart", r["reason"] or "already recorded, or too close to the start")
+            out["reasons"][why] = out["reasons"].get(why, 0) + 1
     return out

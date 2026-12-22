@@ -113,7 +113,8 @@ def test_a_missing_result_is_explained_and_never_invented(db):
     assert "postponed" in why_no_result(db, ev(5, league="E0", days=9))
     from app.api.routes_ui import event_board
     rows = {e["id"]: e for e in event_board()["awaiting_result"]}
-    assert set(rows) == {1, 2, 3, 4, 5} and all(e["awaiting_reason"] and e["status"] == "scheduled" for e in rows.values())
+    assert set(rows) == {2, 3, 4, 5} and all(e["awaiting_reason"] and e["status"] == "scheduled" for e in rows.values())
+    assert [e["id"] for e in event_board(sport="basketball")["awaiting_result"]] == [1]      # kept, not on the football board
     assert db.one("SELECT COUNT(*) n FROM events WHERE home_score IS NOT NULL")["n"] == 0
 
 

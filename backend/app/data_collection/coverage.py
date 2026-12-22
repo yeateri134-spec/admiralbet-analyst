@@ -16,6 +16,7 @@ from ..db import Database
 from ..domain import MARKETS, selection_label
 from ..providers.provenance import for_event
 from ..value_detection.fair import fair_prices
+from . import archive
 
 CONFLICT_PP = 0.05          # |AdmiralBet fair - reference consensus| above 5 percentage points -> conflict
 
@@ -80,6 +81,11 @@ def source_comparison(db: Database, event_id: int, method: str = "power", confli
     if ref:
         for m, sel, ln, prob, n_books, spread in ref["payload"].get("consensus", []):
             cons[(m, sel, ln)] = {"prob": prob, "n_books": n_books, "spread": spread}
+    else:                                                    # the free source fills the odds archive, not this data point
+        c = archive.consensus(db, event_id)
+        cons = archive.goal_prices(db, event_id, c)
+        if cons:
+            ref = {"source": "odds archive", "collected_at": c["as_of"] if c else None, "source_ts": None}
     rows = []
     order = {m: i for i, m in enumerate(MARKETS)}
 
@@ -99,7 +105,7 @@ def source_comparison(db: Database, event_id: int, method: str = "power", confli
                      "label": selection_label(*k), "admiralbet_odds": s["odds"], "source": s["source"],
                      "captured_at": s["captured_at"], "last_seen_at": s["last_seen"], "import_id": s["import_id"],
                      "admiralbet_fair_prob": fp.prob if fp else None, "devig_method": fp.method if fp else None,
-                     "reference_prob": c["prob"] if c else None, "reference_books": c["n_books"] if c else None,
+                     "reference_prob": c["prob"] if c else None, "reference_books": c["n_books"] if c else None, "reference_basis": (c.get("basis") or "bookmakers") if c else None,
                      "difference_pp": diff, "status": status})
     return {"event_id": event_id, "rows": rows, "conflict_threshold_pp": conflict_pp,
             "reference": ({"source": ref["source"], "collected_at": ref["collected_at"], "source_ts": ref["source_ts"]}

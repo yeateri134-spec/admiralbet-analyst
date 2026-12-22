@@ -140,12 +140,21 @@ def _leg_dict(c: BetCandidate) -> dict:
             "basis": (getattr(c, "details", None) or {}).get("research_basis"), "rationale": c.rationale, "risks": [n for n in c.notes if not n.startswith("Model weight source")]}
 
 
+def market_prob(c: BetCandidate) -> tuple[float, str]:
+    """The market's probability of a leg: consensus of the other bookmakers; without it AdmiralBet's own price without margin."""
+    ref = ((getattr(c, "details", None) or {}).get("market") or {}).get("reference_prob")
+    if ref is not None:
+        return float(ref), "other bookmakers"
+    return float(c.fair_market_prob if c.fair_market_prob is not None else c.implied_prob), "AdmiralBet price without margin"
+
+
 def evaluate_combo(legs: list[BetCandidate], corr: np.ndarray | None = None) -> dict:
     odds = math.prod(c.odds for c in legs)
     jp = ticket_win_probability([c.adjusted_prob for c in legs], corr)
     p = jp["p_all"]
     p_pess = ticket_win_probability([conservative_prob(c) for c in legs], corr)["p_all"]
-    p_mkt = ticket_win_probability([c.fair_market_prob if c.fair_market_prob is not None else c.implied_prob for c in legs], corr)["p_all"]
+    mk = [market_prob(c) for c in legs]
+    p_mkt = ticket_win_probability([p for p, _ in mk], corr)["p_all"]
     ev = p * odds - 1
     ev_pess = p_pess * odds - 1
     b = odds - 1
@@ -156,7 +165,7 @@ def evaluate_combo(legs: list[BetCandidate], corr: np.ndarray | None = None) -> 
     def g(prob, frac):
         return prob * math.log1p(frac * b) + (1 - prob) * math.log1p(-frac) if 0 < frac < 1 else 0.0
 
-    return {"odds": odds, "p": p, "p_pess": p_pess, "p_market": p_mkt, "method": jp["method"], "ev": ev, "ev_pess": ev_pess,
+    return {"odds": odds, "p": p, "p_pess": p_pess, "p_market": p_mkt, "market_basis": " and ".join(sorted({b for _, b in mk})), "method": jp["method"], "ev": ev, "ev_pess": ev_pess,
             "kelly": f, "kelly_pess": f_pess, "growth": g(p, f),
             # expected log growth when staking the robust (conservative) Kelly fraction
             "growth_robust": g(p, f_pess),
@@ -580,6 +589,7 @@ def build_research_tickets(cands: list[BetCandidate], settings: dict | None = No
     for t in r["tickets"]["research"]:
         t.stake_basis = "No stake: research tickets are measured, not played."
         t.risks = [x for x in t.risks if not x.startswith("No stake")] + ["The legs have no proven value over the market."]
+        t.why = [x.replace(": the extra leg adds value, not only odds", "") for x in t.why]
         t.why += [RESEARCH_BASIS[b] for b in sorted({x["basis"] for x in t.legs}, reverse=True)]
     if not r["tickets"]["research"]:
         r["message"] = ("No experimental combination: no price is above the consensus of other bookmakers and no selection fails only the "

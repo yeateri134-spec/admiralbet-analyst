@@ -65,7 +65,7 @@ def test_model_quality_shows_the_market_next_to_the_model_and_prefers_the_nested
     assert q["nested"] and q["rows"][0]["log_loss"] == 0.99 and q["rows"][0]["market_log_loss"] == 0.97
 
 
-def test_records_are_four_and_never_summed(db):
+def test_records_are_separate_and_never_summed(db):
     t = dashboard.tracks(db, performance(db), _real_bets(db))
-    assert [x["track"] for x in t] == ["TRACKED", "PAPER", "PAPER", "REAL"]
+    assert [x["track"] for x in t] == ["TRACKED", "PAPER", "PAPER", "PAPER", "REAL"] and len({x["name"] for x in t}) == 5
     assert all(x["settled"] == 0 and x["win_rate"] is None and x["yield"] is None for x in t)

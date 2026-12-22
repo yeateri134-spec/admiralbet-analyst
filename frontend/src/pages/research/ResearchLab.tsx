@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { num, signedPct, when } from "../../api";
 import BacktestReport from "../../components/BacktestReport";
 import Experiments from "./Experiments";
+import ModelIntel from "./ModelIntel";
+import { Registry, Study } from "./QuantStudy";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, Tabs, Tile, useApi } from "../../components/ui";
 
 function Discovery() {
@@ -19,7 +22,7 @@ function Discovery() {
           <option value={0.01}>0.01</option><option value={0.05}>0.05</option><option value={0.1}>0.10</option></select></div>
     </div>
     <Section title="Segments, most significant first" style={{ marginTop: 14 }}>
-      {!data.segments.length ? <Empty>No segment has enough bets to test yet. Backtests (Model Intelligence → Train) and settled paper bets feed this list.</Empty> : (
+      {!data.segments.length ? <Empty>No segment has enough bets to test yet. Backtests (Data & training) and settled paper bets feed this list.</Empty> : (
         <div className="table-wrap"><table>
           <thead><tr><th>Source</th><th>Sport</th><th>Dimension</th><th>Segment</th><th className="num">Bets</th><th className="num">Yield</th>
             <th className="num">95% CI</th><th className="num">p</th><th className="num">q (BH)</th><th className="num">p (Bonferroni)</th><th>Result</th></tr></thead>
@@ -40,7 +43,7 @@ function Backtests() {
   const [sel, setSel] = useState<number | null>(null);
   if (error) return <ErrorBox error={error} />;
   if (!bts) return <Loading />;
-  if (!bts.length) return <div className="card muted">No backtests yet. Run training in Model Intelligence.</div>;
+  if (!bts.length) return <div className="card muted">No backtests yet. Run a training under Data & training.</div>;
   const btId = sel ?? bts[0].id;
   return (<>
     <div className="row" style={{ marginBottom: 12 }}>
@@ -52,12 +55,15 @@ function Backtests() {
   </>);
 }
 
-export default function ResearchLab() {
-  const [tab, setTab] = useState("experiments");
+const TABS: [string, string][] = [["registry", "Model registry"], ["study", "Football study 0.5.0"], ["experiments", "Experiments"], ["backtests", "Backtests"], ["discovery", "Segments (corrected)"], ["training", "Data & training"]];
+
+export default function ModelResearch() {
+  const [sp, setSp] = useSearchParams();
+  const tab = TABS.some(([k]) => k === sp.get("tab")) ? sp.get("tab")! : "registry";
   return (
-    <Page title="Quantitative Research Lab" sub="Scheduled experiments, walk-forward backtests, calibration, evidence against the market and multiple-testing-corrected segment discovery.">
-      <Tabs value={tab} onChange={setTab} tabs={[["experiments", "Experiments"], ["backtests", "Backtests"], ["discovery", "Discovery (corrected)"]]} />
-      {tab === "experiments" ? <Experiments /> : tab === "backtests" ? <Backtests /> : <Discovery />}
+    <Page title="Model Research" sub="Every football model that was tried, with its result against the market, the experiments that run on a schedule and the controlled training.">
+      <Tabs value={tab} onChange={(t) => setSp({ tab: t })} tabs={TABS} />
+      {tab === "registry" ? <Registry /> : tab === "study" ? <Study /> : tab === "experiments" ? <Experiments /> : tab === "backtests" ? <Backtests /> : tab === "discovery" ? <Discovery /> : <ModelIntel />}
     </Page>
   );
 }

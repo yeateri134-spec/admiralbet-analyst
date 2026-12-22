@@ -13,7 +13,7 @@ import pandas as pd
 
 from ..core import secrets as secrets_mod
 from ..data_collection.admiralbet.providers import ACTIVE_SPORTS
-from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, consensus_json
+from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, consensus_json, goal_prices
 from ..data_collection.sports_data.names import NameMatcher, load_user_aliases, normalize
 from ..data_collection.store import latest_odds, upcoming_events
 from ..db import utcnow
@@ -542,7 +542,7 @@ def reference_analysis(ctx: AgentContext) -> StepResult:
                    "note": "The consensus is the market's estimate, not a recommendation. The model has not beaten the "
                            "market out of sample; a difference between them is usually information the model lacks."}
         if ev["sport"] == "football":
-            payload["goal_markets"] = market_goals.derive((ref or {}).get("consensus"))
+            payload["goal_markets"] = market_goals.derive(goal_prices(ctx.db, ev["id"], ref))
             ec = consensus_strategy.expected_close(ctx.db, ev["id"])
             payload["expected_close"] = ec and {"probs": {k: _p(v) for k, v in ec["probs"].items()},
                                                 "average": {k: _p(v) for k, v in ec["average"].items()},

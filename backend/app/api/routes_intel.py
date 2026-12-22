@@ -1,6 +1,7 @@
 """Football intelligence: sources of public tips, player reports, signal overview of a match."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, HTTPException
@@ -10,6 +11,7 @@ from ..data_collection.archive import dt
 from ..db import get_db
 from ..intelligence import catalogue, players, signals, sources
 from ..pipeline.context import load_datasets
+from ..providers import registry
 
 router = APIRouter()
 
@@ -30,7 +32,15 @@ def _pick(body: dict, *names: str) -> dict:
 
 @router.get("/api/intel/catalogue")
 def intel_catalogue():
-    return catalogue()
+    """The examined sources. The state of the three that work with the user's own key is read live, never assumed."""
+    c = json.loads(json.dumps(catalogue()))
+    live = {p["key"]: p for p in registry.status(get_db()) if p["key"] in registry.CHECKABLE}
+    c["statuses"]["KEY ENTERED, NOT CONFIRMED"] = "A key is stored, but no request has succeeded yet"
+    for s in c["sources"]:
+        p = live.get(s["id"])
+        if p and p["configured"] and p["enabled"]:
+            s["status"] = "CONNECTED" if (p["usage"] or {}).get("last_success") else "KEY ENTERED, NOT CONFIRMED"
+    return c
 
 
 @router.get("/api/intel/sources")

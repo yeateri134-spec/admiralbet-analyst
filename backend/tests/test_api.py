@@ -147,7 +147,7 @@ def test_ui_endpoints(client, tmp_path, monkeypatch):
     vv = client.get("/api/value/views").json()
     assert vv["best_singles"][0]["id"] == pid and vv["best_value"][0]["id"] == pid
     pc = client.get("/api/performance/center").json()
-    assert set(pc) == {"backtest", "paper", "paper_consensus", "real", "tracked"} and "Not money" in pc["paper"]["label"]
+    assert set(pc) == {"backtest", "paper", "paper_consensus", "paper_predicted_close", "real", "tracked"} and "Not money" in pc["paper"]["label"]
     assert "Actual money" in pc["real"]["label"] and pc["real"]["stats"]["yield_"] == "Insufficient Data"
     d = client.get("/api/research/discovery").json()
     assert d["tested"] == 0 and d["discoveries"] == []

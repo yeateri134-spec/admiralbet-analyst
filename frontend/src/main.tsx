@@ -5,17 +5,17 @@ import "./styles.css";
 import { api, isDesktop, notify, post, when } from "./api";
 import { REFRESH_EVENT, refreshAll } from "./components/ui";
 import Overview from "./pages/dashboard/Overview";
-import EventBoard from "./pages/dashboard/EventBoard";
-import SportIntel from "./pages/sports/SportIntel";
-import OtherSports from "./pages/sports/OtherSports";
+import TodaysMatches from "./pages/football/TodaysMatches";
+import FootballIntelligence from "./pages/football/Intelligence";
+import Injuries from "./pages/football/Injuries";
+import BettingSources from "./pages/football/Sources";
+import Archive from "./pages/sports/Archive";
 import Predictions from "./pages/analytics/History";
 import ValueBets from "./pages/analysis/ValueBets";
 import Tickets from "./pages/tickets/Tickets";
-import MatchResearch from "./pages/analysis/MatchResearch";
 import MatchAnalysis from "./pages/analysis/MatchAnalysis";
-import OddsIntel from "./pages/matches/OddsMonitor";
-import ResearchLab from "./pages/research/ResearchLab";
-import ModelIntel from "./pages/research/ModelIntel";
+import MarketMovement from "./pages/matches/OddsMonitor";
+import ModelResearch from "./pages/research/ResearchLab";
 import PaperTrading from "./pages/analytics/PaperTrading";
 import PerformanceCenter from "./pages/analytics/Performance";
 import Agents from "./pages/system/Agents";
@@ -24,15 +24,18 @@ import AutomationPage from "./pages/system/Automation";
 import Settings from "./pages/settings/Settings";
 
 export const NAV: [string, [string, string][]][] = [
-  ["Overview", [["/", "Dashboard"], ["/events", "Event Board"]]],
-  ["Sports", [["/sports/football", "Football Intelligence"], ["/sports/basketball", "Basketball Intelligence"],
-    ["/sports/tennis", "Tennis Intelligence"], ["/sports/other", "Other Sports"]]],
-  ["Analysis", [["/predictions", "AI Predictions"], ["/value-bets", "Value Bets"], ["/tickets", "AI Ticket Builder"],
-    ["/research", "Match Research"], ["/odds", "Odds Intelligence"]]],
-  ["Research", [["/lab", "Quantitative Research Lab"], ["/models", "Model Intelligence"]]],
-  ["Tracking", [["/paper", "Paper Trading"], ["/performance", "Performance Center"]]],
-  ["System", [["/automation", "Automation"], ["/agents", "AI Agents"], ["/providers", "Data Providers"], ["/settings", "Settings"]]],
+  ["Football", [["/", "Football Dashboard"], ["/matches", "Today's Matches"], ["/predictions", "Football Predictions"],
+    ["/value-bets", "Value Research"], ["/tickets", "Ticket Intelligence"]]],
+  ["Information", [["/intelligence", "Football Intelligence"], ["/injuries", "Injury & Lineup Intelligence"],
+    ["/sources", "Betting Sources"], ["/market", "Market Movement"]]],
+  ["Research and tracking", [["/models", "Model Research"], ["/paper", "Paper Trading"], ["/performance", "Performance Center"]]],
+  ["System", [["/automation", "Automation"], ["/agents", "AI Agents"], ["/providers", "Data Providers"], ["/settings", "Settings"],
+    ["/archive", "Other sports (archive)"]]],
 ];
+
+/** Addresses of earlier versions (saved links, stored notifications). */
+const MOVED: [string, string][] = [["/events", "/matches?tab=started"], ["/live", "/matches?tab=started"], ["/research", "/matches"], ["/odds", "/market"],
+  ["/lab", "/models"], ["/sports/football", "/intelligence"], ["/sports/tennis", "/archive"], ["/sports/basketball", "/archive"], ["/sports/other", "/archive"]];
 
 const STEP_KIND: Record<string, string> = {
   ok: "good", warning: "warn", skipped: "", failed: "bad", timeout: "bad", cancelled: "bad", running: "info",
@@ -134,7 +137,7 @@ function RunAnalysis() {
                   : result.no_bet ? <><b>NO BET.</b> No selection met every requirement{result.sent_to_review?.length ? `; ${result.sent_to_review.length} sent to manual review` : ""}.</>
                     : <><b>{result.qualified_bets}</b> qualified selection(s), <b>{result.tickets}</b> ticket(s). Review and confirm each yourself.</>}
                   <div className="row" style={{ marginTop: 6 }}>
-                    <button className="btn small" onClick={() => { setOpen(false); nav("/value-bets"); }}>Value bets</button>
+                    <button className="btn small" onClick={() => { setOpen(false); nav("/value-bets"); }}>Value Research</button>
                     <button className="btn small" onClick={() => { setOpen(false); nav("/tickets"); }}>Tickets</button>
                     <button className="btn small" onClick={() => { setOpen(false); nav("/agents"); }}>Run details</button>
                   </div></div>
@@ -189,7 +192,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   return (
     <div className="overlay" onMouseDown={onClose}>
       <div className="modal palette" onMouseDown={(e) => e.stopPropagation()}>
-        <input autoFocus placeholder="Search pages, teams, players, leagues…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} />
+        <input autoFocus placeholder="Search pages, teams, leagues…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={key} />
         <div style={{ maxHeight: "60vh", overflow: "auto", paddingBottom: 6 }}>
           {items.length === 0 && <div className="item muted">No match. Teams and players appear once their events are imported.</div>}
           {items.map((it, i) => {
@@ -309,7 +312,7 @@ function App() {
         <nav className="nav">
           {NAV.map(([g, items]) => (
             <div key={g}><div className="nav-group">{g}</div>
-              {items.map(([to, label]) => <NavLink key={to} to={to} end={to === "/" || to === "/research"}><span className="dot" />{label}</NavLink>)}
+              {items.map(([to, label]) => <NavLink key={to} to={to} end={to === "/"}><span className="dot" />{label}</NavLink>)}
             </div>))}
         </nav>
         <div className="sidebar-foot">
@@ -321,18 +324,18 @@ function App() {
         <main className="main">
           <Routes>
             <Route path="/" element={<Overview />} />
-            <Route path="/events" element={<EventBoard />} />
-            <Route path="/live" element={<Navigate to="/events" replace />} />
-            <Route path="/sports/other" element={<OtherSports />} />
-            <Route path="/sports/:sport" element={<SportIntel />} />
+            <Route path="/matches" element={<TodaysMatches />} />
+            <Route path="/intelligence" element={<FootballIntelligence />} />
+            <Route path="/injuries" element={<Injuries />} />
+            <Route path="/sources" element={<BettingSources />} />
+            <Route path="/market" element={<MarketMovement />} />
+            <Route path="/archive" element={<Archive />} />
+            {MOVED.map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
             <Route path="/predictions" element={<Predictions />} />
             <Route path="/value-bets" element={<ValueBets />} />
             <Route path="/tickets" element={<Tickets />} />
-            <Route path="/research" element={<MatchResearch />} />
             <Route path="/research/:id" element={<MatchAnalysis />} />
-            <Route path="/odds" element={<OddsIntel />} />
-            <Route path="/lab" element={<ResearchLab />} />
-            <Route path="/models" element={<ModelIntel />} />
+            <Route path="/models" element={<ModelResearch />} />
             <Route path="/paper" element={<PaperTrading />} />
             <Route path="/performance" element={<PerformanceCenter />} />
             <Route path="/automation" element={<AutomationPage />} />

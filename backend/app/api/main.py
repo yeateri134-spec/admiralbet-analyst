@@ -22,6 +22,7 @@ from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, Manual
 from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
 from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
 from ..data_collection.admiralbet import importer
+from ..data_collection.archive import complete_market, consensus
 from ..data_collection.coverage import closing_coverage, source_comparison
 from ..data_collection.store import latest_odds, upcoming_events
 from ..db import get_db
@@ -335,7 +336,7 @@ def overview():
     last_summary = _j(last["summary_json"], {}) if last else None
     perf = performance(db)
     models = db.query("SELECT sport, version, status, created_at, metrics_json, validation_json FROM model_versions "
-                      "WHERE status='active'")
+                      "WHERE status='active' AND sport='football'")
     from ..learning.paper import paper_stats
     ps = paper_stats(db)
     paper_settled = ps["n_settled"]
@@ -365,6 +366,7 @@ def overview():
         "feed": feed_status(db), "missing_prices_48h": len(tasks.missing_prices(db)),
         "upcoming_72h": tasks.upcoming_events_n(db), "upcoming_priced_72h": tasks.upcoming_priced_events(db),
         "automation": dashboard.automation_summary(db), "providers": dashboard.provider_summary(db),
+        "football": dashboard.football_counts(db, last_summary),
         "model_quality": dashboard.model_quality(db), "tracks": dashboard.tracks(db, perf, _real_bets(db)),
     }
 
@@ -374,7 +376,7 @@ def overview():
 def matches(hours: int = 72):
     db = get_db()
     out = []
-    for e in upcoming_events(db, hours):
+    for e in upcoming_events(db, hours, sport="football"):
         preds = db.query("SELECT market, selection, line, qualified, ev, confidence, data_quality, model_prob, odds "
                          "FROM predictions WHERE event_id=?", (e["id"],))
         mapping = db.one("SELECT * FROM event_mapping WHERE event_id=?", (e["id"],))
@@ -382,7 +384,11 @@ def matches(hours: int = 72):
         ref = db.one("SELECT at, price_status, payload_json FROM event_analyses WHERE event_id=? ORDER BY id DESC LIMIT 1",
                      (e["id"],))
         n_odds = len(latest_odds(db, e["id"]))
-        out.append({**e, "n_odds": n_odds, "analysed": bool(preds),
+        cons = consensus(db, e["id"])
+        rel = {r["reliability"]: r["n"] for r in db.query("SELECT reliability, COUNT(*) n FROM player_reports WHERE event_id=? "
+                                                          "GROUP BY reliability", (e["id"],))}
+        out.append({**e, "n_odds": n_odds, "analysed": bool(preds), "complete_market": complete_market(db, e["id"], cons),
+                    "reference_books": len(cons["books"]) if cons else 0, "player_reports": rel,
                     "price_status": "PRICED" if n_odds else "ADMIRALBET PRICE MISSING",
                     "reference": {**_j(ref["payload_json"], {}), "at": ref["at"]} if ref else None,
                     "mapped": bool(mapping), "n_qualified": sum(p["qualified"] for p in preds),
@@ -414,7 +420,7 @@ def match_detail(event_id: int):
 @app.get("/api/value-bets")
 def value_bets(qualified_only: bool = True, limit: int = 200):
     db = get_db()
-    sql = ("SELECT p.* FROM predictions p JOIN events e ON e.id=p.event_id WHERE e.status='scheduled' "
+    sql = ("SELECT p.* FROM predictions p JOIN events e ON e.id=p.event_id WHERE e.status='scheduled' AND e.sport='football' "
            "AND p.start_time >= strftime('%Y-%m-%dT%H:%M:%S','now')")
     if qualified_only:
         sql += " AND p.qualified=1"
@@ -559,8 +565,13 @@ def alerts_read():
 
 # ---------------------------------------------------------------- history / performance / backtests
 @app.get("/api/predictions")
-def predictions(status: str = Query("all"), qualified_only: bool = False, limit: int = 500, offset: int = 0):
+def predictions(status: str = Query("all"), qualified_only: bool = False, limit: int = 500, offset: int = 0,
+                sport: str = "football"):
+    """Football by default. sport=all also returns the stored predictions of the sports that are no longer analysed."""
     sql, params = "SELECT * FROM predictions WHERE 1=1", []
+    if sport != "all":
+        sql += " AND sport=?"
+        params.append(sport)
     if status == "settled":
         sql += " AND result IS NOT NULL"
     elif status == "open":
@@ -578,8 +589,8 @@ def perf():
 
 @app.get("/api/paper")
 def paper(limit: int = 500):
-    from ..learning.consensus_strategy import RULE_TEXT
-    from ..learning.paper import CONSENSUS_PRICE, STRATEGIES, paper_stats, shown_status
+    from ..learning.consensus_strategy import CLOSE_RULE_TEXT, RULE_TEXT
+    from ..learning.paper import CONSENSUS_PRICE, PREDICTED_CLOSE, STRATEGIES, paper_stats, shown_status
     db = get_db()
     rows = db.query("SELECT * FROM paper_bets ORDER BY id DESC LIMIT ?", (limit,))
     for r in rows:
@@ -587,6 +598,7 @@ def paper(limit: int = 500):
         r["context"] = _j(r.pop("context_json"), None)
     return {"stats": paper_stats(db), "bets": rows,
             "consensus": {"stats": paper_stats(db, strategy=CONSENSUS_PRICE), "rule": RULE_TEXT},
+            "predicted_close": {"stats": paper_stats(db, strategy=PREDICTED_CLOSE), "rule": CLOSE_RULE_TEXT},
             "note": "Paper bets are simulated, recorded before kick-off and never placed with any bookmaker."}
 
 
@@ -889,8 +901,7 @@ def import_template():
                    "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,X,,3.40,,,\n"
                    "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,2,,3.60,,,\n"
                    "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,3+,,1.85,,,\n"
-                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,0-2,,1.95,,,\n"
-                   "tennis,ATP Doha,2026-12-20 12:00,Alcaraz C.,Sinner J.,ML,1,,2.05,Hard,3,\n",
+                   "football,Premier League,2026-12-20 16:00,Arsenal,Chelsea,,0-2,,1.95,,,\n",
             "note": "Example rows only (format illustration) - replace with the odds you see on admiralbet.rs. "
                     "start_time and seen_at are Belgrade local time; seen_at (optional) is when you saw the price, "
                     "default now. Use '.' as decimal separator. Use Preview to check before storing."}

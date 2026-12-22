@@ -39,14 +39,14 @@ def _now() -> datetime:
 def upcoming_priced_events(db, hours: int = 72) -> int:
     lo = (_now() + timedelta(minutes=10)).isoformat()
     hi = (_now() + timedelta(hours=hours)).isoformat()
-    return db.one("SELECT COUNT(*) n FROM events e WHERE e.status='scheduled' AND e.start_time > ? AND "
+    return db.one("SELECT COUNT(*) n FROM events e WHERE e.status='scheduled' AND e.sport='football' AND e.start_time > ? AND "
                   "e.start_time <= ? AND EXISTS (SELECT 1 FROM odds_snapshots o WHERE o.event_id=e.id)",
                   (lo, hi))["n"]
 
 
 def upcoming_events_n(db, hours: int = 72) -> int:
     lo, hi = (_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()
-    return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND start_time > ? AND start_time <= ?",
+    return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND sport='football' AND start_time > ? AND start_time <= ?",
                   (lo, hi))["n"]
 
 
@@ -347,7 +347,7 @@ def _utc(t: str) -> datetime:
 def missing_prices(db, hours: float = 48) -> list[dict]:
     """Upcoming matches the app knows about for which no AdmiralBet price is stored."""
     rows = db.query("SELECT e.id, e.sport, e.league, e.home, e.away, e.start_time FROM events e WHERE e.status='scheduled' "
-                    "AND e.start_time > ? AND e.start_time <= ? AND NOT EXISTS (SELECT 1 FROM odds_snapshots o WHERE "
+                    "AND e.sport='football' AND e.start_time > ? AND e.start_time <= ? AND NOT EXISTS (SELECT 1 FROM odds_snapshots o WHERE "
                     "o.event_id=e.id AND o.withdrawn_at IS NULL) ORDER BY e.start_time",
                     ((_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()))
     return [{**r, "label": f"{r['home']} - {r['away']}"} for r in rows]

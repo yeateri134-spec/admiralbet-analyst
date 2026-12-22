@@ -54,7 +54,7 @@ def test_l6_event_board_shows_source_and_import_time(client, db):
     db.upsert_event("football", "SIM League", (now + timedelta(hours=2)).isoformat(), "Sim A", "Sim B",
                     "admiralbet_manual", "noodds")
     r = client.get("/api/event-board?hours=24").json()
-    assert r["live_scores"] is False and "Imported events only" in r["note"] and r["generated_at"]
+    assert r["live_scores"] is False and "Stored matches only" in r["note"] and r["generated_at"]
     up = {e["home"]: e for e in r["upcoming"]}
     e = up["Sim Home up"]
     assert e["source"] == "admiralbet_manual" and e["imported_at"]

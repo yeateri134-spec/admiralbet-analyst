@@ -132,7 +132,7 @@ def overview(db: Database, event_id: int, results=None, now: datetime | None = N
         status, text = "WORTH A LOOK", f"The model sees more in {NAMES[top]} than the market, and there is a checkable reason: {', '.join(support)}. {PAST}"
     else:
         status, text = "DIFFERENCE WITHOUT SUPPORT", (f"The model sees more in {NAMES[top]} than the market, "
-                                                       + (f"but {', '.join(against)} points the other way. " if against else "without a checkable reason. ") + PAST)
+                                                       + (f"but {' and '.join(x.lower() for x in against)} point the other way. " if against else "without a checkable reason. ") + PAST)
     return {"event_id": event_id, "home": ev["home"], "away": ev["away"], "league": ev["league"], "start_time": ev["start_time"],
             "status": status, "text": text, "selection": top if status in ("WORTH A LOOK", "DIFFERENCE WITHOUT SUPPORT") else None,
             "support": support, "against": against, "parts": parts, "analysed_at": a["at"] if a else None, "players": st,

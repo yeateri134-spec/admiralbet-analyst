@@ -1,6 +1,8 @@
 import { Link, useParams } from "react-router-dom";
 import { num, pct, signedPct, when } from "../../api";
 import { LineChart } from "../../components/Charts";
+import { GoalMarkets } from "../analytics/History";
+import { SignalParts } from "../football/Intelligence";
 import { PriceBadge, ReferenceTable } from "../../components/Feed";
 import { Badge, Empty, ErrorBox, ExplainButton, Loading, Meter, Page, QualBadge, SaveButton, Section, useApi } from "../../components/ui";
 
@@ -24,9 +26,10 @@ function Provenance({ eventId }: { eventId: number }) {
 function Sources({ eventId }: { eventId: number }) {
   const { data, error } = useApi<any>(`/matches/${eventId}/sources`, [eventId]);
   if (error) return <ErrorBox error={error} />;
+  if (data && !data.rows.length) return null;                      // the archive below says that no AdmiralBet price is stored
   return (
     <Section title="Sources: AdmiralBet vs reference consensus"
-      actions={data ? <span className="tiny muted">{data.reference ? `reference collected ${when(data.reference.collected_at)}` : "no reference consensus stored"}</span> : undefined}>
+      actions={data ? <span className="tiny muted">{!data.reference ? "no prices of other bookmakers stored" : data.reference.collected_at ? `other bookmakers as of ${when(data.reference.collected_at)}` : "published market average"}</span> : undefined}>
       {!data ? <Loading /> : !data.rows.length ? <Empty>No AdmiralBet prices for this event.</Empty> : (
         <div className="table-wrap"><table>
           <thead><tr><th>Selection</th><th className="num">AdmiralBet odds</th><th>Seen</th><th>Import</th><th className="num">AdmiralBet fair</th>
@@ -36,12 +39,19 @@ function Sources({ eventId }: { eventId: number }) {
               <td className="tiny">{when(r.captured_at)}{r.last_seen_at !== r.captured_at ? <div className="muted">last seen {when(r.last_seen_at)}</div> : null}</td>
               <td className="tiny muted">{r.import_id ? `#${r.import_id}` : r.source}</td>
               <td className="num">{r.admiralbet_fair_prob != null ? pct(r.admiralbet_fair_prob) : "—"}</td>
-              <td className="num">{r.reference_prob != null ? `${pct(r.reference_prob)} (${r.reference_books})` : "—"}</td>
+              <td className="num">{r.reference_prob != null ? `${pct(r.reference_prob)} (${r.reference_books ? `${r.reference_books} books` : "average"})` : "—"}</td>
               <td className="num">{r.difference_pp != null ? signedPct(r.difference_pp) : "—"}</td>
               <td><Badge kind={r.status === "conflict" ? "bad" : r.status === "agree" ? "good" : ""}>{r.status}</Badge></td></tr>))}
           </tbody></table></div>)}
       {data && <div className="tiny muted" style={{ marginTop: 8 }}>{data.note} Conflict threshold: {pct(data.conflict_threshold_pp, 0)} points.</div>}
     </Section>);
+}
+
+/** Every kind of information about a football match, each with the evidence behind it. */
+function Picture({ eventId }: { eventId: number }) {
+  const { data, error } = useApi<any>(`/intel/events/${eventId}`, [eventId]);
+  if (error) return <ErrorBox error={error} />;
+  return <Section title="What is known about this match">{!data ? <Loading /> : <SignalParts o={data} />}</Section>;
 }
 
 /** Everything the archive knows about the prices: opening, now, closing, margin, and where each number came from. */
@@ -97,12 +107,14 @@ export default function MatchAnalysis() {
     (groups[k] = groups[k] || []).push(s);
   }
   return (
-    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · found by: {e.source}</>}
-      actions={<><Link to="/research" className="btn small">← All matches</Link><SaveButton kind="match" refId={e.id} title={`${e.label} (${e.league || e.sport})`} /></>}>
+    <Page title={e.label} sub={<>{e.sport} · {e.league || "—"} · {when(e.start_time)} · found by {e.source.replace(/_/g, " ")}</>}
+      actions={<><Link to="/matches" className="btn small">← All matches</Link><SaveButton kind="match" refId={e.id} title={`${e.label} (${e.league || e.sport})`} /></>}>
       {!preds.length && !ref0 && <div className="banner warn">This event has not been analysed (skipped or no analysis run). See the last run's skip reasons on the Dashboard.</div>}
       {ref0 && <div style={{ marginBottom: 14 }}><Section title="Reference analysis" actions={<><PriceBadge status={ref0.price_status} /><span className="tiny muted">{when(ref0.at)}</span></>}>
         {ref0.price_status === "ADMIRALBET PRICE MISSING" && <div className="banner warn">No AdmiralBet price is known for this match, so its value cannot be judged. NO BET.</div>}
         <ReferenceTable r={ref0} /></Section></div>}
+      {e.sport === "football" && <div style={{ marginBottom: 14 }}><Picture eventId={e.id} /></div>}
+      {e.sport === "football" && ref0?.goal_markets && <div style={{ marginBottom: 14 }}><Section title="Goal markets"><GoalMarkets g={ref0.goal_markets} /></Section></div>}
       {p0 && (
         <div className="grid g4">
           <div className="card tile"><div className="label">Model confidence</div><div className="value"><Meter value={p0.confidence} /></div></div>

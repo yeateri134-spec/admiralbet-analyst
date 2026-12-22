@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { num, pct, signedPct, when } from "../../api";
-import { Badge, ErrorBox, ExplainButton, ExportButton, GateList, GradeBadge, Loading, Meter, NoBet, Page, QualBadge, Tabs, useApi } from "../../components/ui";
+import { Badge, Empty, ErrorBox, ExplainButton, ExportButton, GateList, GradeBadge, Loading, Meter, NoBet, Page, QualBadge, Section, Tabs, useApi } from "../../components/ui";
 
 function EvRange({ p }: { p: any }) {
   const iv = p.reasons?.uncertainty?.ev_interval;
@@ -18,7 +18,7 @@ function Table({ items, showStatus }: { items: any[]; showStatus?: boolean }) {
           <th className="num">Adjusted <span className="muted">(low end)</span></th><th className="num">EV</th><th className="num">Cons. EV <span className="muted">(range)</span></th><th>Evidence</th><th>Scores (0–100)</th><th>Status</th></tr></thead>
         <tbody>{items.map((p) => (<Fragment key={p.id}>
           <tr>
-            <td><Link to={`/research/${p.event_id}`}><b>{p.event_label}</b></Link><div className="tiny muted">{p.sport} · {p.league} · {when(p.start_time)}</div></td>
+            <td><Link to={`/research/${p.event_id}`}><b>{p.event_label}</b></Link><div className="tiny muted">{p.league} · {when(p.start_time)}</div></td>
             <td>{p.selection_label}{(p.reasons?.notes || []).some((n: string) => n.startsWith("UNVALIDATED")) && <div><Badge kind="warn">unvalidated</Badge></div>}</td>
             <td className="num">{num(p.odds)}<div className="tiny muted">{pct(p.implied_prob)}</div></td><td className="num">{pct(p.model_prob)}</td>
             <td className="num">{pct(p.adjusted_prob)}<div className="tiny muted">{p.conservative_prob == null ? "—" : pct(p.conservative_prob)}</div></td>
@@ -44,6 +44,23 @@ function Table({ items, showStatus }: { items: any[]; showStatus?: boolean }) {
   );
 }
 
+const NAME: Record<string, string> = { "1": "Home win", X: "Draw", "2": "Away win" };
+
+/** From which AdmiralBet price the paper rule would look at a selection. A price to compare, not a tip. */
+function Watch() {
+  const { data, error } = useApi<any[]>("/matches?hours=168");
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  const rows = data.filter((m) => m.reference?.rows?.some((r: any) => r.watch_from_odds));
+  return (<Section title={<>Prices to compare on AdmiralBet <span className="tiny muted">· {rows.length} matches</span></>}>
+    <div className="banner warn">⚠ Not a recommendation. A price above these odds was better than the closing price on average in past matches, but a profit is not proven. The app records such prices only on paper.</div>
+    {!rows.length ? <Empty>No match with prices of at least 3 other bookmakers.</Empty> : (<div className="table-wrap"><table>
+      <thead><tr><th>Match</th>{["1", "X", "2"].map((k) => <th key={k} className="num">{NAME[k]}: fair odds / worth a look from</th>)}</tr></thead>
+      <tbody>{rows.map((m) => (<tr key={m.id}><td><Link to={`/research/${m.id}`}><b>{m.home} – {m.away}</b></Link><div className="tiny muted">{m.league} · {when(m.start_time)}</div></td>
+        {["1", "X", "2"].map((k) => { const r = m.reference.rows.find((x: any) => x.selection === k); return <td key={k} className="num">{r?.watch_from_odds ? <><span className="muted">{num(r.consensus_fair_odds)}</span> / <b>{num(r.watch_from_odds)}</b></> : "—"}</td>; })}</tr>))}</tbody></table></div>)}
+  </Section>);
+}
+
 export default function ValueBets() {
   const [tab, setTab] = useState("qualified");
   const { data: q, error } = useApi(`/value-bets?qualified_only=${tab !== "all"}`, [tab === "all"]);
@@ -51,13 +68,13 @@ export default function ValueBets() {
   const items: any[] = tab === "singles" ? views?.best_singles || [] : tab === "value" ? views?.best_value || [] : q?.items || [];
   const loading = (tab === "singles" || tab === "value") ? !views : !q;
   return (
-    <Page title="Value Bets" sub="Selections whose estimated probability beats AdmiralBet's price after the market blend, ranked by the EV at the conservative probability (expected log growth at full Kelly)."
+    <Page title="Value Research" sub="Selections whose estimated probability beats AdmiralBet's price after the market blend, ranked by the EV at the conservative probability (expected log growth at full Kelly)."
       actions={<ExportButton dataset="value_bets" />}>
-      <Tabs value={tab} onChange={setTab} tabs={[["qualified", "Qualified"], ["singles", "Best singles"], ["value", "Best value"], ["all", "All evaluated (with reasons)"]]} />
+      <Tabs value={tab} onChange={setTab} tabs={[["qualified", "Qualified"], ["singles", "Best singles"], ["value", "Best value"], ["all", "All evaluated (with reasons)"], ["watch", "Prices to compare"]]} />
       {tab === "singles" && <div className="sub" style={{ marginBottom: 10 }}>The strongest qualified selection per event (one per match), ranked by conservative EV.</div>}
       {tab === "value" && <div className="sub" style={{ marginBottom: 10 }}>All qualified selections, ranked by conservative EV. Higher EV usually comes with higher odds and more variance.</div>}
       <ErrorBox error={error} />
-      {loading ? <Loading /> : items.length === 0 ? <NoBet /> : <Table items={items} showStatus={tab === "all"} />}
+      {tab === "watch" ? <Watch /> : loading ? <Loading /> : items.length === 0 ? <NoBet /> : <Table items={items} showStatus={tab === "all"} />}
     </Page>
   );
 }

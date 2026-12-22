@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { num, pct, post, signedPct, when } from "../../api";
 import ImportOdds from "../../components/ImportOdds";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, Tabs, Tile, useApi } from "../../components/ui";
@@ -11,13 +11,13 @@ function Intel({ hours }: { hours: number }) {
   const s = data.summary;
   return (<>
     <div className="grid g4">
-      <Tile label="Events with AdmiralBet prices" value={s.events} />
+      <Tile label="Matches with AdmiralBet prices" value={`${s.with_admiralbet} of ${s.events}`} />
       <Tile label="Average AdmiralBet margin" small={s.avg_margin == null} value={s.avg_margin == null ? "Insufficient Data" : pct(s.avg_margin, 2)}
         hint={`${s.markets_with_margin} complete markets (all outcomes priced)`} />
-      <Tile label="Events with reference consensus" value={s.with_reference} hint="The Odds API (Data Providers); never shown as AdmiralBet odds" />
+      <Tile label="Matches with a market consensus" value={s.with_reference} hint="at least 3 other bookmakers; never shown as AdmiralBet odds" />
     </div>
-    {!data.events.length ? <Section title="Markets" style={{ marginTop: 14 }}><Empty>No upcoming events with AdmiralBet prices. Use the Import tab.</Empty></Section> :
-      data.events.map((e: any) => (
+    {!s.with_admiralbet ? <Section title="Markets" style={{ marginTop: 14 }}><Empty>No upcoming match has an AdmiralBet price. Enter prices in the Import tab or connect the feed in Data Providers.</Empty></Section> :
+      data.events.filter((e: any) => e.markets.length).map((e: any) => (
         <Section key={e.id} style={{ marginTop: 14 }} title={<><Link to={`/research/${e.id}`}>{e.label}</Link> <span className="tiny muted">· {e.sport} · {e.league || "—"} · {when(e.start_time)}</span></>}
           actions={e.reference ? <span className="tiny muted">reference: {e.reference.length} book(s), collected {when(e.reference_collected_at)}</span> : <span className="tiny muted">no reference consensus</span>}>
           <div className="table-wrap"><table>
@@ -38,6 +38,28 @@ function Intel({ hours }: { hours: number }) {
   </>);
 }
 
+const NAME: Record<string, string> = { "1": "home", X: "draw", "2": "away" };
+const pts = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}`;
+
+/** Where the other bookmakers moved since the first stored price, and where the closing price is expected. */
+function OtherBooks({ hours }: { hours: number }) {
+  const { data, error } = useApi(`/odds/intel?hours=${hours}`, [hours]);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  const rows = data.events.filter((e: any) => e.market_move || e.expected_close)
+    .map((e: any) => ({ ...e, top: e.market_move ? Math.max(...Object.values(e.market_move.change as Record<string, number>).map(Math.abs)) : 0 })).sort((a: any, b: any) => b.top - a.top);
+  return (<Section title={<>Other bookmakers, 1X2 <span className="tiny muted">· {rows.length} matches</span></>}>
+    {!rows.length ? <Empty>No prices of other bookmakers are stored for this period.</Empty> : (<div className="table-wrap"><table>
+      <thead><tr><th>Match</th><th className="num">Bookmakers</th><th>First and last price stored</th><th className="num">Move, points 1 / X / 2</th><th className="num">Average now 1 / X / 2</th><th className="num">Expected change to the close</th></tr></thead>
+      <tbody>{rows.map((e: any) => { const m = e.market_move, c = e.expected_close; return (<tr key={e.id}><td><Link to={`/research/${e.id}`}>{e.label}</Link><div className="tiny muted">{e.league || "—"} · {when(e.start_time)}</div></td>
+        <td className="num">{m?.books ?? "—"}</td><td className="tiny">{m ? <>{when(m.since)}<br />{when(m.until)}</> : "—"}</td>
+        <td className="num">{m ? ["1", "X", "2"].map((k) => <span key={k} title={NAME[k]} className={m.change[k] >= 0.015 ? "pos" : m.change[k] <= -0.015 ? "neg" : "muted"}>{pts(m.change[k])}{k !== "2" ? " / " : ""}</span>) : "—"}</td>
+        <td className="num">{c ? ["1", "X", "2"].map((k) => (c.average[k] * 100).toFixed(1)).join(" / ") : "—"}</td>
+        <td className="num muted">{c ? ["1", "X", "2"].map((k) => pts(c.probs[k] - c.average[k])).join(" / ") : "—"}</td></tr>); })}</tbody></table></div>)}
+    <div className="tiny muted" style={{ marginTop: 8 }}>Probabilities without the margin, in percentage points. The expected close is a candidate model: on 41,972 past matches it was slightly but reliably closer to the result than the average price, and it explains under 1% of the movement. Profit from it is not proven. A move shows that the market changed its mind, not why.</div>
+  </Section>);
+}
+
 function Moves() {
   const { data, error, reload } = useApi("/odds-monitor");
   if (error) return <ErrorBox error={error} />;
@@ -45,7 +67,7 @@ function Moves() {
   return (<>
     <div className="banner info">ℹ {data.note}</div>
     <Section title="Significant line movements (≥5%)" actions={<button className="btn small" onClick={async () => { await post("/alerts/read"); reload(); }}>Mark alerts read</button>}>
-      {data.moves.length === 0 ? <Empty>No significant moves among upcoming events. Movement needs at least two snapshots (import again later, or periodic refresh).</Empty> : (
+      {data.moves.length === 0 ? <Empty>No significant moves among upcoming matches. Movement needs at least two snapshots (import again later, or periodic refresh).</Empty> : (
         <div className="table-wrap"><table>
           <thead><tr><th>Event</th><th>Market</th><th>Selection</th><th className="num">Opening</th><th className="num">Previous</th><th className="num">Current</th><th className="num">Last step</th><th className="num">Since open</th></tr></thead>
           <tbody>{data.moves.map((m: any, i: number) => (
@@ -95,14 +117,15 @@ function Closing() {
 }
 
 export default function OddsIntel() {
-  const [tab, setTab] = useState("intel");
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get("tab") || "books", setTab = (t: string) => setSp({ tab: t });
   const [hours, setHours] = useState(72);
   return (
-    <Page title="Odds Intelligence" sub="AdmiralBet prices, margins, line movement and a cross-check against other bookmakers' consensus."
-      actions={tab === "intel" ? <select value={hours} onChange={(e) => setHours(+e.target.value)}>
+    <Page title="Market Movement" sub="AdmiralBet prices and margins, the moves of other bookmakers, the expected closing price and the import of AdmiralBet odds."
+      actions={tab === "intel" || tab === "books" ? <select value={hours} onChange={(e) => setHours(+e.target.value)}>
         <option value={24}>Next 24h</option><option value={72}>Next 72h</option><option value={168}>Next 7 days</option></select> : undefined}>
-      <Tabs value={tab} onChange={setTab} tabs={[["intel", "Markets & margins"], ["moves", "Movements & alerts"], ["closing", "Closing capture"], ["import", "Import AdmiralBet odds"]]} />
-      {tab === "intel" ? <Intel hours={hours} /> : tab === "moves" ? <Moves /> : tab === "closing" ? <Closing /> : <ImportOdds />}
+      <Tabs value={tab} onChange={setTab} tabs={[["books", "Other bookmakers"], ["intel", "AdmiralBet markets"], ["moves", "AdmiralBet moves & alerts"], ["closing", "Closing capture"], ["import", "Import AdmiralBet odds"]]} />
+      {tab === "books" ? <OtherBooks hours={hours} /> : tab === "intel" ? <Intel hours={hours} /> : tab === "moves" ? <Moves /> : tab === "closing" ? <Closing /> : <ImportOdds />}
     </Page>
   );
 }

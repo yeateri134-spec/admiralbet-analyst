@@ -3,11 +3,11 @@ import { LineChart } from "../../components/Charts";
 import { Link } from "react-router-dom";
 import { Badge, ErrorBox, ExportButton, Loading, Page, Tile, useApi } from "../../components/ui";
 
-function Consensus({ c }: { c: any }) {
+function OtherStrategy({ c, n }: { c: any; n: string }) {
   const s = c.stats, on = !!s.flat;
   return (
     <div className="card" style={{ marginTop: 14 }}>
-      <div className="card-head"><h2>Second strategy: {s.strategy_name}</h2><Badge kind="warn">{s.validation.status}</Badge></div>
+      <div className="card-head"><h2>{n} strategy: {s.strategy_name}</h2><Badge kind="warn">{s.validation.status}</Badge></div>
       <div className="tiny muted" style={{ marginBottom: 10 }}>Rule, fixed in advance: {c.rule} It never creates a recommendation or a ticket, and its results never count for the validation of the model strategy above.</div>
       <div className="grid g4">
         <Tile label="Recorded" value={s.n_total} hint={`${s.n_open} open${s.n_awaiting_result ? `, ${s.n_awaiting_result} awaiting a verified result` : ""}`} />
@@ -34,7 +34,7 @@ export default function PaperTrading() {
     <Page title="Paper Trading"
       sub="The best selection of each event (one per match and strategy) is frozen at least 10 minutes before kick-off in a hash-chained ledger and settled automatically. Nothing is ever placed with a bookmaker."
       actions={<><span className="label-strip sim">Simulated · not money</span><ExportButton dataset="paper_bets" /></>}>
-      {cov?.needed_now > 0 && <div className="banner warn">⚠ {cov.needed_now} event(s) with an open paper bet or qualified selection start soon without a price seen in the closing window. Import the current AdmiralBet prices now, otherwise their CLV cannot be measured: <Link to="/odds">Odds Intelligence → Closing capture</Link>.</div>}
+      {cov?.needed_now > 0 && <div className="banner warn">⚠ {cov.needed_now} event(s) with an open paper bet or qualified selection start soon without a price seen in the closing window. Import the current AdmiralBet prices now, otherwise their CLV cannot be measured: <Link to="/market?tab=closing">Market Movement → Closing capture</Link>.</div>}
       <div className="banner info">ℹ {data.note} Stakes: flat 1 unit, and a separate fractional-Kelly track on a notional 100-unit bank.</div>
       <div className="grid g4">
         <Tile label="Recorded paper bets" value={s.n_total} hint={`${s.n_open} open · ${s.n_void} void${s.n_awaiting_result ? ` · ${s.n_awaiting_result} awaiting a verified result` : ""}`} />
@@ -71,7 +71,8 @@ export default function PaperTrading() {
               yFmt={(v) => v.toFixed(1)} xFmt={(v) => `#${v}`} yLabel="bank units" /></div>
         </div>
       )}
-      {data.consensus && <Consensus c={data.consensus} />}
+      {data.consensus && <OtherStrategy c={data.consensus} n="Second" />}
+      {data.predicted_close && <OtherStrategy c={data.predicted_close} n="Third" />}
       <div className="card" style={{ marginTop: 14 }}>
         <h2>Ledger (latest {bets.length})</h2>
         {bets.length === 0 ? <div className="muted">No paper bets yet. They are recorded automatically when the daily analysis finds qualified selections.</div> :
@@ -81,7 +82,7 @@ export default function PaperTrading() {
             <tbody>{bets.map((b) => (
               <tr key={b.id}>
                 <td className="tiny">{String(b.start_time).slice(0, 16).replace("T", " ")}</td>
-                <td>{b.event_label}<div className="tiny muted">{b.sport} · {b.league} · {b.strategy === "model_value" ? "model" : "consensus"} strategy</div></td>
+                <td>{b.event_label}<div className="tiny muted">{b.sport} · {b.league} · {b.strategy === "model_value" ? "model" : b.strategy === "consensus_price" ? "consensus" : "expected close"} strategy</div></td>
                 <td>{b.market} {b.selection}{b.line != null ? ` ${b.line}` : ""}</td>
                 <td className="num">{num(b.odds_taken)}</td>
                 <td className="num">{pct(b.adjusted_prob)}</td>

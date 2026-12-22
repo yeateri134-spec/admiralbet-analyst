@@ -71,7 +71,7 @@ export default function PerformanceCenter() {
   const p = data.paper.stats, r = data.real.stats, t = data.tracked.stats;
   const pOk = !!p.flat, tOk = t.status === "ok";
   return (
-    <Page title="Performance Center" sub="Four separate records. Simulated results are never added to, or shown as, real money."
+    <Page title="Performance Center" sub="Separate records for real, paper, backtest and tracked results. Simulated results are never added to, or shown as, real money."
       actions={<><ExportButton dataset="real_bets" label="Export real bets" /><ExportButton dataset="paper_bets" label="Export paper bets" /></>}>
       <Section title={<><span className="label-strip real">Real · actual money</span></>}>
         <div className="tiny muted" style={{ marginBottom: 10 }}>{data.real.label}</div>
@@ -101,12 +101,19 @@ export default function PerformanceCenter() {
         </div>}
       </Section>
 
-      <Section title={<span className="label-strip bt">Backtest · simulated on history · not money</span>} actions={<Link to="/lab">Research Lab →</Link>}>
+      <Section title={<span className="label-strip sim">Paper · rules without a model · not money</span>}>
+        <table><thead><tr><th>Strategy</th><th className="num">Recorded</th><th className="num">Settled</th><th className="num">Yield (95% CI)</th><th className="num">CLV</th><th>Status</th></tr></thead>
+          <tbody>{[data.paper_consensus, data.paper_predicted_close].filter(Boolean).map((x: any) => (<tr key={x.stats.strategy}><td>{x.stats.strategy_name}<div className="tiny muted">{x.rule}</div></td><td className="num">{x.stats.n_total}</td><td className="num">{x.stats.n_settled}</td>
+            <td className="num">{x.stats.flat ? <>{signedPct(x.stats.flat.yield)}<div className="tiny muted">{signedPct(x.stats.flat.yield_ci95[0])} … {signedPct(x.stats.flat.yield_ci95[1])}</div></> : INSUFFICIENT}</td>
+            <td className="num">{x.stats.clv?.mean != null ? signedPct(x.stats.clv.mean) : "—"}</td><td><Badge kind={x.stats.validation.status === "NOT VALIDATED" ? "warn" : "good"}>{x.stats.validation.status}</Badge></td></tr>))}</tbody></table>
+      </Section>
+
+      <Section title={<span className="label-strip bt">Backtest · simulated on history · not money</span>} actions={<Link to="/models?tab=backtests">Model Research →</Link>}>
         <div className="tiny muted" style={{ marginBottom: 10 }}>{data.backtest.label}</div>
         {!data.backtest.runs.length ? <Empty>No backtests yet.</Empty> : (
           <table><thead><tr><th>Sport</th><th>Model</th><th>Run</th><th>Headline metrics</th></tr></thead>
             <tbody>{data.backtest.runs.map((b: any) => (
-              <tr key={b.id}><td style={{ textTransform: "capitalize" }}>{b.sport}</td><td className="mono tiny">{b.model_version}</td><td className="tiny">#{b.id} · {when(b.created_at)}</td>
+              <tr key={b.id}><td style={{ textTransform: "capitalize" }}>{b.sport}{b.sport !== "football" && <div className="tiny muted">archive</div>}</td><td className="mono tiny">{b.model_version}</td><td className="tiny">#{b.id} · {when(b.created_at)}</td>
                 <td className="tiny">{Object.entries(b.metrics || {}).filter(([, v]) => isNum(v)).slice(0, 5)
                   .map(([k, v]: any) => `${k.replace(/_/g, " ")} ${Number.isInteger(v) ? v : Math.abs(v) < 1 ? num(v, 4) : num(v, 1)}`).join(" · ") || "—"}
                   {b.metrics?.verdict && <div className="muted">{b.metrics.verdict}</div>}</td></tr>))}

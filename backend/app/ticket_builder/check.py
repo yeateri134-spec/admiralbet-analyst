@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..data_collection.archive import consensus
+from ..data_collection.archive import consensus, goal_prices
 from ..data_collection.store import latest_odds
 from ..db import Database
 from ..domain import MARKETS, selection_label
@@ -78,13 +78,13 @@ def check(db: Database, selections: list[dict]) -> dict:
         groups.setdefault(x["event_id"], []).append(x)
     notes, refused, joint, units = [], [], {}, []
     for eid, g in groups.items():
-        cons = (consensus(db, eid) or {}).get("consensus")
+        cons = goal_prices(db, eid, consensus(db, eid))
         M = score_matrix(cons)
         masks = [sd.selection_mask(x["market"], x["selection"], x["line"]) for x in g]
         for x, m in zip(g, masks):
             direct = (cons or {}).get((x["market"], x["selection"], x["line"]))
             x["market_prob"] = direct["prob"] if direct else float(M[m].sum()) if M is not None else None
-            x["market_prob_basis"] = None if x["market_prob"] is None else "consensus of other bookmakers" if direct else "derived from their 1X2 and over/under 2.5"
+            x["market_prob_basis"] = None if x["market_prob"] is None else direct.get("basis", "consensus of other bookmakers") if direct else "derived from their 1X2 and over/under 2.5"
         if len(g) == 1:
             joint[eid] = g[0]["market_prob"]
         elif M is None:
@@ -97,7 +97,7 @@ def check(db: Database, selections: list[dict]) -> dict:
             joint[eid] = both
             if both <= 0:
                 refused.append(f"{g[0]['event']}: these selections cannot all win.")
-            notes.append(f"{g[0]['event']}: all {len(g)} selections together {both:.1%}. Multiplying them as if independent would give {alone:.1%}.")
+            notes.append(f"{g[0]['event']}: the {len(g)} selections together {both:.1%}. Multiplying them as if independent would give {alone:.1%}.")
         units.append(g[0])
     if any(v is None for v in joint.values()) and not refused:
         refused += [f"{groups[e][0]['event']}: no complete prices of other bookmakers, so the market probability is unknown." for e, v in joint.items() if v is None]

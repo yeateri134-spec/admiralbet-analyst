@@ -13,7 +13,7 @@ const FIELDS: Field[] = [
   { key: "automation.odds_watch_minutes", label: "Odds & event monitoring: every N minutes (0 = off, min 5)", hint: "Local checks only, no external call." },
   { key: "automation.settlement_hours", label: "Results & settlement: every N hours (0 = off)", hint: "Downloads results only when a finished match is waiting." },
   { key: "automation.health_hours", label: "Provider checks: every N hours (0 = off)", hint: "Only providers you enabled with a key." },
-  { key: "automation.research_days", label: "Research Lab checks: every N days (0 = off)", hint: "Drift check and market study, only when there are new matches." },
+  { key: "automation.research_days", label: "Research checks: every N days (0 = off)", hint: "Drift check and market study, only when there are new matches." },
   { key: "automation.candidate_days", label: "Candidate model: every N days (0 = off)", hint: "Trained for comparison only. It is never activated automatically." },
   { key: "automation.daily_report", label: "Daily report", type: "bool" },
   { key: "automation.report_hour", label: "Daily report hour (Europe/Belgrade, 0–23)" },
@@ -184,7 +184,7 @@ function Notifications({ refreshKey }: { refreshKey: number }) {
 
 const TASK_NAME: Record<string, string> = {
   provider_health: "Provider checks", fixtures: "Match discovery", admiralbet_feed: "AdmiralBet prices", data_refresh: "Results and statistics", settlement: "Settlement",
-  analysis: "Analysis", odds_watch: "Monitoring", daily_report: "Daily report", research: "Research Lab",
+  analysis: "Analysis", odds_watch: "Monitoring", daily_report: "Daily report", research: "Research",
 };
 
 function Background({ b, onChange }: { b: any; onChange: () => void }) {

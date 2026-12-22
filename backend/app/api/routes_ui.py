@@ -16,11 +16,13 @@ from ..agents import llm_explainer
 from ..config import CONFIG
 from ..core.pdf import Report
 from ..data_collection.admiralbet.providers import MODELLED_SPORTS, OTHER_SPORTS
+from ..data_collection.archive import consensus
 from ..data_collection.store import upcoming_events
 from ..db import get_db, utcnow
 from ..domain import COMPLETE_MARKETS, MARKETS, selection_label
-from ..learning.consensus_strategy import RULE_TEXT
-from ..learning.paper import CONSENSUS_PRICE, paper_stats
+from ..intelligence.signals import market_moves
+from ..learning.consensus_strategy import CLOSE_RULE_TEXT, RULE_TEXT, expected_close
+from ..learning.paper import CONSENSUS_PRICE, PREDICTED_CLOSE, paper_stats
 from ..learning.reports import INSUFFICIENT, benjamini_hochberg, performance
 from ..learning.settlement import AWAITING_DAYS, why_no_result
 from ..pipeline import context
@@ -107,7 +109,7 @@ def sport_view(sport: str, hours: int = 168):
 # ------------------------------------------------------------------------------------------- event board
 @router.get("/api/event-board")
 @router.get("/api/live")      # pre-0.3.0 path kept so old bookmarks/scripts keep working (audit L6)
-def event_board(hours: int = 24):
+def event_board(hours: int = 24, sport: str = "football"):
     """Event board by kick-off time for imported events (audit L6: formerly "Live Sports"). No live-score feed is
     connected: 'in progress' means the scheduled start has passed (up to 3 hours ago) and no result has been
     settled yet. Every row carries where the event came from and when it, and its latest odds, were imported."""
@@ -131,17 +133,20 @@ def event_board(hours: int = 24):
 
     started = db.query("SELECT id, sport, league, start_time, home, away, status, source, created_at AS imported_at FROM events WHERE status='scheduled' "
                        "AND start_time <= strftime('%Y-%m-%dT%H:%M:%S','now') AND start_time > "
-                       "strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') ORDER BY start_time")
+                       "strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') AND sport=? ORDER BY start_time", (sport,))
     awaiting = db.query("SELECT id, sport, league, start_time, home, away, status, source, created_at AS imported_at FROM events WHERE status='scheduled' "
                         "AND start_time <= strftime('%Y-%m-%dT%H:%M:%S','now','-3 hours') AND start_time > "
-                        "strftime('%Y-%m-%dT%H:%M:%S','now',?) ORDER BY start_time DESC LIMIT 200", (f"-{AWAITING_DAYS} days",))
+                        "strftime('%Y-%m-%dT%H:%M:%S','now',?) AND sport=? ORDER BY start_time DESC LIMIT 200",
+                        (f"-{AWAITING_DAYS} days", sport))
     for e in awaiting:
         e["awaiting_reason"] = why_no_result(db, e)
     upcoming = [{**{k: e[k] for k in ("id", "sport", "league", "start_time", "home", "away", "status", "source")},
-                 "imported_at": e["created_at"]} for e in upcoming_events(db, hours)]
+                 "imported_at": e["created_at"]} for e in upcoming_events(db, hours, sport=sport)]
     return {"in_progress": enrich(started), "upcoming": enrich(upcoming), "awaiting_result": enrich(awaiting),
+            "stored_ahead": db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND sport=? AND start_time > "
+                                   "strftime('%Y-%m-%dT%H:%M:%S','now')", (sport,))["n"],
             "live_scores": False, "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "note": "Imported events only. No live-score provider is connected, so scores and in-play odds are not "
+            "note": "Stored matches only. No live-score provider is connected, so scores and in-play odds are not "
                     "shown. 'In progress' is based on the scheduled start time. Results arrive when finished events "
                     "are settled."}
 
@@ -167,8 +172,8 @@ def search(q: str = ""):
 @router.get("/api/odds/intel")
 def odds_intel(hours: int = 72):
     db = get_db()
-    out, margins, with_ref = [], [], 0
-    for e in upcoming_events(db, hours):
+    out, margins, with_ref, with_ab = [], [], 0, 0
+    for e in upcoming_events(db, hours, sport="football"):
         snaps = db.query("SELECT market, selection, line, odds, captured_at FROM odds_snapshots WHERE event_id=? "
                          "ORDER BY captured_at, id", (e["id"],))
         sel: dict[tuple, dict] = {}
@@ -184,6 +189,11 @@ def odds_intel(hours: int = 72):
             with_ref += 1
             for m, s_, ln, prob, nb, spread in ref[0]["payload"]["consensus"]:
                 cons[(m, s_, ln)] = (prob, nb)
+        else:                                     # The Odds API is optional; the archive has the other bookmakers too
+            c = consensus(db, e["id"])
+            with_ref += bool(c)
+            cons = {k: (v["prob"], v["n_books"]) for k, v in (c or {}).get("consensus", {}).items()}
+        with_ab += bool(sel)
         mk: dict[tuple, list] = {}
         for d in sel.values():
             d["movement_pct"] = round((d["current"] / d["opening"] - 1) * 100, 2)
@@ -204,8 +214,9 @@ def odds_intel(hours: int = 72):
         out.append({"id": e["id"], "label": e["label"], "sport": e["sport"], "league": e["league"],
                     "start_time": e["start_time"], "markets": markets,
                     "reference": ref[0]["payload"]["books"] if ref else None,
-                    "reference_collected_at": ref[0]["collected_at"] if ref else None})
-    return {"events": out, "summary": {"events": len(out), "with_reference": with_ref,
+                    "reference_collected_at": ref[0]["collected_at"] if ref else None,
+                    "market_move": market_moves(db, e["id"]), "expected_close": expected_close(db, e["id"])})
+    return {"events": out, "summary": {"events": len(out), "with_admiralbet": with_ab, "with_reference": with_ref,
                                        "avg_margin": float(np.mean(margins)) if margins else None,
                                        "markets_with_margin": len(margins)}}
 
@@ -214,7 +225,7 @@ def odds_intel(hours: int = 72):
 @router.get("/api/value/views")
 def value_views(limit: int = 10):
     now = datetime.now(timezone.utc).isoformat()
-    rows = [_pred(p) for p in get_db().query("SELECT * FROM predictions WHERE qualified=1 AND result IS NULL AND "
+    rows = [_pred(p) for p in get_db().query("SELECT * FROM predictions WHERE qualified=1 AND sport='football' AND result IS NULL AND "
                                              "start_time > ? ORDER BY start_time", (now,))]
     def cons(p):   # conservative ranking (audit phase 4); rows from before phase 4 have no conservative EV
         return (-9.0 if p.get("ev_conservative") is None else p["ev_conservative"], p["ev"])
@@ -269,6 +280,9 @@ def performance_center():
         "paper_consensus": {"label": "PAPER - second strategy (AdmiralBet price above the market consensus), measured "
                                      "separately. Not money.",
                             "rule": RULE_TEXT, "stats": paper_stats(db, strategy=CONSENSUS_PRICE)},
+        "paper_predicted_close": {"label": "PAPER - third strategy (AdmiralBet price above the expected closing price), measured "
+                                           "separately. Not money.",
+                                  "rule": CLOSE_RULE_TEXT, "stats": paper_stats(db, strategy=PREDICTED_CLOSE)},
         "real": {"label": "REAL - bets you reported placing yourself on AdmiralBet. Actual money.",
                  "stats": _real_bets(db)},
         "tracked": {"label": "TRACKED PREDICTIONS - accuracy of every qualified prediction (flat 1 unit).",

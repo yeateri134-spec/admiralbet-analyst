@@ -22,7 +22,7 @@ def lab_state():
         out.append({"key": key, "title": e.title, "question": e.question, "protocol": e.protocol, "minutes": e.minutes,
                     "latest": {"id": last["id"], "created_at": last["created_at"], "integrity_ok": last["integrity_ok"],
                                **lab.condense(key, last["result"])} if last else None,
-                    "published": lab.published(key), "history": lab.history(db, key)})
+                    "published": lab.published(key), "history": lab.history(db, key), "archived": e.sport != "football"})
     return {"experiments": out, "due": {"experiment": exp, "reason": why}, "blocked": lab.degraded(db),
             "schedule": {"research_days": s["automation.research_days"], "candidate_days": s["automation.candidate_days"]}}
 
