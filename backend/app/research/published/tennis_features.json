@@ -1,0 +1,444 @@
+{
+ "benchmark": "elo_recalibrated",
+ "created_at": "2026-12-22T08:20:22+00:00",
+ "evaluated": 28733,
+ "headline": "Best forecast: elo+all, -0.0104 log loss against the corrected Elo (95% CI -0.0119 to -0.0089), 28,733 test matches. Not compared with odds, so no recommendations.",
+ "holm_tests": 12,
+ "meta": {
+  "app_version": "0.3.0",
+  "code": {
+   "commit": "f1af365f680ef2d7fab822b021d5fdd15bbe387d",
+   "from": "checkout",
+   "source_sha256": "f08ca6c72565e5d6deeac7ba3c2dfab16c015e9f3053aa8f47e4d15561a03aae"
+  },
+  "dataset": {
+   "matches": 82787,
+   "period": [
+    "2010-01-05",
+    "2026-06-06"
+   ],
+   "sha256": "ed28704ade3b4661589961792eba770a81717e501ecab2f7fa54e33a81d1a4ac",
+   "source": "Jeff Sackmann / Tennis Abstract, CC BY-NC-SA 4.0"
+  },
+  "feature_version": "tennis-features-v1",
+  "model_version": null,
+  "parameters": {
+   "bootstrap": 2000,
+   "feature_groups": {
+    "break_points": [
+     "bp_saved",
+     "bp_won"
+    ],
+    "fatigue_rest": [
+     "points_4d",
+     "matches_14d",
+     "rest",
+     "layoff"
+    ],
+    "form": [
+     "form_short",
+     "form_long"
+    ],
+    "format": [
+     "logit_bo5"
+    ],
+    "opponents": [
+     "opp_strength",
+     "surface_exp"
+    ],
+    "ranking": [
+     "rank"
+    ],
+    "retired_last": [
+     "retired_last"
+    ],
+    "serve_return": [
+     "serve",
+     "ret"
+    ]
+   },
+   "holm": "all 12 variants",
+   "l2_grid": [
+    500.0,
+    50.0,
+    5.0,
+    0.5
+   ],
+   "min_matches": 20
+  },
+  "periods": {
+   "test": [
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "training": "for every test year: 2013 up to the year before (ratings from 2010)",
+   "validation": "for every test year: the year just before it (L2, number of trees)"
+  },
+  "seconds": 80.5,
+  "trigger": "development"
+ },
+ "models": {
+  "elo+all": {
+   "accuracy_top_pick": 0.6565621410921241,
+   "better_after_holm": true,
+   "brier": 0.21249820211684425,
+   "ece": 0.004161356886216344,
+   "log_loss": 0.6115925156136133,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.011899647774008447,
+     -0.008893723891361205
+    ],
+    "delta": -0.010372751941202723,
+    "p_better": 0.0
+   }
+  },
+  "elo+all_xgb": {
+   "accuracy_top_pick": 0.656388125152264,
+   "better_after_holm": true,
+   "brier": 0.21274986174268287,
+   "ece": 0.005152831692063814,
+   "log_loss": 0.6122592990809809,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.0111082716476081,
+     -0.00838400489454307
+    ],
+    "delta": -0.009705968473835015,
+    "p_better": 0.0
+   }
+  },
+  "elo+break_points": {
+   "accuracy_top_pick": 0.6452163018132461,
+   "better_after_holm": false,
+   "brier": 0.21690234455689922,
+   "ece": 0.006757147691778372,
+   "log_loss": 0.6216940362429235,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.000553324650903543,
+     1.0039793598947216e-05
+    ],
+    "delta": -0.000271231311892471,
+    "p_better": 0.034
+   }
+  },
+  "elo+fatigue_rest": {
+   "accuracy_top_pick": 0.64873142379842,
+   "better_after_holm": true,
+   "brier": 0.21600855725169643,
+   "ece": 0.006223351629546821,
+   "log_loss": 0.6196348625403447,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.0030795797936286735,
+     -0.001584741509843847
+    ],
+    "delta": -0.002330405014471214,
+    "p_better": 0.0
+   }
+  },
+  "elo+form": {
+   "accuracy_top_pick": 0.6460863815125466,
+   "better_after_holm": true,
+   "brier": 0.21687594403301635,
+   "ece": 0.005638044408380245,
+   "log_loss": 0.6216150609825145,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.0005985302663589433,
+     -9.853978408876942e-05
+    ],
+    "delta": -0.00035020657230156794,
+    "p_better": 0.0035
+   }
+  },
+  "elo+format": {
+   "accuracy_top_pick": 0.6461907910764626,
+   "better_after_holm": false,
+   "brier": 0.21700606425850388,
+   "ece": 0.004268338441406787,
+   "log_loss": 0.6218909409300654,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.0003024609550862917,
+     0.00015617970886417645
+    ],
+    "delta": -7.432662475065034e-05,
+    "p_better": 0.271
+   }
+  },
+  "elo+opponents": {
+   "accuracy_top_pick": 0.6466432325200988,
+   "better_after_holm": true,
+   "brier": 0.216213132145818,
+   "ece": 0.009381090896639228,
+   "log_loss": 0.6202349042883407,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.002439027739200923,
+     -0.001036594590312863
+    ],
+    "delta": -0.0017303632664753702,
+    "p_better": 0.0
+   }
+  },
+  "elo+ranking": {
+   "accuracy_top_pick": 0.6468520516479309,
+   "better_after_holm": true,
+   "brier": 0.21593727688053463,
+   "ece": 0.006589023402488001,
+   "log_loss": 0.6193822199031691,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.003411790149957589,
+     -0.0017879939463286206
+    ],
+    "delta": -0.0025830476516469332,
+    "p_better": 0.0
+   }
+  },
+  "elo+retired_last": {
+   "accuracy_top_pick": 0.6461211847005186,
+   "better_after_holm": false,
+   "brier": 0.21698094464027365,
+   "ece": 0.005630738436191986,
+   "log_loss": 0.6218347207753747,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.0003120509777484433,
+     5.217931268620493e-05
+    ],
+    "delta": -0.00013054677944128047,
+    "p_better": 0.0785
+   }
+  },
+  "elo+serve_return": {
+   "accuracy_top_pick": 0.6531166254828943,
+   "better_after_holm": true,
+   "brier": 0.21394880968452454,
+   "ece": 0.005288457233981892,
+   "log_loss": 0.6151016371722405,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     -0.00803100319314411,
+     -0.00568509382696515
+    ],
+    "delta": -0.006863630382575451,
+    "p_better": 0.0
+   }
+  },
+  "elo_recalibrated": {
+   "accuracy_top_pick": 0.6461907910764626,
+   "better_after_holm": true,
+   "brier": 0.21703247741337298,
+   "ece": 0.006054490221183492,
+   "log_loss": 0.621965267554816,
+   "vs_benchmark": {
+    "benchmark": "surface_elo",
+    "ci95": [
+     -0.006051844696054223,
+     -0.003444107710808629
+    ],
+    "delta": -0.004710630060004655,
+    "p_better": 0.0
+   }
+  },
+  "ranking_only": {
+   "accuracy_top_pick": 0.6295896704138099,
+   "better_after_holm": false,
+   "brier": 0.2239090461882014,
+   "ece": 0.005906053552297011,
+   "log_loss": 0.6381216936988008,
+   "vs_benchmark": {
+    "benchmark": "elo_recalibrated",
+    "ci95": [
+     0.013164024165746972,
+     0.01908816465218386
+    ],
+    "delta": 0.01615642614398476,
+    "p_better": 1.0
+   }
+  },
+  "surface_elo": {
+   "accuracy_top_pick": 0.6461907910764626,
+   "brier": 0.21875767333271434,
+   "ece": 0.037886455631134394,
+   "log_loss": 0.6266758976148207
+  }
+ },
+ "note": "This source has no odds. A better forecast here does not show that a bookmaker's price can be beaten, so tennis gives no recommendations.",
+ "result_sha256": "daca69a956c2bf660e9a16133c8bc2f6701aadc83e6e97f41b7939449d284fa1",
+ "segments_elo+all": {
+  "best_of": {
+   "3": {
+    "ci95": [
+     -0.011516894133735118,
+     -0.008461803941015016
+    ],
+    "delta": -0.009942214152272507,
+    "elo": 0.6307817901063898,
+    "n": 25811
+   },
+   "5": {
+    "ci95": [
+     -0.017980651150901535,
+     -0.010395482065879202
+    ],
+    "delta": -0.014175835743419626,
+    "elo": 0.5440859850159134,
+    "n": 2922
+   }
+  },
+  "surface": {
+   "Clay": {
+    "ci95": [
+     -0.014004941450429529,
+     -0.00826593797892464
+    ],
+    "delta": -0.011099042373919779,
+    "elo": 0.6242438019793227,
+    "n": 8031
+   },
+   "Grass": {
+    "ci95": [
+     -0.020730892200098515,
+     -0.011720199591774338
+    ],
+    "delta": -0.016139169735547132,
+    "elo": 0.6259626002939335,
+    "n": 3047
+   },
+   "Hard": {
+    "ci95": [
+     -0.010494667333681377,
+     -0.007045328491700313
+    ],
+    "delta": -0.009047172021377283,
+    "elo": 0.6202389133877639,
+    "n": 17655
+   }
+  },
+  "tour": {
+   "atp": {
+    "ci95": [
+     -0.011853945983425086,
+     -0.007969727671527052
+    ],
+    "delta": -0.009856147942582917,
+    "elo": 0.6198077536894395,
+    "n": 14972
+   },
+   "wta": {
+    "ci95": [
+     -0.01288354383198694,
+     -0.009083473983803245
+    ],
+    "delta": -0.010934818293018416,
+    "elo": 0.6243126476574552,
+    "n": 13761
+   }
+  },
+  "year": {
+   "2019": {
+    "ci95": [
+     -0.010972638705803353,
+     -0.003869442998856211
+    ],
+    "delta": -0.007196319007467748,
+    "elo": 0.6288653177398288,
+    "n": 4103
+   },
+   "2020": {
+    "ci95": [
+     -0.017080189056847567,
+     -0.008144129652338699
+    ],
+    "delta": -0.012503411748569766,
+    "elo": 0.61818197357797,
+    "n": 1925
+   },
+   "2021": {
+    "ci95": [
+     -0.013182442171522875,
+     -0.006566653398933695
+    ],
+    "delta": -0.010028339704376827,
+    "elo": 0.6151184999316002,
+    "n": 3990
+   },
+   "2022": {
+    "ci95": [
+     -0.01285519612521674,
+     -0.00566227567495915
+    ],
+    "delta": -0.009477424348427462,
+    "elo": 0.6250897079807537,
+    "n": 4036
+   },
+   "2023": {
+    "ci95": [
+     -0.015219485488081662,
+     -0.007538989986079732
+    ],
+    "delta": -0.011571421656060033,
+    "elo": 0.62542326670934,
+    "n": 4105
+   },
+   "2024": {
+    "ci95": [
+     -0.017812597181165905,
+     -0.008226550553760441
+    ],
+    "delta": -0.01307004896456876,
+    "elo": 0.619080338367001,
+    "n": 4358
+   },
+   "2025": {
+    "ci95": [
+     -0.013972164630332337,
+     -0.006443459002043653
+    ],
+    "delta": -0.010071693259063914,
+    "elo": 0.6252931923066708,
+    "n": 4148
+   },
+   "2026": {
+    "ci95": [
+     -0.015818589815270952,
+     -0.004147517482772816
+    ],
+    "delta": -0.00964381721852509,
+    "elo": 0.6114495515269388,
+    "n": 2068
+   }
+  }
+ },
+ "status": null,
+ "test_years": [
+  2019,
+  2020,
+  2021,
+  2022,
+  2023,
+  2024,
+  2025,
+  2026
+ ]
+}

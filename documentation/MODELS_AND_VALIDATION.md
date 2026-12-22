@@ -240,6 +240,35 @@ odgovara se ne koristi.
   ≤ 0, nije bolji od manjeg, događaj već iskorišćen, limit tiketa po događaju, profil pun) sa najviše 3 primera;
   spisak parova koji se nikad ne kombinuju.
 
+## Tenis: šta poboljšava prognozu (22.12.2026)
+
+Podaci: 57.564 stvarna ATP/WTA meča iz Sackmann arhive (bez kvota), test 2019–2026, 28.733 meča. Godina Y se predviđa
+modelom naučenim na ranijim godinama. Kod: `backend/app/research/tennis_features.py`, u aplikaciji *Research Lab*.
+
+Svaka varijanta usput popravlja i preterano samopouzdanje Elo-a. Zato se grupa ulaza poredi sa **popravljenim** Elo-om, a
+ne sa sirovim; u prvoj verziji studije poređenje je bilo sa sirovim i sve grupe su lažno izgledale korisno. U prvoj
+verziji je i boosting kretao od sirovog Elo-a (ECE 0,027); to je ispravljeno pre objave, a oba rezultata su viđena na
+istom test periodu.
+
+| Varijanta | Log loss | Δ prema popravljenom Elo-u | 95% CI | Posle Holm korekcije |
+|---|---|---|---|---|
+| Elo + sve | 0,6116 | −0,0104 | [−0,0119, −0,0089] | bolje |
+| Elo + sve (XGBoost) | 0,6123 | −0,0097 | [−0,0111, −0,0084] | bolje |
+| Elo + servis i riter | 0,6151 | −0,0069 | [−0,0080, −0,0057] | bolje |
+| Elo + rang | 0,6194 | −0,0026 | [−0,0034, −0,0018] | bolje |
+| Elo + umor i odmor | 0,6196 | −0,0023 | [−0,0031, −0,0016] | bolje |
+| Elo + snaga protivnika i iskustvo na podlozi | 0,6202 | −0,0017 | [−0,0024, −0,0010] | bolje |
+| Elo + forma | 0,6216 | −0,0004 | [−0,0006, −0,0001] | bolje, zanemarljivo |
+| Elo + brejk lopte | 0,6217 | −0,0003 | [−0,0006, +0,0000] | nije dokazano |
+| Elo + predaja u prošlom meču | 0,6218 | −0,0001 | [−0,0003, +0,0001] | nije dokazano |
+| Elo + format | 0,6219 | −0,0001 | [−0,0003, +0,0002] | nije dokazano |
+| Popravljen Elo (merilo) | 0,6220 | −0,0047 prema sirovom | [−0,0061, −0,0034] | bolje od sirovog |
+| Sirov Elo | 0,6267 | | | |
+| Samo rang | 0,6381 | +0,0162 | [+0,0132, +0,0189] | lošije |
+
+**Šta ovo ne znači:** bolja prognoza od Elo-a nije prednost nad kladionicom. Kladionice servis statistiku imaju odavno.
+Dok ne postoje istorijske kvote za iste mečeve, tenis ne daje preporuke, a aktivni teniski model nije menjan.
+
 ## De-vig studija (faza 3, 20.12.2026)
 `backend/app/research/devig_study.py` poredi multiplikativni, aditivni, power i Shin de-vig na istorijskim
 ishodima: isti mečevi za sve metode, razlika log loss-a po meču prema power, 95% CI nedeljnim blok-bootstrapom.

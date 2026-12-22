@@ -60,7 +60,9 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * izmene iz faze 1 (nested kalibracija, kapija značajnosti, prag dokaza n ≥ 500) pokrivene su testovima, ali
       tenis backtest sa kvotama nije ponovljen jer lokalno nema tennis-data.co.uk fajlova;
     * tennis-data.co.uk blokira pristup iz cloud mreža i to se ne zaobilazi;
-    * Sackmann arhiva se završava u junu 2026 i ima licencu CC BY-NC-SA (samo nekomercijalno).
+    * Sackmann arhiva se završava u junu 2026 i ima licencu CC BY-NC-SA (samo nekomercijalno);
+    * studija od 22.12.2026. pokazuje da servis i riter, rang, umor, protivnici i forma poboljšavaju Elo prognozu, ali
+      to **nije** uvedeno u aktivni model: nema svežih servis statistika ni kvota za proveru prema tržištu.
 
 ## Modeli i tržišta
 

@@ -225,7 +225,9 @@ def headline(key: str, r: dict) -> str:
         v = b.get("vs_benchmark")
         if v is None or not b.get("better_after_holm"):
             return f"Nothing is proven better than the surface Elo. {r['evaluated']:,} test matches. Not compared with odds."
-        return (f"Best forecast: {n}, {v['delta']:+.4f} log loss against the corrected Elo (95% CI {v['ci95'][0]:+.4f} to "
+        name = {"elo+all": "Elo with all inputs", "elo+all_xgb": "Elo with all inputs, boosted trees"}.get(
+            n, "Elo with " + n.removeprefix("elo+").replace("_", " and "))
+        return (f"Best forecast: {name}, {v['delta']:+.4f} log loss against the corrected Elo (95% CI {v['ci95'][0]:+.4f} to "
                 f"{v['ci95'][1]:+.4f}), {r['evaluated']:,} test matches. Not compared with odds, so no recommendations.")
     return ""
 

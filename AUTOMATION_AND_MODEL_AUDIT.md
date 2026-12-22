@@ -156,6 +156,8 @@ kladionica se nikada ne prikazuju kao AdmiralBet cene.
 * **Tenis:** Elo model je dobro kalibrisan (log loss 0,6251, ECE 0,027), ali nema istorijskih kvota za poređenje.
   Korisnik može fajlove sa tennis-data.co.uk da preuzme kod kuće iz browser-a (`documentation/DATA_SOURCES.md`). Do
   tada tenis **nema vrednosne preporuke**.
+* **Istraživanje 22.12.2026:** servis i riter, rang, umor, protivnici i forma stvarno poboljšavaju Elo (log loss 0,6220 →
+  0,6116, 28.733 test meča), brejk lopte, format i predaja ne. Bez kvota to nije dokaz prednosti nad tržištem.
 * **Košarka:** nema legalnog besplatnog izvora istorijskih rezultata i kvota. Ostaje eksperimentalna.
 
 ## 7. Plan ove runde

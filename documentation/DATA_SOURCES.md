@@ -38,6 +38,24 @@ Isto važi za fudbal: `data/raw/football/{LIGA}_{SEZONA}.csv`, npr. `E0_2526.csv
 ograničenja, istoriju, cenu, broj zahteva u mesecu, poslednji uspešan odgovor, poslednju grešku i svežinu podataka.
 Evidencija zahteva je u tabeli `provider_requests` (bez ključeva i bez sadržaja odgovora).
 
+## Sportski podaci: šta postoji, a šta ne (22.12.2026)
+
+| Podatak | Izvor u aplikaciji | Vreme i pouzdanost | Poznato pre meča | Ulazi u model |
+|---|---|---|---|---|
+| Raspored | football-data.co.uk `fixtures.csv`, OddsPapi (uz ključ) | vreme uvoza na svakom događaju | da | da |
+| Rezultati i statistika timova | football-data.co.uk | datum fajla; provera sukoba izvora | samo mečevi pre dana procene | da |
+| Tabela | računa se iz istih rezultata | kao rezultati | da | posredno (Elo, golovi) |
+| Povrede i suspenzije | API-Football (uz vaš ključ) | vreme odgovora; **nije testirano sa pravim ključem** | da | ne: samo zaustavlja predlog radi ručne provere |
+| Sastavi | API-Football (uz vaš ključ) | kao gore | tek oko sat pre početka | ne |
+| xG | nema dozvoljenog besplatnog izvora | — | — | ne; pseudo-xG iz šuteva je ispitan i ne pobeđuje tržište |
+| Događaji uživo | nema | — | — | ne |
+| Vremenska prognoza | nije uvedena | — | da | ne: nijedna dodatna grupa ulaza nije poboljšala tržišnu cenu, pa novi izvor sada nije opravdan |
+| Vesti | nema proverenog izvora | svaka ručno uneta informacija ostaje UNVERIFIED | — | ne |
+| Tenis: servis, riter, brejk lopte, umor | Sackmann arhiva | datumi mečeva su približni; arhiva staje u junu 2026 | da | ne: samo istraživanje (Research Lab) |
+
+Licenca je uslov, ne formalnost: Sackmann arhiva sme samo za nekomercijalnu upotrebu. Za komercijalnu upotrebu
+aplikacije teniski model mora da se trenira na drugom, licenciranom izvoru.
+
 ## Istraživanje kvalitetnijih izvora (decembar 2026)
 
 Ništa od ovoga **nije** integrisano: nijedan izvor nije istovremeno besplatan, dozvoljen za ovu upotrebu i
