@@ -8,11 +8,11 @@ listed under "Not tested".
 
 | Check | Result |
 |---|---|
-| Backend tests on Linux (`python -m pytest -q`, four parallel parts) | **409 passed** (92 + 153 + 109 + 55) |
-| Backend tests on Windows | **409 passed** (run 51019254447) |
-| Installer QA on Windows (`desktop/scripts/windows-qa.ps1`) | **44 of 44 passed, 0 not run**: upgrade 0.3.0 → 0.4.0 with database v10 → v11, background runs, uninstall, reinstall |
+| Backend tests on Linux (`python -m pytest -q`, four parallel parts) | **410 passed** (92 + 153 + 110 + 55) |
+| Backend tests on Windows | **410 passed** (run 51032034084) |
+| Installer QA on Windows (`desktop/scripts/windows-qa.ps1`) | **45 of 45 passed, 0 not run**: upgrade 0.3.0 → 0.4.0 with database v10 → v11, background runs, uninstall, reinstall |
 | Click-through on a clean Windows machine (`desktop/scripts/windows-user-test.ps1`) | **36 passed, 0 failed, 1 not run** (notification drawn on the screen: that machine draws none) |
-| Installer | `AdmiralBet Analyst_0.4.0_x64-setup.exe`, SHA-256 `ba37711281b46835a59c2ca8a66c6e0e7702511e8e88ab7128b360a0d3bd2b77`, built from `6ab4233`, not signed |
+| Installer | `AdmiralBet Analyst_0.4.0_x64-setup.exe`, SHA-256 `9f50df6013ded7d689af6e7821968c719759896909a2b407be9e0ea2c68191f2`, built from `a6f540a`, not signed |
 | Background run through the desktop shell on Linux, real football-data.co.uk files | 30 s; a second run at once does nothing; a run while the app is open does nothing; killing the shell ends the engine; opening the app during a job took 2 s, the job was cancelled and its time slot stayed free |
 | `pyflakes`, `tsc`, frontend build, `cargo clippy -D warnings`, `npm audit`, `pip-audit` | clean |
 
@@ -27,12 +27,21 @@ processed there.
 | [51012229959](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51012229959) | failed: 2 of 404 backend tests. Windows could not read who owns the data folder (fixed) |
 | [51014722666](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51014722666) | failed in the installer QA: **a background run started by Task Scheduler never ended, and the app could not open meanwhile** |
 | [51019254447](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51019254447) | everything passed |
+| [51023906185](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51023906185) | tests and installer QA passed, now with a notification from a background run in the Windows notification history; the walk-through was cancelled by the next push |
+| [51027192120](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51027192120) | tests and installer QA passed, walk-through failed in one step: Restore was pressed while the first automatic job was working |
+| [51032034084](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51032034084) | everything passed |
 
 The second failure was a serious fault in the application. The engine waited in a read on the input pipe of the shell,
 and that fits a known Windows behaviour in which loading compiled packages then waits too. The pipe is now looked at
 without waiting, a forced end no longer runs library clean-up, and the app ends a background run that does not react
 within 25 seconds. The blocked threads themselves were not observed; what is proven is that the same test passes after
 the change.
+
+The failed Restore step was a gap in the test: the application refuses a restore while a job is running and says so on the
+page. Repeated on Linux in the real page with a **SIMULATED** running job: refused with that message, accepted when the job
+ended. The test now waits and presses again, as the message asks. The review of that code found a small fault in the
+application: a job could start between the check and the replacement of the database. The two are now one step
+(`test_no_job_can_start_between_the_check_and_the_restore`, which fails on the old code).
 
 Not tested: AdmiralBet prices with a real OddsPapi key (the feed tests use **SIMULATED** answers), a physical PC with
 Windows 10/11, a background run over several days, sleep and wake-up of a real computer.

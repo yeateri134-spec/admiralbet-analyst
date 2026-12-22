@@ -195,7 +195,7 @@ Stanje svakog koraka je u sekciji 8.
 | Ključevi | ostaju u Windows Credential Manager-u; ciklus ih čita istim putem kao aplikacija i ne prima ih kroz argumente |
 | Logovanje | **ispravljeno:** tekst greške i log posla sada prolaze kroz isto maskiranje ključeva kao i log fajlovi, pre upisa u bazu i pre obaveštenja (`test_a_key_in_an_error_reaches_neither_the_job_nor_the_notification`) |
 | Baza | dva procesa više ne mogu istovremeno da vode poslove nad istim folderom |
-| Backup i migracija | nepromenjeni; pozadinski ciklus prvo zaključava folder, pa tek onda otvara bazu |
+| Backup i migracija | **ispravljeno:** nijedan posao više ne može da počne između provere i zamene baze (`test_no_job_can_start_between_the_check_and_the_restore`); pozadinski ciklus prvo zaključava folder, pa tek onda otvara bazu |
 | Instaler | pre zamene fajlova prekida ciklus u toku; deinstalacija briše zadatak |
 | Nova zavisnost | nijedna nova: `notify-rust` je već bio deo Tauri dodatka za obaveštenja |
 

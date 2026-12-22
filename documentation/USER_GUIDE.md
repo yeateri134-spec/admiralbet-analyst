@@ -188,7 +188,8 @@ Najčešći ispravan odgovor je **NO BET**.
   backup bez manifesta; proverava se samo SQLite integritet), *checksum mismatch* (fajl je izmenjen posle pravljenja)
   ili *damaged*. **Verify** proverava jedan backup, **Verify all** sve.
 * **Restore** je onemogućen za izmenjen ili oštećen backup, a odbija se i backup iz novije verzije aplikacije i
-  vraćanje dok neki posao radi. Pre vraćanja se automatski pravi sigurnosna kopija trenutne baze, a posle vraćanja
+  vraćanje dok neki posao radi (na primer pola minuta posle pokretanja, kada aplikacija sama traži mečeve): sačekaj
+  nekoliko sekundi i klikni ponovo. Pre vraćanja se automatski pravi sigurnosna kopija trenutne baze, a posle vraćanja
   se primenjuju migracije. Vraćanje zamenjuje celu bazu, i audit log; samo vraćanje se upisuje u audit log.
 
 #### Ažuriranje (od 0.3.0)
