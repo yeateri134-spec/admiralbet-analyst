@@ -7,7 +7,7 @@ from app.db import Database
 from app.domain import ModelPrediction, OfferedOdd
 from app.odds_monitor.monitor import check_value_changes, detect_moves, first_seen_map, odds_history
 from app.risk_management.risk import RiskManager
-from app.ticket_builder.builder import NO_BET_MESSAGE, build_tickets, evaluate_combo
+from app.ticket_builder.builder import NO_TICKET_MESSAGE, build_tickets, evaluate_combo
 from app.value_detection.devig import (devig_multiplicative, devig_power, devig_shin, overround)
 from app.value_detection.engine import best_per_event, evaluate_event
 
@@ -117,7 +117,7 @@ def test_unvalidated_market_never_qualifies():
 
 def test_no_bet_message_when_nothing_qualifies():
     r = build_tickets([], dict(DEFAULT_SETTINGS))
-    assert r["message"] == NO_BET_MESSAGE and not any(r["tickets"].values())
+    assert r["message"].startswith(NO_TICKET_MESSAGE) and not any(r["tickets"].values())
 
 
 def test_tickets_respect_profiles_and_never_repeat_events():

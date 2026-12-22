@@ -129,7 +129,7 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
                      co, utcnow(), p["id"])).rowcount
     # tickets
     settled_tickets = 0
-    for t in db.query("SELECT * FROM tickets WHERE status IN ('proposed','accepted_by_user') AND result IS NULL"):
+    for t in db.query("SELECT * FROM tickets WHERE status IN ('proposed','accepted_by_user','research') AND result IS NULL"):
         legs = json.loads(t["legs_json"])
         outcomes = []
         for leg in legs:
@@ -157,7 +157,9 @@ def settle(db: Database, football: pd.DataFrame | None, tennis: pd.DataFrame | N
                                       "result IS NULL", (result, payout, utcnow(), t["id"])).rowcount
     from .paper import settle_paper
     settled_paper = settle_paper(db)
+    from ..intelligence.sources import settle_tips
+    settled_tips = settle_tips(db)
     log(f"settled {settled_events} events, {settled_preds} predictions, {settled_tickets} tickets, "
         f"{settled_paper} paper bets")
     return {"events": settled_events, "predictions": settled_preds, "tickets": settled_tickets,
-            "paper_bets": settled_paper}
+            "paper_bets": settled_paper, "tips": settled_tips}

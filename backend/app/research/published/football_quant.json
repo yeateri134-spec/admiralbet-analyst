@@ -1,0 +1,4671 @@
+{
+ "title": "Football quant study 0.5.0",
+ "rule": "Better than the reference means: Holm-corrected p below 0.05 in the discovery seasons and again in the confirmation seasons. MARKET-VALIDATED needs that against the market price, and in addition a positive closing line value and a yield whose 95% interval lies above zero in the confirmation seasons.",
+ "dataset": {
+  "sha256": "547d576bf6e3c855db0b67bfaf3ea9f5902a45d6ba4a952927e477b2b74d5353",
+  "matches": 111169,
+  "period": [
+   "2012-07-27",
+   "2026-12-16"
+  ],
+  "leagues": 22,
+  "source": "football-data.co.uk (private use only)",
+  "context_source": "transfermarkt-datasets, 11 first divisions, to July 2026"
+ },
+ "phases": {
+  "discovery": {
+   "seasons": [
+    "1415",
+    "1516",
+    "1617",
+    "1718",
+    "1819",
+    "1920",
+    "2021"
+   ],
+   "matches": 53486
+  },
+  "confirmation": {
+   "seasons": [
+    "2122",
+    "2223",
+    "2324",
+    "2425",
+    "2526",
+    "2627"
+   ],
+   "matches": 42021
+  }
+ },
+ "part_files_sha256": {
+  "nomarket_1x2": "1489344736ff4ef4194f1e8f39a11a9f2454627b07707f3f880dd4344948608f",
+  "nomarket_ou25": "4733075c0bff72c1dc107472839b6776d694f55c41f89ba6fbfb81fe805c1540",
+  "market_1x2": "980b36fca2acd8c248b62be9201d4ed11c77400688ab3a9eb73c62f110980a80",
+  "market_ou25": "05359aa16d9a1a56c88328013f63e674c643a86c9ba1d709853bab7d80340d85",
+  "distribution": "8bf5792add5b1939b0fe3f52ac1d8d63ed42ee0c29d6a822e416e3f56e77dbd2",
+  "context": "9ee000281be532e3031148ec68418766ddb6ab63fce150be5528acfd6a13710a",
+  "movement": "ad03bea79e6f2c6919beda83902598290bb1da96f88137a24bc3a0fac9afbcde"
+ },
+ "bootstrap": 1000,
+ "hypotheses": [
+  {
+   "id": "H1",
+   "claim": "Dynamic attack and defence ratings forecast better than the weekly refitted Dixon-Coles model",
+   "verdict": "CONFIRMED",
+   "evidence": {
+    "1X2": {
+     "discovery": {
+      "delta": -0.00329,
+      "ci95": [
+       -0.00494,
+       -0.00179
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.00896,
+      "ci95": [
+       -0.01096,
+       -0.00701
+      ],
+      "p": 0.001
+     }
+    },
+    "O/U 2.5": {
+     "discovery": {
+      "delta": -0.00933,
+      "ci95": [
+       -0.01095,
+       -0.00782
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.01148,
+      "ci95": [
+       -0.01329,
+       -0.00974
+      ],
+      "p": 0.001
+     }
+    }
+   },
+   "meaning": "A better model without a price, still worse than the market."
+  },
+  {
+   "id": "H2",
+   "claim": "Advanced Elo (goal margin, home and away, performance) is better than one simple Elo",
+   "verdict": "CONFIRMED",
+   "evidence": {
+    "1X2": {
+     "discovery": {
+      "reference": "elo_basic",
+      "elo_margin": {
+       "delta": -0.00235,
+       "ci95": [
+        -0.0027,
+        -0.00203
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "elo_venue": {
+       "delta": -0.00221,
+       "ci95": [
+        -0.00264,
+        -0.00177
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "elo_perf": {
+       "delta": -0.00265,
+       "ci95": [
+        -0.00324,
+        -0.0021
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "elo_all": {
+       "delta": -0.00448,
+       "ci95": [
+        -0.00528,
+        -0.00367
+       ],
+       "p": 0.001,
+       "proven": true
+      }
+     },
+     "confirmation": {
+      "reference": "elo_basic",
+      "elo_margin": {
+       "delta": -0.00258,
+       "ci95": [
+        -0.00298,
+        -0.00214
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "elo_venue": {
+       "delta": -0.0022,
+       "ci95": [
+        -0.00272,
+        -0.00167
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "elo_perf": {
+       "delta": -0.00356,
+       "ci95": [
+        -0.00425,
+        -0.00284
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "elo_all": {
+       "delta": -0.00508,
+       "ci95": [
+        -0.00599,
+        -0.0041
+       ],
+       "p": 0.001,
+       "proven": true
+      }
+     }
+    },
+    "O/U 2.5": {
+     "discovery": {
+      "reference": "elo_basic",
+      "elo_margin": {
+       "delta": -3e-05,
+       "ci95": [
+        -8e-05,
+        1e-05
+       ],
+       "p": 0.0769,
+       "proven": false
+      },
+      "elo_venue": {
+       "delta": -4e-05,
+       "ci95": [
+        -9e-05,
+        2e-05
+       ],
+       "p": 0.0949,
+       "proven": false
+      },
+      "elo_perf": {
+       "delta": -0.00011,
+       "ci95": [
+        -0.00018,
+        -4e-05
+       ],
+       "p": 0.004,
+       "proven": true
+      },
+      "elo_all": {
+       "delta": -0.00057,
+       "ci95": [
+        -0.0011,
+        -4e-05
+       ],
+       "p": 0.022,
+       "proven": false
+      }
+     },
+     "confirmation": {
+      "reference": "elo_basic",
+      "elo_margin": {
+       "delta": -3e-05,
+       "ci95": [
+        -7e-05,
+        1e-05
+       ],
+       "p": 0.0629,
+       "proven": false
+      },
+      "elo_venue": {
+       "delta": -3e-05,
+       "ci95": [
+        -8e-05,
+        2e-05
+       ],
+       "p": 0.1289,
+       "proven": false
+      },
+      "elo_perf": {
+       "delta": 1e-05,
+       "ci95": [
+        -6e-05,
+        7e-05
+       ],
+       "p": 0.5844,
+       "proven": false
+      },
+      "elo_all": {
+       "delta": -0.00048,
+       "ci95": [
+        -0.00105,
+        4e-05
+       ],
+       "p": 0.049,
+       "proven": false
+      }
+     }
+    }
+   },
+   "meaning": "Better in both phases for 1X2: elo_all, elo_margin, elo_perf, elo_venue; for O/U 2.5: none. All Elo versions stay worse than the market."
+  },
+  {
+   "id": "H3",
+   "claim": "An ensemble of models is better than the best single model",
+   "verdict": "CONFIRMED",
+   "evidence": {
+    "1X2": {
+     "discovery": {
+      "reference": "catboost",
+      "blend_mean": {
+       "delta": -0.00066,
+       "ci95": [
+        -0.00089,
+        -0.00044
+       ],
+       "p": 0.001,
+       "proven": true
+      },
+      "stacking": {
+       "delta": -0.00067,
+       "ci95": [
+        -0.00096,
+        -0.00039
+       ],
+       "p": 0.001,
+       "proven": true
+      }
+     },
+     "confirmation": {
+      "reference": "catboost",
+      "blend_mean": {
+       "delta": -0.00028,
+       "ci95": [
+        -0.00057,
+        -1e-05
+       ],
+       "p": 0.031,
+       "proven": true
+      },
+      "stacking": {
+       "delta": -0.00052,
+       "ci95": [
+        -0.00084,
+        -0.0002
+       ],
+       "p": 0.005,
+       "proven": true
+      }
+     }
+    },
+    "O/U 2.5": {
+     "discovery": {
+      "reference": "catboost",
+      "blend_mean": {
+       "delta": -0.00013,
+       "ci95": [
+        -0.0003,
+        4e-05
+       ],
+       "p": 0.0659,
+       "proven": false
+      },
+      "stacking": {
+       "delta": -0.00022,
+       "ci95": [
+        -0.0004,
+        -3e-05
+       ],
+       "p": 0.01,
+       "proven": true
+      }
+     },
+     "confirmation": {
+      "reference": "catboost",
+      "blend_mean": {
+       "delta": -0.00012,
+       "ci95": [
+        -0.00032,
+        9e-05
+       ],
+       "p": 0.1199,
+       "proven": false
+      },
+      "stacking": {
+       "delta": -0.00019,
+       "ci95": [
+        -0.00038,
+        2e-05
+       ],
+       "p": 0.034,
+       "proven": false
+      }
+     }
+    }
+   },
+   "meaning": "Better in both phases for 1X2: blend_mean, stacking; for O/U 2.5: none. The ensembles stay worse than the market too."
+  },
+  {
+   "id": "H4",
+   "claim": "Bivariate Poisson or negative binomial describe scores better than Dixon-Coles",
+   "verdict": "NOT CONFIRMED",
+   "evidence": {
+    "bivariate": {
+     "discovery": {
+      "delta": 0.00052,
+      "ci95": [
+       9e-05,
+       0.00094
+      ],
+      "p": 0.991
+     },
+     "confirmation": {
+      "delta": 0.00054,
+      "ci95": [
+       0.00021,
+       0.0009
+      ],
+      "p": 1.0
+     }
+    },
+    "negbin": {
+     "discovery": {
+      "delta": 0.00069,
+      "ci95": [
+       0.00033,
+       0.00108
+      ],
+      "p": 1.0
+     },
+     "confirmation": {
+      "delta": 0.00039,
+      "ci95": [
+       7e-05,
+       0.00074
+      ],
+      "p": 0.992
+     }
+    },
+    "poisson": {
+     "discovery": {
+      "delta": 0.00044,
+      "ci95": [
+       0.00014,
+       0.00075
+      ],
+      "p": 0.997
+     },
+     "confirmation": {
+      "delta": 0.00039,
+      "ci95": [
+       7e-05,
+       0.00074
+      ],
+      "p": 0.992
+     }
+    }
+   },
+   "meaning": "Dixon-Coles stays the score distribution of the app."
+  },
+  {
+   "id": "H5",
+   "claim": "Goals implied by the market's 1X2 and over/under prices describe other goal markets better than a team model",
+   "verdict": "CONFIRMED",
+   "evidence": {
+    "exact_score": {
+     "discovery": {
+      "delta": -0.03846,
+      "ci95": [
+       -0.04167,
+       -0.03534
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.03651,
+      "ci95": [
+       -0.0396,
+       -0.03322
+      ],
+      "p": 0.001
+     }
+    },
+    "btts": {
+     "discovery": {
+      "delta": -0.00758,
+      "ci95": [
+       -0.00885,
+       -0.00644
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.00598,
+      "ci95": [
+       -0.00712,
+       -0.00485
+      ],
+      "p": 0.001
+     }
+    },
+    "over_1_5": {
+     "discovery": {
+      "delta": -0.00827,
+      "ci95": [
+       -0.00947,
+       -0.00705
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.0077,
+      "ci95": [
+       -0.0089,
+       -0.00656
+      ],
+      "p": 0.001
+     }
+    },
+    "over_2_5": {
+     "discovery": {
+      "delta": -0.01158,
+      "ci95": [
+       -0.01319,
+       -0.01014
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.0103,
+      "ci95": [
+       -0.01161,
+       -0.00899
+      ],
+      "p": 0.001
+     }
+    },
+    "over_3_5": {
+     "discovery": {
+      "delta": -0.01081,
+      "ci95": [
+       -0.01224,
+       -0.00938
+      ],
+      "p": 0.001
+     },
+     "confirmation": {
+      "delta": -0.00865,
+      "ci95": [
+       -0.01028,
+       -0.00707
+      ],
+      "p": 0.001
+     }
+    }
+   },
+   "meaning": "Fair odds of both teams to score, other goal lines and exact scores come from the market, not from the team model. No historical prices of these markets exist here, so profit in them is not tested."
+  },
+  {
+   "id": "H6",
+   "claim": "Squad value, missing regulars, schedule in all competitions or a new manager add to the market price",
+   "verdict": "NOT CONFIRMED",
+   "evidence": {
+    "market+squad_value": {
+     "discovery": {
+      "delta": 3e-05,
+      "ci95": [
+       -0.00021,
+       0.00027
+      ],
+      "p": 0.6134
+     },
+     "confirmation": {
+      "delta": -0.00055,
+      "ci95": [
+       -0.00088,
+       -0.00022
+      ],
+      "p": 0.001
+     }
+    },
+    "market+missing_regulars": {
+     "discovery": {
+      "delta": 5e-05,
+      "ci95": [
+       -0.0001,
+       0.00019
+      ],
+      "p": 0.7313
+     },
+     "confirmation": {
+      "delta": -0.0003,
+      "ci95": [
+       -0.00057,
+       -3e-05
+      ],
+      "p": 0.015
+     }
+    },
+    "market+schedule_all_competitions": {
+     "discovery": {
+      "delta": 0.00049,
+      "ci95": [
+       7e-05,
+       0.001
+      ],
+      "p": 0.972
+     },
+     "confirmation": {
+      "delta": -0.00039,
+      "ci95": [
+       -0.00081,
+       3e-05
+      ],
+      "p": 0.032
+     }
+    },
+    "market+new_manager": {
+     "discovery": {
+      "delta": 7e-05,
+      "ci95": [
+       -7e-05,
+       0.00023
+      ],
+      "p": 0.8192
+     },
+     "confirmation": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "p": 1.0
+     }
+    },
+    "market+all_context": {
+     "discovery": {
+      "delta": 0.00041,
+      "ci95": [
+       -0.0,
+       0.00087
+      ],
+      "p": 0.963
+     },
+     "confirmation": {
+      "delta": -0.00078,
+      "ci95": [
+       -0.0014,
+       -0.00018
+      ],
+      "p": 0.007
+     }
+    }
+   },
+   "meaning": "They help a model without a price, but the market already knows them."
+  },
+  {
+   "id": "H7",
+   "claim": "The announced line-up adds to the price before the match, and nothing to the closing price",
+   "verdict": "NOT CONFIRMED",
+   "evidence": {
+    "vs price before the match": {
+     "discovery": {
+      "delta": -0.00014,
+      "ci95": [
+       -0.00044,
+       0.00018
+      ],
+      "p": 0.1948
+     },
+     "confirmation": {
+      "delta": -0.00043,
+      "ci95": [
+       -0.00078,
+       -8e-05
+      ],
+      "p": 0.005
+     }
+    },
+    "vs closing price": {
+     "delta": 0.00013,
+     "ci95": [
+      -0.00011,
+      0.00037
+     ],
+     "p": 0.8721
+    }
+   },
+   "meaning": "The first half is not proven in both phases. Against the closing price the line-up adds nothing."
+  },
+  {
+   "id": "H8",
+   "claim": "Part of the move to the closing price can be predicted, and that is worth money",
+   "verdict": "PARTLY CONFIRMED",
+   "evidence": {
+    "share of the move explained": {
+     "team": {
+      "discovery": 0.035,
+      "confirmation": 0.0327
+     },
+     "books": {
+      "discovery": 0.0146,
+      "confirmation": 0.008
+     },
+     "team+books": {
+      "discovery": 0.0457,
+      "confirmation": 0.0356
+     },
+     "recalibration": {
+      "discovery": -0.0065,
+      "confirmation": 0.0029
+     }
+    },
+    "bets at single bookmakers, EV 2% or more": {
+     "discovery": {
+      "bets": 2330,
+      "yield": 0.0535,
+      "yield_ci95": [
+       -0.0322,
+       0.1385
+      ],
+      "clv": 0.0246,
+      "clv_ci95": [
+       0.0184,
+       0.0309
+      ],
+      "max_drawdown_units": 94.69,
+      "win_rate": 0.3948,
+      "avg_odds": 3.6901
+     },
+     "confirmation": {
+      "bets": 2219,
+      "yield": 0.0096,
+      "yield_ci95": [
+       -0.054,
+       0.0774
+      ],
+      "clv": 0.0233,
+      "clv_ci95": [
+       0.0189,
+       0.028
+      ],
+      "max_drawdown_units": 63.16,
+      "win_rate": 0.438,
+      "avg_odds": 2.9249
+     }
+    }
+   },
+   "meaning": "The move is partly predictable and the closing line value is positive. The yield is not proven to be above zero."
+  },
+  {
+   "id": "H9",
+   "claim": "Correcting the market for the favourite-longshot bias improves it",
+   "verdict": "NOT CONFIRMED",
+   "evidence": {
+    "1X2": {
+     "discovery": {
+      "delta": -4e-05,
+      "ci95": [
+       -0.00018,
+       0.00012
+      ],
+      "p": 0.3187
+     },
+     "confirmation": {
+      "delta": -0.00023,
+      "ci95": [
+       -0.00036,
+       -0.00011
+      ],
+      "p": 0.001
+     }
+    },
+    "O/U 2.5": {
+     "discovery": {
+      "delta": 1e-05,
+      "ci95": [
+       -1e-05,
+       3e-05
+      ],
+      "p": 0.9111
+     },
+     "confirmation": {
+      "delta": 1e-05,
+      "ci95": [
+       -0.0,
+       2e-05
+      ],
+      "p": 0.8731
+     }
+    }
+   },
+   "meaning": "Visible only in the later seasons, so it fails the rule."
+  }
+ ],
+ "registry": [
+  {
+   "model": "dixon_coles",
+   "family": "Dixon-Coles",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "RETIRED",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": null,
+   "why": "replaced in research by the dynamic version, which is better in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02354,
+     "brier": 0.61384,
+     "ece": 0.01363,
+     "vs_ref": null,
+     "vs_market": {
+      "delta": 0.02031,
+      "ci95": [
+       0.01844,
+       0.02223
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.02128,
+     "brier": 0.61175,
+     "ece": 0.01469,
+     "vs_ref": null,
+     "vs_market": {
+      "delta": 0.02397,
+      "ci95": [
+       0.02186,
+       0.02617
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "dixon_coles_shots",
+   "family": "Dixon-Coles",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02227,
+     "brier": 0.613,
+     "ece": 0.00834,
+     "vs_ref": {
+      "delta": -0.00127,
+      "ci95": [
+       -0.00192,
+       -0.00066
+      ],
+      "p": 0.002
+     },
+     "vs_market": {
+      "delta": 0.01904,
+      "ci95": [
+       0.01732,
+       0.02093
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01824,
+     "brier": 0.60998,
+     "ece": 0.00874,
+     "vs_ref": {
+      "delta": -0.00305,
+      "ci95": [
+       -0.00417,
+       -0.00191
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.02093,
+      "ci95": [
+       0.01905,
+       0.02271
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "dynamic_dixon_coles",
+   "family": "Dixon-Coles",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02397,
+     "brier": 0.6145,
+     "ece": 0.0081,
+     "vs_ref": {
+      "delta": 0.00044,
+      "ci95": [
+       -0.00122,
+       0.00195
+      ],
+      "p": 0.7083
+     },
+     "vs_market": {
+      "delta": 0.02074,
+      "ci95": [
+       0.01899,
+       0.02252
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01852,
+     "brier": 0.61032,
+     "ece": 0.00902,
+     "vs_ref": {
+      "delta": -0.00276,
+      "ci95": [
+       -0.00447,
+       -0.00097
+      ],
+      "p": 0.002
+     },
+     "vs_market": {
+      "delta": 0.02121,
+      "ci95": [
+       0.01945,
+       0.02276
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "dynamic_dixon_coles_plus",
+   "family": "Dixon-Coles",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02025,
+     "brier": 0.61178,
+     "ece": 0.00936,
+     "vs_ref": {
+      "delta": -0.00329,
+      "ci95": [
+       -0.00494,
+       -0.00179
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01702,
+      "ci95": [
+       0.01541,
+       0.01865
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01232,
+     "brier": 0.60609,
+     "ece": 0.01078,
+     "vs_ref": {
+      "delta": -0.00896,
+      "ci95": [
+       -0.01096,
+       -0.00701
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01501,
+      "ci95": [
+       0.01349,
+       0.0164
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_basic",
+   "family": "Elo",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02806,
+     "brier": 0.61712,
+     "ece": 0.00818,
+     "vs_ref": {
+      "delta": 0.00453,
+      "ci95": [
+       0.00273,
+       0.00616
+      ],
+      "p": 1.0
+     },
+     "vs_market": {
+      "delta": 0.02484,
+      "ci95": [
+       0.0231,
+       0.02659
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01975,
+     "brier": 0.6113,
+     "ece": 0.00673,
+     "vs_ref": {
+      "delta": -0.00153,
+      "ci95": [
+       -0.00372,
+       0.00047
+      ],
+      "p": 0.0839
+     },
+     "vs_market": {
+      "delta": 0.02244,
+      "ci95": [
+       0.02062,
+       0.02412
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_margin",
+   "family": "Elo",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02571,
+     "brier": 0.61549,
+     "ece": 0.00873,
+     "vs_ref": {
+      "delta": 0.00217,
+      "ci95": [
+       0.00038,
+       0.00371
+      ],
+      "p": 0.996
+     },
+     "vs_market": {
+      "delta": 0.02248,
+      "ci95": [
+       0.02073,
+       0.02419
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01718,
+     "brier": 0.60947,
+     "ece": 0.00627,
+     "vs_ref": {
+      "delta": -0.00411,
+      "ci95": [
+       -0.00617,
+       -0.00218
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01986,
+      "ci95": [
+       0.01816,
+       0.02135
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_venue",
+   "family": "Elo",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02585,
+     "brier": 0.61558,
+     "ece": 0.00839,
+     "vs_ref": {
+      "delta": 0.00232,
+      "ci95": [
+       0.00054,
+       0.00389
+      ],
+      "p": 0.998
+     },
+     "vs_market": {
+      "delta": 0.02262,
+      "ci95": [
+       0.02089,
+       0.02434
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01755,
+     "brier": 0.60973,
+     "ece": 0.00682,
+     "vs_ref": {
+      "delta": -0.00374,
+      "ci95": [
+       -0.00582,
+       -0.00174
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.02024,
+      "ci95": [
+       0.01851,
+       0.02175
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_perf",
+   "family": "Elo",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02541,
+     "brier": 0.61524,
+     "ece": 0.00824,
+     "vs_ref": {
+      "delta": 0.00188,
+      "ci95": [
+       0.00012,
+       0.00359
+      ],
+      "p": 0.98
+     },
+     "vs_market": {
+      "delta": 0.02218,
+      "ci95": [
+       0.02036,
+       0.02393
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01619,
+     "brier": 0.60877,
+     "ece": 0.01083,
+     "vs_ref": {
+      "delta": -0.0051,
+      "ci95": [
+       -0.00725,
+       -0.00306
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01888,
+      "ci95": [
+       0.01709,
+       0.02045
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_all",
+   "family": "Elo",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.02358,
+     "brier": 0.61387,
+     "ece": 0.00888,
+     "vs_ref": {
+      "delta": 5e-05,
+      "ci95": [
+       -0.00165,
+       0.0016
+      ],
+      "p": 0.5325
+     },
+     "vs_market": {
+      "delta": 0.02036,
+      "ci95": [
+       0.01869,
+       0.02199
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01467,
+     "brier": 0.60757,
+     "ece": 0.00743,
+     "vs_ref": {
+      "delta": -0.00662,
+      "ci95": [
+       -0.00854,
+       -0.00464
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01736,
+      "ci95": [
+       0.01579,
+       0.01884
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "logistic_regression",
+   "family": "Machine learning",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.01964,
+     "brier": 0.61121,
+     "ece": 0.00825,
+     "vs_ref": {
+      "delta": -0.0039,
+      "ci95": [
+       -0.00587,
+       -0.00208
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01641,
+      "ci95": [
+       0.01466,
+       0.01806
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01009,
+     "brier": 0.60471,
+     "ece": 0.00553,
+     "vs_ref": {
+      "delta": -0.0112,
+      "ci95": [
+       -0.01331,
+       -0.00928
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01277,
+      "ci95": [
+       0.01125,
+       0.01425
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "xgb",
+   "family": "Machine learning",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.01918,
+     "brier": 0.61096,
+     "ece": 0.00264,
+     "vs_ref": {
+      "delta": -0.00436,
+      "ci95": [
+       -0.00625,
+       -0.00259
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01595,
+      "ci95": [
+       0.01425,
+       0.01766
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.0103,
+     "brier": 0.60481,
+     "ece": 0.00597,
+     "vs_ref": {
+      "delta": -0.01099,
+      "ci95": [
+       -0.0132,
+       -0.00906
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01299,
+      "ci95": [
+       0.0115,
+       0.0144
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "lgbm",
+   "family": "Machine learning",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.01937,
+     "brier": 0.61108,
+     "ece": 0.0034,
+     "vs_ref": {
+      "delta": -0.00417,
+      "ci95": [
+       -0.0061,
+       -0.00244
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01614,
+      "ci95": [
+       0.0144,
+       0.01783
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01037,
+     "brier": 0.60483,
+     "ece": 0.00625,
+     "vs_ref": {
+      "delta": -0.01092,
+      "ci95": [
+       -0.01312,
+       -0.00895
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01305,
+      "ci95": [
+       0.01154,
+       0.01454
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "catboost",
+   "family": "Machine learning",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.01896,
+     "brier": 0.6108,
+     "ece": 0.00307,
+     "vs_ref": {
+      "delta": -0.00458,
+      "ci95": [
+       -0.00643,
+       -0.00289
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01573,
+      "ci95": [
+       0.01408,
+       0.01737
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.00993,
+     "brier": 0.60458,
+     "ece": 0.00474,
+     "vs_ref": {
+      "delta": -0.01135,
+      "ci95": [
+       -0.01359,
+       -0.00931
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01262,
+      "ci95": [
+       0.01113,
+       0.01404
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "forest",
+   "family": "Machine learning",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.019,
+     "brier": 0.61091,
+     "ece": 0.00232,
+     "vs_ref": {
+      "delta": -0.00453,
+      "ci95": [
+       -0.00638,
+       -0.00286
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01577,
+      "ci95": [
+       0.01399,
+       0.01747
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.01057,
+     "brier": 0.60499,
+     "ece": 0.00402,
+     "vs_ref": {
+      "delta": -0.01072,
+      "ci95": [
+       -0.01286,
+       -0.00874
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01326,
+      "ci95": [
+       0.01168,
+       0.01466
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "blend_mean",
+   "family": "Ensemble",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.0183,
+     "brier": 0.61043,
+     "ece": 0.00373,
+     "vs_ref": {
+      "delta": -0.00524,
+      "ci95": [
+       -0.00705,
+       -0.00362
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01507,
+      "ci95": [
+       0.0134,
+       0.01672
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.00965,
+     "brier": 0.60441,
+     "ece": 0.00497,
+     "vs_ref": {
+      "delta": -0.01163,
+      "ci95": [
+       -0.01375,
+       -0.00973
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01234,
+      "ci95": [
+       0.0109,
+       0.0137
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "stacking",
+   "family": "Ensemble",
+   "market": "1X2",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.01829,
+     "brier": 0.61044,
+     "ece": 0.00525,
+     "vs_ref": {
+      "delta": -0.00525,
+      "ci95": [
+       -0.00706,
+       -0.00364
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01506,
+      "ci95": [
+       0.01339,
+       0.01668
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 1.00942,
+     "brier": 0.60428,
+     "ece": 0.00384,
+     "vs_ref": {
+      "delta": -0.01187,
+      "ci95": [
+       -0.01395,
+       -0.00998
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01211,
+      "ci95": [
+       0.01067,
+       0.0135
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "market_recalibrated",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00344,
+     "brier": 0.60034,
+     "ece": 0.00527,
+     "vs_ref": {
+      "delta": -4e-05,
+      "ci95": [
+       -0.00018,
+       0.00012
+      ],
+      "p": 0.3187
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99728,
+     "brier": 0.596,
+     "ece": 0.00507,
+     "vs_ref": {
+      "delta": -0.00023,
+      "ci95": [
+       -0.00036,
+       -0.00011
+      ],
+      "p": 0.001
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+elo",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00349,
+     "brier": 0.60038,
+     "ece": 0.00583,
+     "vs_ref": {
+      "delta": 1e-05,
+      "ci95": [
+       -9e-05,
+       0.00012
+      ],
+      "p": 0.5934
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99743,
+     "brier": 0.5961,
+     "ece": 0.00722,
+     "vs_ref": {
+      "delta": -8e-05,
+      "ci95": [
+       -0.0002,
+       5e-05
+      ],
+      "p": 0.1199
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+form",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00343,
+     "brier": 0.60035,
+     "ece": 0.00555,
+     "vs_ref": {
+      "delta": -5e-05,
+      "ci95": [
+       -0.00021,
+       0.00012
+      ],
+      "p": 0.2927
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99744,
+     "brier": 0.5961,
+     "ece": 0.00651,
+     "vs_ref": {
+      "delta": -7e-05,
+      "ci95": [
+       -0.00021,
+       7e-05
+      ],
+      "p": 0.1798
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+xg",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00347,
+     "brier": 0.60038,
+     "ece": 0.00483,
+     "vs_ref": {
+      "delta": -1e-05,
+      "ci95": [
+       -0.00021,
+       0.00019
+      ],
+      "p": 0.4705
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99736,
+     "brier": 0.59606,
+     "ece": 0.00599,
+     "vs_ref": {
+      "delta": -0.00015,
+      "ci95": [
+       -0.00034,
+       5e-05
+      ],
+      "p": 0.0789
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+shots",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00337,
+     "brier": 0.60031,
+     "ece": 0.00497,
+     "vs_ref": {
+      "delta": -0.00011,
+      "ci95": [
+       -0.00025,
+       5e-05
+      ],
+      "p": 0.0989
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99733,
+     "brier": 0.59605,
+     "ece": 0.00542,
+     "vs_ref": {
+      "delta": -0.00018,
+      "ci95": [
+       -0.00037,
+       3e-05
+      ],
+      "p": 0.031
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+schedule",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00351,
+     "brier": 0.60038,
+     "ece": 0.00532,
+     "vs_ref": {
+      "delta": 3e-05,
+      "ci95": [
+       -9e-05,
+       0.00016
+      ],
+      "p": 0.6513
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99732,
+     "brier": 0.59602,
+     "ece": 0.00654,
+     "vs_ref": {
+      "delta": -0.00019,
+      "ci95": [
+       -0.00037,
+       -1e-05
+      ],
+      "p": 0.017
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00337,
+     "brier": 0.6003,
+     "ece": 0.00486,
+     "vs_ref": {
+      "delta": -0.00011,
+      "ci95": [
+       -0.00034,
+       0.00014
+      ],
+      "p": 0.2088
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99718,
+     "brier": 0.59593,
+     "ece": 0.00564,
+     "vs_ref": {
+      "delta": -0.00033,
+      "ci95": [
+       -0.00068,
+       3e-05
+      ],
+      "p": 0.034
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all+recalibrated",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00334,
+     "brier": 0.60028,
+     "ece": 0.00474,
+     "vs_ref": {
+      "delta": -0.00014,
+      "ci95": [
+       -0.00037,
+       0.00011
+      ],
+      "p": 0.1578
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99706,
+     "brier": 0.59585,
+     "ece": 0.00519,
+     "vs_ref": {
+      "delta": -0.00045,
+      "ci95": [
+       -0.00086,
+       -3e-05
+      ],
+      "p": 0.018
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_xgb",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00331,
+     "brier": 0.60029,
+     "ece": 0.00445,
+     "vs_ref": {
+      "delta": -0.00016,
+      "ci95": [
+       -0.00042,
+       8e-05
+      ],
+      "p": 0.1029
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99732,
+     "brier": 0.59601,
+     "ece": 0.00539,
+     "vs_ref": {
+      "delta": -0.00019,
+      "ci95": [
+       -0.00043,
+       4e-05
+      ],
+      "p": 0.0519
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_lgbm",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.00326,
+     "brier": 0.60026,
+     "ece": 0.00477,
+     "vs_ref": {
+      "delta": -0.00022,
+      "ci95": [
+       -0.00047,
+       2e-05
+      ],
+      "p": 0.05
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99736,
+     "brier": 0.59604,
+     "ece": 0.00589,
+     "vs_ref": {
+      "delta": -0.00015,
+      "ci95": [
+       -0.00035,
+       5e-05
+      ],
+      "p": 0.0769
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_catboost",
+   "family": "Market-aware",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 1.0033,
+     "brier": 0.60027,
+     "ece": 0.00481,
+     "vs_ref": {
+      "delta": -0.00018,
+      "ci95": [
+       -0.00041,
+       3e-05
+      ],
+      "p": 0.0509
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99723,
+     "brier": 0.59597,
+     "ece": 0.00436,
+     "vs_ref": {
+      "delta": -0.00028,
+      "ci95": [
+       -0.00049,
+       -4e-05
+      ],
+      "p": 0.008
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "dixon_coles",
+   "family": "Dixon-Coles",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "RETIRED",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": null,
+   "why": "replaced in research by the dynamic version, which is better in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.69243,
+     "brier": 0.49798,
+     "ece": 0.04073,
+     "vs_ref": null,
+     "vs_market": {
+      "delta": 0.01446,
+      "ci95": [
+       0.01286,
+       0.0162
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.69285,
+     "brier": 0.49821,
+     "ece": 0.04146,
+     "vs_ref": null,
+     "vs_market": {
+      "delta": 0.01621,
+      "ci95": [
+       0.01444,
+       0.01789
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "dixon_coles_shots",
+   "family": "Dixon-Coles",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68955,
+     "brier": 0.49553,
+     "ece": 0.03207,
+     "vs_ref": {
+      "delta": -0.00288,
+      "ci95": [
+       -0.00348,
+       -0.00234
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01158,
+      "ci95": [
+       0.01014,
+       0.01319
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68694,
+     "brier": 0.49324,
+     "ece": 0.02755,
+     "vs_ref": {
+      "delta": -0.00592,
+      "ci95": [
+       -0.00685,
+       -0.00497
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.0103,
+      "ci95": [
+       0.00899,
+       0.01161
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "dynamic_dixon_coles",
+   "family": "Dixon-Coles",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.6885,
+     "brier": 0.49507,
+     "ece": 0.03477,
+     "vs_ref": {
+      "delta": -0.00392,
+      "ci95": [
+       -0.00524,
+       -0.00265
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01054,
+      "ci95": [
+       0.00937,
+       0.01181
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.6872,
+     "brier": 0.49375,
+     "ece": 0.03285,
+     "vs_ref": {
+      "delta": -0.00566,
+      "ci95": [
+       -0.00723,
+       -0.0041
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.01056,
+      "ci95": [
+       0.00936,
+       0.0118
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "dynamic_dixon_coles_plus",
+   "family": "Dixon-Coles",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.6831,
+     "brier": 0.49007,
+     "ece": 0.00678,
+     "vs_ref": {
+      "delta": -0.00933,
+      "ci95": [
+       -0.01095,
+       -0.00782
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00513,
+      "ci95": [
+       0.00418,
+       0.00601
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68137,
+     "brier": 0.48841,
+     "ece": 0.0131,
+     "vs_ref": {
+      "delta": -0.01148,
+      "ci95": [
+       -0.01329,
+       -0.00974
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00473,
+      "ci95": [
+       0.00384,
+       0.00566
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_basic",
+   "family": "Elo",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.69278,
+     "brier": 0.49963,
+     "ece": 0.0046,
+     "vs_ref": {
+      "delta": 0.00035,
+      "ci95": [
+       -0.00197,
+       0.00249
+      ],
+      "p": 0.6374
+     },
+     "vs_market": {
+      "delta": 0.01482,
+      "ci95": [
+       0.01329,
+       0.01633
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.69281,
+     "brier": 0.49966,
+     "ece": 0.01928,
+     "vs_ref": {
+      "delta": -5e-05,
+      "ci95": [
+       -0.00251,
+       0.00239
+      ],
+      "p": 0.4755
+     },
+     "vs_market": {
+      "delta": 0.01617,
+      "ci95": [
+       0.01461,
+       0.01794
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_margin",
+   "family": "Elo",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.69275,
+     "brier": 0.4996,
+     "ece": 0.00364,
+     "vs_ref": {
+      "delta": 0.00032,
+      "ci95": [
+       -0.00199,
+       0.00249
+      ],
+      "p": 0.6214
+     },
+     "vs_market": {
+      "delta": 0.01479,
+      "ci95": [
+       0.01327,
+       0.0163
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.69278,
+     "brier": 0.49963,
+     "ece": 0.01917,
+     "vs_ref": {
+      "delta": -8e-05,
+      "ci95": [
+       -0.00255,
+       0.00234
+      ],
+      "p": 0.4675
+     },
+     "vs_market": {
+      "delta": 0.01614,
+      "ci95": [
+       0.01459,
+       0.01789
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_venue",
+   "family": "Elo",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.69274,
+     "brier": 0.4996,
+     "ece": 0.00384,
+     "vs_ref": {
+      "delta": 0.00032,
+      "ci95": [
+       -0.00199,
+       0.00248
+      ],
+      "p": 0.6234
+     },
+     "vs_market": {
+      "delta": 0.01478,
+      "ci95": [
+       0.01325,
+       0.01632
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.69278,
+     "brier": 0.49963,
+     "ece": 0.01917,
+     "vs_ref": {
+      "delta": -8e-05,
+      "ci95": [
+       -0.00255,
+       0.00234
+      ],
+      "p": 0.4685
+     },
+     "vs_market": {
+      "delta": 0.01614,
+      "ci95": [
+       0.01458,
+       0.01788
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_perf",
+   "family": "Elo",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.69267,
+     "brier": 0.49952,
+     "ece": 0.00614,
+     "vs_ref": {
+      "delta": 0.00025,
+      "ci95": [
+       -0.00205,
+       0.00239
+      ],
+      "p": 0.6014
+     },
+     "vs_market": {
+      "delta": 0.01471,
+      "ci95": [
+       0.01319,
+       0.01623
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.69282,
+     "brier": 0.49967,
+     "ece": 0.02004,
+     "vs_ref": {
+      "delta": -4e-05,
+      "ci95": [
+       -0.00249,
+       0.00239
+      ],
+      "p": 0.4815
+     },
+     "vs_market": {
+      "delta": 0.01618,
+      "ci95": [
+       0.01463,
+       0.01795
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "elo_all",
+   "family": "Elo",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": false,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.69221,
+     "brier": 0.49906,
+     "ece": 0.01367,
+     "vs_ref": {
+      "delta": -0.00022,
+      "ci95": [
+       -0.00254,
+       0.00198
+      ],
+      "p": 0.4396
+     },
+     "vs_market": {
+      "delta": 0.01425,
+      "ci95": [
+       0.01268,
+       0.01567
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.69233,
+     "brier": 0.49918,
+     "ece": 0.01508,
+     "vs_ref": {
+      "delta": -0.00053,
+      "ci95": [
+       -0.00298,
+       0.00183
+      ],
+      "p": 0.3357
+     },
+     "vs_market": {
+      "delta": 0.01569,
+      "ci95": [
+       0.01418,
+       0.01735
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "logistic_regression",
+   "family": "Machine learning",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68496,
+     "brier": 0.49188,
+     "ece": 0.0071,
+     "vs_ref": {
+      "delta": -0.00746,
+      "ci95": [
+       -0.00917,
+       -0.00596
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.007,
+      "ci95": [
+       0.00594,
+       0.00802
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68307,
+     "brier": 0.49004,
+     "ece": 0.01308,
+     "vs_ref": {
+      "delta": -0.00978,
+      "ci95": [
+       -0.01164,
+       -0.0081
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00643,
+      "ci95": [
+       0.00538,
+       0.00747
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "xgb",
+   "family": "Machine learning",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68289,
+     "brier": 0.48987,
+     "ece": 0.00368,
+     "vs_ref": {
+      "delta": -0.00954,
+      "ci95": [
+       -0.01126,
+       -0.00794
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00493,
+      "ci95": [
+       0.00398,
+       0.00582
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68077,
+     "brier": 0.48781,
+     "ece": 0.00736,
+     "vs_ref": {
+      "delta": -0.01209,
+      "ci95": [
+       -0.01383,
+       -0.01037
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00413,
+      "ci95": [
+       0.00331,
+       0.00493
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "lgbm",
+   "family": "Machine learning",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68289,
+     "brier": 0.48986,
+     "ece": 0.00317,
+     "vs_ref": {
+      "delta": -0.00954,
+      "ci95": [
+       -0.01126,
+       -0.00788
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00493,
+      "ci95": [
+       0.00397,
+       0.00585
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68087,
+     "brier": 0.4879,
+     "ece": 0.00748,
+     "vs_ref": {
+      "delta": -0.01199,
+      "ci95": [
+       -0.01375,
+       -0.01029
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00423,
+      "ci95": [
+       0.0034,
+       0.00504
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "catboost",
+   "family": "Machine learning",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68284,
+     "brier": 0.48981,
+     "ece": 0.00441,
+     "vs_ref": {
+      "delta": -0.00959,
+      "ci95": [
+       -0.01131,
+       -0.00794
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00488,
+      "ci95": [
+       0.00392,
+       0.00579
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68076,
+     "brier": 0.48779,
+     "ece": 0.00752,
+     "vs_ref": {
+      "delta": -0.01209,
+      "ci95": [
+       -0.01385,
+       -0.01037
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00412,
+      "ci95": [
+       0.00325,
+       0.00494
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "forest",
+   "family": "Machine learning",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68307,
+     "brier": 0.49003,
+     "ece": 0.00299,
+     "vs_ref": {
+      "delta": -0.00936,
+      "ci95": [
+       -0.0111,
+       -0.00769
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00511,
+      "ci95": [
+       0.00418,
+       0.00605
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68103,
+     "brier": 0.48807,
+     "ece": 0.0082,
+     "vs_ref": {
+      "delta": -0.01183,
+      "ci95": [
+       -0.01361,
+       -0.01003
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00439,
+      "ci95": [
+       0.00349,
+       0.00529
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "blend_mean",
+   "family": "Ensemble",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68271,
+     "brier": 0.48968,
+     "ece": 0.0054,
+     "vs_ref": {
+      "delta": -0.00972,
+      "ci95": [
+       -0.01136,
+       -0.00817
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00475,
+      "ci95": [
+       0.00383,
+       0.00562
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68064,
+     "brier": 0.48768,
+     "ece": 0.00937,
+     "vs_ref": {
+      "delta": -0.01222,
+      "ci95": [
+       -0.01396,
+       -0.01053
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.004,
+      "ci95": [
+       0.00319,
+       0.00486
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "stacking",
+   "family": "Ensemble",
+   "market": "O/U 2.5",
+   "uses_market_price": false,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_static_dixon_coles": true,
+   "why": "forecast without a price: worse than the market in both phases",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.68262,
+     "brier": 0.4896,
+     "ece": 0.00485,
+     "vs_ref": {
+      "delta": -0.00981,
+      "ci95": [
+       -0.01144,
+       -0.00824
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00466,
+      "ci95": [
+       0.00377,
+       0.00554
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    },
+    "confirmation": {
+     "log_loss": 0.68058,
+     "brier": 0.48763,
+     "ece": 0.00896,
+     "vs_ref": {
+      "delta": -0.01228,
+      "ci95": [
+       -0.01399,
+       -0.01059
+      ],
+      "p": 0.001
+     },
+     "vs_market": {
+      "delta": 0.00394,
+      "ci95": [
+       0.00311,
+       0.00477
+      ],
+      "p": 1.0
+     },
+     "reference": "static Dixon-Coles"
+    }
+   }
+  },
+  {
+   "model": "market_recalibrated",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67797,
+     "brier": 0.48511,
+     "ece": 0.00322,
+     "vs_ref": {
+      "delta": 1e-05,
+      "ci95": [
+       -1e-05,
+       3e-05
+      ],
+      "p": 0.9111
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67665,
+     "brier": 0.48382,
+     "ece": 0.0036,
+     "vs_ref": {
+      "delta": 1e-05,
+      "ci95": [
+       -0.0,
+       2e-05
+      ],
+      "p": 0.8731
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+elo",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67802,
+     "brier": 0.48516,
+     "ece": 0.00504,
+     "vs_ref": {
+      "delta": 6e-05,
+      "ci95": [
+       -4e-05,
+       0.00017
+      ],
+      "p": 0.8621
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67663,
+     "brier": 0.4838,
+     "ece": 0.00373,
+     "vs_ref": {
+      "delta": -2e-05,
+      "ci95": [
+       -6e-05,
+       2e-05
+      ],
+      "p": 0.2138
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+form",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67795,
+     "brier": 0.4851,
+     "ece": 0.00318,
+     "vs_ref": {
+      "delta": -1e-05,
+      "ci95": [
+       -7e-05,
+       6e-05
+      ],
+      "p": 0.3726
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67662,
+     "brier": 0.48379,
+     "ece": 0.00383,
+     "vs_ref": {
+      "delta": -3e-05,
+      "ci95": [
+       -0.0001,
+       4e-05
+      ],
+      "p": 0.1998
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+xg",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67799,
+     "brier": 0.48514,
+     "ece": 0.00396,
+     "vs_ref": {
+      "delta": 3e-05,
+      "ci95": [
+       -4e-05,
+       0.00012
+      ],
+      "p": 0.8262
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67658,
+     "brier": 0.48375,
+     "ece": 0.0036,
+     "vs_ref": {
+      "delta": -7e-05,
+      "ci95": [
+       -0.00018,
+       3e-05
+      ],
+      "p": 0.0929
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+shots",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67793,
+     "brier": 0.48509,
+     "ece": 0.00373,
+     "vs_ref": {
+      "delta": -2e-05,
+      "ci95": [
+       -0.00014,
+       0.0001
+      ],
+      "p": 0.3477
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67665,
+     "brier": 0.48382,
+     "ece": 0.00402,
+     "vs_ref": {
+      "delta": 0.0,
+      "ci95": [
+       -0.00014,
+       0.00013
+      ],
+      "p": 0.5075
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+schedule",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67801,
+     "brier": 0.48516,
+     "ece": 0.00312,
+     "vs_ref": {
+      "delta": 6e-05,
+      "ci95": [
+       -1e-05,
+       0.00013
+      ],
+      "p": 0.9411
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67664,
+     "brier": 0.48381,
+     "ece": 0.00369,
+     "vs_ref": {
+      "delta": -1e-05,
+      "ci95": [
+       -6e-05,
+       3e-05
+      ],
+      "p": 0.3217
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67798,
+     "brier": 0.48513,
+     "ece": 0.00347,
+     "vs_ref": {
+      "delta": 2e-05,
+      "ci95": [
+       -7e-05,
+       0.00013
+      ],
+      "p": 0.6773
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67657,
+     "brier": 0.48374,
+     "ece": 0.00353,
+     "vs_ref": {
+      "delta": -8e-05,
+      "ci95": [
+       -0.00023,
+       6e-05
+      ],
+      "p": 0.1429
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all+recalibrated",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67798,
+     "brier": 0.48513,
+     "ece": 0.00345,
+     "vs_ref": {
+      "delta": 3e-05,
+      "ci95": [
+       -7e-05,
+       0.00013
+      ],
+      "p": 0.6933
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67651,
+     "brier": 0.48369,
+     "ece": 0.00407,
+     "vs_ref": {
+      "delta": -0.00014,
+      "ci95": [
+       -0.00028,
+       1e-05
+      ],
+      "p": 0.042
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_xgb",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67798,
+     "brier": 0.48512,
+     "ece": 0.00328,
+     "vs_ref": {
+      "delta": 2e-05,
+      "ci95": [
+       -8e-05,
+       0.00013
+      ],
+      "p": 0.6434
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.6766,
+     "brier": 0.48376,
+     "ece": 0.00394,
+     "vs_ref": {
+      "delta": -5e-05,
+      "ci95": [
+       -0.00019,
+       9e-05
+      ],
+      "p": 0.2288
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_lgbm",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67797,
+     "brier": 0.48512,
+     "ece": 0.00395,
+     "vs_ref": {
+      "delta": 2e-05,
+      "ci95": [
+       -0.0001,
+       0.00015
+      ],
+      "p": 0.6204
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67663,
+     "brier": 0.4838,
+     "ece": 0.00364,
+     "vs_ref": {
+      "delta": -2e-05,
+      "ci95": [
+       -0.00014,
+       0.00011
+      ],
+      "p": 0.4126
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_catboost",
+   "family": "Market-aware",
+   "market": "O/U 2.5",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.67795,
+     "brier": 0.4851,
+     "ece": 0.00302,
+     "vs_ref": {
+      "delta": -1e-05,
+      "ci95": [
+       -9e-05,
+       8e-05
+      ],
+      "p": 0.4286
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.67664,
+     "brier": 0.48381,
+     "ece": 0.00345,
+     "vs_ref": {
+      "delta": -0.0,
+      "ci95": [
+       -8e-05,
+       8e-05
+      ],
+      "p": 0.4585
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+squad_value",
+   "family": "Market-aware (context)",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.95725,
+     "brier": 0.56822,
+     "ece": 0.00605,
+     "vs_ref": {
+      "delta": 3e-05,
+      "ci95": [
+       -0.00021,
+       0.00027
+      ],
+      "p": 0.6134
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.9572,
+     "brier": 0.56827,
+     "ece": 0.0095,
+     "vs_ref": {
+      "delta": -0.00055,
+      "ci95": [
+       -0.00088,
+       -0.00022
+      ],
+      "p": 0.001
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+missing_regulars",
+   "family": "Market-aware (context)",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.95726,
+     "brier": 0.56822,
+     "ece": 0.00643,
+     "vs_ref": {
+      "delta": 5e-05,
+      "ci95": [
+       -0.0001,
+       0.00019
+      ],
+      "p": 0.7313
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.95746,
+     "brier": 0.56832,
+     "ece": 0.01143,
+     "vs_ref": {
+      "delta": -0.0003,
+      "ci95": [
+       -0.00057,
+       -3e-05
+      ],
+      "p": 0.015
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+schedule_all_competitions",
+   "family": "Market-aware (context)",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.95771,
+     "brier": 0.56849,
+     "ece": 0.00627,
+     "vs_ref": {
+      "delta": 0.00049,
+      "ci95": [
+       7e-05,
+       0.001
+      ],
+      "p": 0.972
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.95736,
+     "brier": 0.5683,
+     "ece": 0.01098,
+     "vs_ref": {
+      "delta": -0.00039,
+      "ci95": [
+       -0.00081,
+       3e-05
+      ],
+      "p": 0.032
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+new_manager",
+   "family": "Market-aware (context)",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.95729,
+     "brier": 0.56826,
+     "ece": 0.00688,
+     "vs_ref": {
+      "delta": 7e-05,
+      "ci95": [
+       -7e-05,
+       0.00023
+      ],
+      "p": 0.8192
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.95775,
+     "brier": 0.56849,
+     "ece": 0.01198,
+     "vs_ref": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "p": 1.0
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "market+all_context",
+   "family": "Market-aware (context)",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the market price it starts from",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.95763,
+     "brier": 0.56841,
+     "ece": 0.00601,
+     "vs_ref": {
+      "delta": 0.00041,
+      "ci95": [
+       -0.0,
+       0.00087
+      ],
+      "p": 0.963
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.95697,
+     "brier": 0.5681,
+     "ece": 0.00925,
+     "vs_ref": {
+      "delta": -0.00078,
+      "ci95": [
+       -0.0014,
+       -0.00018
+      ],
+      "p": 0.007
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "expected_close:team",
+   "family": "Expected closing price",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the average price in the confirmation seasons",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.99664,
+     "brier": 0.59546,
+     "ece": 0.00682,
+     "vs_ref": {
+      "delta": -0.00047,
+      "ci95": [
+       -0.00078,
+       -0.00013
+      ],
+      "p": 0.004
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99767,
+     "brier": 0.59633,
+     "ece": 0.0081,
+     "vs_ref": {
+      "delta": -8e-05,
+      "ci95": [
+       -0.00029,
+       0.00015
+      ],
+      "p": 0.2438
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "expected_close:books",
+   "family": "Expected closing price",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": true,
+   "why": "better forecast than the average price in both phases; money side not proven",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.99682,
+     "brier": 0.59558,
+     "ece": 0.00687,
+     "vs_ref": {
+      "delta": -0.00029,
+      "ci95": [
+       -0.00048,
+       -9e-05
+      ],
+      "p": 0.003
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99753,
+     "brier": 0.59623,
+     "ece": 0.00758,
+     "vs_ref": {
+      "delta": -0.00021,
+      "ci95": [
+       -0.00035,
+       -8e-05
+      ],
+      "p": 0.003
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "expected_close:team+books",
+   "family": "Expected closing price",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": false,
+   "why": "not proven better than the average price in the confirmation seasons",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.99643,
+     "brier": 0.59532,
+     "ece": 0.0069,
+     "vs_ref": {
+      "delta": -0.00068,
+      "ci95": [
+       -0.00107,
+       -0.00023
+      ],
+      "p": 0.002
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99766,
+     "brier": 0.59632,
+     "ece": 0.00757,
+     "vs_ref": {
+      "delta": -9e-05,
+      "ci95": [
+       -0.00035,
+       0.00019
+      ],
+      "p": 0.2617
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  },
+  {
+   "model": "expected_close:recalibration",
+   "family": "Expected closing price",
+   "market": "1X2",
+   "uses_market_price": true,
+   "status": "CANDIDATE",
+   "validation": "NOT MARKET-VALIDATED",
+   "better_than_market": true,
+   "why": "better forecast than the average price in both phases; money side not proven",
+   "phases": {
+    "discovery": {
+     "log_loss": 0.99702,
+     "brier": 0.59571,
+     "ece": 0.00741,
+     "vs_ref": {
+      "delta": -9e-05,
+      "ci95": [
+       -0.00016,
+       -2e-05
+      ],
+      "p": 0.006
+     },
+     "vs_market": null,
+     "reference": "market price"
+    },
+    "confirmation": {
+     "log_loss": 0.99764,
+     "brier": 0.59628,
+     "ece": 0.00794,
+     "vs_ref": {
+      "delta": -0.00011,
+      "ci95": [
+       -0.00016,
+       -5e-05
+      ],
+      "p": 0.001
+     },
+     "vs_market": null,
+     "reference": "market price"
+    }
+   }
+  }
+ ],
+ "closing_benchmark": {
+  "1x2": {
+   "log_loss": 0.99396,
+   "vs_market": {
+    "delta": -0.00355,
+    "ci95": [
+     -0.00428,
+     -0.00284
+    ],
+    "p": 0.001
+   }
+  },
+  "ou25": {
+   "log_loss": 0.67433,
+   "vs_market": {
+    "delta": -0.00231,
+    "ci95": [
+     -0.00287,
+     -0.00173
+    ],
+    "p": 0.001
+   }
+  }
+ },
+ "goal_markets": {
+  "exact_score": {
+   "discovery": {
+    "static_dixon_coles": {
+     "log_loss": 2.88775,
+     "brier": null,
+     "ece": null
+    },
+    "team_dixon_coles": {
+     "log_loss": 2.87297,
+     "brier": null,
+     "ece": null
+    },
+    "implied_dixon_coles": {
+     "log_loss": 2.84926,
+     "brier": null,
+     "ece": null
+    },
+    "implied_free_rho": {
+     "log_loss": 2.84928,
+     "brier": null,
+     "ece": null
+    }
+   },
+   "confirmation": {
+    "static_dixon_coles": {
+     "log_loss": 2.91435,
+     "brier": null,
+     "ece": null
+    },
+    "team_dixon_coles": {
+     "log_loss": 2.89954,
+     "brier": null,
+     "ece": null
+    },
+    "implied_dixon_coles": {
+     "log_loss": 2.878,
+     "brier": null,
+     "ece": null
+    },
+    "implied_free_rho": {
+     "log_loss": 2.87784,
+     "brier": null,
+     "ece": null
+    }
+   }
+  },
+  "btts": {
+   "discovery": {
+    "static_dixon_coles": {
+     "log_loss": 0.69495,
+     "brier": 0.25069,
+     "ece": 0.03508
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.68932,
+     "brier": 0.2481,
+     "ece": 0.00647
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.68759,
+     "brier": 0.24725,
+     "ece": 0.01394
+    },
+    "implied_free_rho": {
+     "log_loss": 0.68738,
+     "brier": 0.24714,
+     "ece": 0.01087
+    }
+   },
+   "confirmation": {
+    "static_dixon_coles": {
+     "log_loss": 0.69139,
+     "brier": 0.24899,
+     "ece": 0.02756
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.68703,
+     "brier": 0.24696,
+     "ece": 0.01214
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.68561,
+     "brier": 0.24626,
+     "ece": 0.01584
+    },
+    "implied_free_rho": {
+     "log_loss": 0.6854,
+     "brier": 0.24616,
+     "ece": 0.01266
+    }
+   }
+  },
+  "over_1_5": {
+   "discovery": {
+    "static_dixon_coles": {
+     "log_loss": 0.57363,
+     "brier": 0.19293,
+     "ece": 0.02729
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.56852,
+     "brier": 0.19091,
+     "ece": 0.002
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.5652,
+     "brier": 0.18969,
+     "ece": 0.0018
+    },
+    "implied_free_rho": {
+     "log_loss": 0.56536,
+     "brier": 0.18974,
+     "ece": 0.00639
+    }
+   },
+   "confirmation": {
+    "static_dixon_coles": {
+     "log_loss": 0.55315,
+     "brier": 0.18383,
+     "ece": 0.02023
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.54904,
+     "brier": 0.18222,
+     "ece": 0.00608
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.54544,
+     "brier": 0.18095,
+     "ece": 0.00198
+    },
+    "implied_free_rho": {
+     "log_loss": 0.54545,
+     "brier": 0.18095,
+     "ece": 0.00283
+    }
+   }
+  },
+  "over_2_5": {
+   "discovery": {
+    "static_dixon_coles": {
+     "log_loss": 0.68955,
+     "brier": 0.24777,
+     "ece": 0.03207
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.6831,
+     "brier": 0.24504,
+     "ece": 0.00678
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.67796,
+     "brier": 0.24256,
+     "ece": 0.00347
+    },
+    "implied_free_rho": {
+     "log_loss": 0.67796,
+     "brier": 0.24256,
+     "ece": 0.00336
+    }
+   },
+   "confirmation": {
+    "static_dixon_coles": {
+     "log_loss": 0.68694,
+     "brier": 0.24662,
+     "ece": 0.02755
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.68137,
+     "brier": 0.2442,
+     "ece": 0.0131
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.67664,
+     "brier": 0.24191,
+     "ece": 0.00378
+    },
+    "implied_free_rho": {
+     "log_loss": 0.67664,
+     "brier": 0.24191,
+     "ece": 0.00378
+    }
+   }
+  },
+  "over_3_5": {
+   "discovery": {
+    "static_dixon_coles": {
+     "log_loss": 0.58285,
+     "brier": 0.19674,
+     "ece": 0.02667
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.57624,
+     "brier": 0.1944,
+     "ece": 0.00351
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.57205,
+     "brier": 0.19276,
+     "ece": 0.00449
+    },
+    "implied_free_rho": {
+     "log_loss": 0.57205,
+     "brier": 0.19276,
+     "ece": 0.00449
+    }
+   },
+   "confirmation": {
+    "static_dixon_coles": {
+     "log_loss": 0.59573,
+     "brier": 0.20295,
+     "ece": 0.02348
+    },
+    "team_dixon_coles": {
+     "log_loss": 0.591,
+     "brier": 0.20129,
+     "ece": 0.00799
+    },
+    "implied_dixon_coles": {
+     "log_loss": 0.58708,
+     "brier": 0.19964,
+     "ece": 0.00365
+    },
+    "implied_free_rho": {
+     "log_loss": 0.58708,
+     "brier": 0.19964,
+     "ece": 0.00365
+    }
+   }
+  }
+ },
+ "movement_money": {
+  "consensus": {
+   "0": {
+    "discovery": {
+     "bets": 2407,
+     "yield": 0.0225,
+     "yield_ci95": [
+      -0.0283,
+      0.0765
+     ],
+     "clv": 0.0191,
+     "clv_ci95": [
+      0.0141,
+      0.0239
+     ],
+     "max_drawdown_units": 64.9,
+     "win_rate": 0.4188,
+     "avg_odds": 3.5414
+    },
+    "confirmation": {
+     "bets": 3457,
+     "yield": 0.0301,
+     "yield_ci95": [
+      -0.009,
+      0.0742
+     ],
+     "clv": 0.0114,
+     "clv_ci95": [
+      0.0086,
+      0.0142
+     ],
+     "max_drawdown_units": 47.32,
+     "win_rate": 0.5276,
+     "avg_odds": 2.6132
+    }
+   },
+   "0.02": {
+    "discovery": {
+     "bets": 777,
+     "yield": 0.0256,
+     "yield_ci95": [
+      -0.0963,
+      0.1481
+     ],
+     "clv": 0.04,
+     "clv_ci95": [
+      0.029,
+      0.0505
+     ],
+     "max_drawdown_units": 62.45,
+     "win_rate": 0.3295,
+     "avg_odds": 4.3622
+    },
+    "confirmation": {
+     "bets": 517,
+     "yield": 0.1041,
+     "yield_ci95": [
+      -0.0543,
+      0.2576
+     ],
+     "clv": 0.0371,
+     "clv_ci95": [
+      0.0274,
+      0.0468
+     ],
+     "max_drawdown_units": 32.82,
+     "win_rate": 0.383,
+     "avg_odds": 3.7717
+    }
+   },
+   "0.05": {
+    "discovery": {
+     "bets": 234,
+     "yield": -0.0609,
+     "yield_ci95": [
+      -0.2766,
+      0.1491
+     ],
+     "clv": 0.0657,
+     "clv_ci95": [
+      0.0467,
+      0.0855
+     ],
+     "max_drawdown_units": 26.72,
+     "win_rate": 0.3333,
+     "avg_odds": 4.657
+    },
+    "confirmation": {
+     "bets": 122,
+     "yield": 0.2326,
+     "yield_ci95": [
+      -0.0995,
+      0.5757
+     ],
+     "clv": 0.0792,
+     "clv_ci95": [
+      0.0608,
+      0.0977
+     ],
+     "max_drawdown_units": 10.39,
+     "win_rate": 0.4098,
+     "avg_odds": 4.0811
+    }
+   }
+  },
+  "predicted_closing": {
+   "0": {
+    "discovery": {
+     "bets": 7845,
+     "yield": 0.035,
+     "yield_ci95": [
+      -0.0046,
+      0.0785
+     ],
+     "clv": 0.0073,
+     "clv_ci95": [
+      0.004,
+      0.0105
+     ],
+     "max_drawdown_units": 104.54,
+     "win_rate": 0.4682,
+     "avg_odds": 2.8671
+    },
+    "confirmation": {
+     "bets": 10542,
+     "yield": 0.0132,
+     "yield_ci95": [
+      -0.0183,
+      0.0469
+     ],
+     "clv": 0.0055,
+     "clv_ci95": [
+      0.0034,
+      0.0075
+     ],
+     "max_drawdown_units": 107.24,
+     "win_rate": 0.5225,
+     "avg_odds": 2.337
+    }
+   },
+   "0.02": {
+    "discovery": {
+     "bets": 2330,
+     "yield": 0.0535,
+     "yield_ci95": [
+      -0.0322,
+      0.1385
+     ],
+     "clv": 0.0246,
+     "clv_ci95": [
+      0.0184,
+      0.0309
+     ],
+     "max_drawdown_units": 94.69,
+     "win_rate": 0.3948,
+     "avg_odds": 3.6901
+    },
+    "confirmation": {
+     "bets": 2219,
+     "yield": 0.0096,
+     "yield_ci95": [
+      -0.054,
+      0.0774
+     ],
+     "clv": 0.0233,
+     "clv_ci95": [
+      0.0189,
+      0.028
+     ],
+     "max_drawdown_units": 63.16,
+     "win_rate": 0.438,
+     "avg_odds": 2.9249
+    }
+   },
+   "0.05": {
+    "discovery": {
+     "bets": 582,
+     "yield": 0.0674,
+     "yield_ci95": [
+      -0.1199,
+      0.2556
+     ],
+     "clv": 0.0504,
+     "clv_ci95": [
+      0.0353,
+      0.0646
+     ],
+     "max_drawdown_units": 68.41,
+     "win_rate": 0.3316,
+     "avg_odds": 4.6505
+    },
+    "confirmation": {
+     "bets": 304,
+     "yield": 0.1047,
+     "yield_ci95": [
+      -0.1281,
+      0.3476
+     ],
+     "clv": 0.0553,
+     "clv_ci95": [
+      0.04,
+      0.0688
+     ],
+     "max_drawdown_units": 30.09,
+     "win_rate": 0.3454,
+     "avg_odds": 4.0397
+    }
+   }
+  },
+  "predicted_closing_books_only": {
+   "0": {
+    "discovery": {
+     "bets": 3642,
+     "yield": 0.0399,
+     "yield_ci95": [
+      -0.0001,
+      0.0838
+     ],
+     "clv": 0.0142,
+     "clv_ci95": [
+      0.0096,
+      0.0183
+     ],
+     "max_drawdown_units": 68.4,
+     "win_rate": 0.4695,
+     "avg_odds": 3.0548
+    },
+    "confirmation": {
+     "bets": 5443,
+     "yield": 0.0221,
+     "yield_ci95": [
+      -0.0141,
+      0.056
+     ],
+     "clv": 0.0096,
+     "clv_ci95": [
+      0.007,
+      0.0121
+     ],
+     "max_drawdown_units": 58.97,
+     "win_rate": 0.5514,
+     "avg_odds": 2.3546
+    }
+   },
+   "0.02": {
+    "discovery": {
+     "bets": 968,
+     "yield": 0.0864,
+     "yield_ci95": [
+      -0.0175,
+      0.1949
+     ],
+     "clv": 0.0396,
+     "clv_ci95": [
+      0.0297,
+      0.0491
+     ],
+     "max_drawdown_units": 31.09,
+     "win_rate": 0.3843,
+     "avg_odds": 3.9212
+    },
+    "confirmation": {
+     "bets": 808,
+     "yield": 0.0242,
+     "yield_ci95": [
+      -0.0657,
+      0.116
+     ],
+     "clv": 0.0309,
+     "clv_ci95": [
+      0.0241,
+      0.0373
+     ],
+     "max_drawdown_units": 33.16,
+     "win_rate": 0.4257,
+     "avg_odds": 3.2988
+    }
+   },
+   "0.05": {
+    "discovery": {
+     "bets": 263,
+     "yield": 0.1973,
+     "yield_ci95": [
+      -0.0673,
+      0.4804
+     ],
+     "clv": 0.0714,
+     "clv_ci95": [
+      0.0502,
+      0.0913
+     ],
+     "max_drawdown_units": 15.2,
+     "win_rate": 0.3916,
+     "avg_odds": 4.204
+    },
+    "confirmation": {
+     "bets": 153,
+     "yield": 0.1569,
+     "yield_ci95": [
+      -0.1422,
+      0.4567
+     ],
+     "clv": 0.0728,
+     "clv_ci95": [
+      0.0577,
+      0.088
+     ],
+     "max_drawdown_units": 14.35,
+     "win_rate": 0.3922,
+     "avg_odds": 4.0727
+    }
+   }
+  }
+ },
+ "without_market_context": {
+  "team": {
+   "discovery": {
+    "log_loss": 0.97345,
+    "brier": 0.5787,
+    "ece": 0.01084,
+    "vs_ref": null,
+    "vs_market": null,
+    "reference": "team model"
+   },
+   "confirmation": {
+    "log_loss": 0.96997,
+    "brier": 0.57671,
+    "ece": 0.01062,
+    "vs_ref": null,
+    "vs_market": null,
+    "reference": "team model"
+   }
+  },
+  "team+context": {
+   "discovery": {
+    "log_loss": 0.97073,
+    "brier": 0.5769,
+    "ece": 0.01106,
+    "vs_ref": {
+     "delta": -0.00272,
+     "ci95": [
+      -0.00423,
+      -0.0012
+     ],
+     "p": 0.002
+    },
+    "vs_market": null,
+    "reference": "team model"
+   },
+   "confirmation": {
+    "log_loss": 0.96685,
+    "brier": 0.5744,
+    "ece": 0.01061,
+    "vs_ref": {
+     "delta": -0.00312,
+     "ci95": [
+      -0.00443,
+      -0.00179
+     ],
+     "p": 0.001
+    },
+    "vs_market": null,
+    "reference": "team model"
+   }
+  },
+  "team+context+lineup": {
+   "discovery": {
+    "log_loss": 0.97009,
+    "brier": 0.57657,
+    "ece": 0.01191,
+    "vs_ref": {
+     "delta": -0.00336,
+     "ci95": [
+      -0.00506,
+      -0.00183
+     ],
+     "p": 0.001
+    },
+    "vs_market": null,
+    "reference": "team model"
+   },
+   "confirmation": {
+    "log_loss": 0.96604,
+    "brier": 0.57393,
+    "ece": 0.01028,
+    "vs_ref": {
+     "delta": -0.00393,
+     "ci95": [
+      -0.0054,
+      -0.00252
+     ],
+     "p": 0.001
+    },
+    "vs_market": null,
+    "reference": "team model"
+   }
+  }
+ },
+ "closing_model": {
+  "per_season": {
+   "2122": {
+    "matches": 7817,
+    "log_loss_average": 0.9990179028643006,
+    "log_loss_model": 0.9986239047786565,
+    "log_loss_closing": 0.9947631713674976,
+    "vs_average": {
+     "delta": -0.000393998085644309,
+     "ci95": [
+      -0.0006973724356058345,
+      -9.633118037422898e-05
+     ],
+     "p_better": 0.006993006993006993,
+     "n": 7817
+    },
+    "share_of_move_explained": -0.0033041986658133293
+   },
+   "2223": {
+    "matches": 7779,
+    "log_loss_average": 0.9953939297348697,
+    "log_loss_model": 0.9952250068559361,
+    "log_loss_closing": 0.9923948142018264,
+    "vs_average": {
+     "delta": -0.0001689228789337325,
+     "ci95": [
+      -0.00040942228413788244,
+      8.814463391494417e-05
+     ],
+     "p_better": 0.0919080919080919,
+     "n": 7779
+    },
+    "share_of_move_explained": 0.01794684683316594
+   },
+   "2324": {
+    "matches": 7793,
+    "log_loss_average": 0.9949471346730203,
+    "log_loss_model": 0.9947111916025398,
+    "log_loss_closing": 0.991381508381185,
+    "vs_average": {
+     "delta": -0.00023594307048039625,
+     "ci95": [
+      -0.0004703900506282463,
+      -1.1410285133942496e-05
+     ],
+     "p_better": 0.025974025974025976,
+     "n": 7793
+    },
+    "share_of_move_explained": 0.01302002714574546
+   },
+   "2425": {
+    "matches": 7662,
+    "log_loss_average": 0.9998565097568755,
+    "log_loss_model": 0.9996836491458988,
+    "log_loss_closing": 0.9962795704580887,
+    "vs_average": {
+     "delta": -0.00017286061097680688,
+     "ci95": [
+      -0.0004433064575257264,
+      8.14462572464482e-05
+     ],
+     "p_better": 0.11288711288711288,
+     "n": 7662
+    },
+    "share_of_move_explained": -0.0026508926541022326
+   },
+   "2526": {
+    "matches": 7634,
+    "log_loss_average": 1.0020698241383665,
+    "log_loss_model": 1.001882224557135,
+    "log_loss_closing": 0.9991043030528144,
+    "vs_average": {
+     "delta": -0.00018759958123154091,
+     "ci95": [
+      -0.0004341278992622716,
+      5.517836313604547e-05
+     ],
+     "p_better": 0.07492507492507493,
+     "n": 7634
+    },
+    "share_of_move_explained": 0.0015447642061626743
+   },
+   "2627": {
+    "matches": 3287,
+    "log_loss_average": 0.9887938368645501,
+    "log_loss_model": 0.9886148304043617,
+    "log_loss_closing": 0.9844404473285738,
+    "vs_average": {
+     "delta": -0.0001790064601882376,
+     "ci95": [
+      -0.00048114635116346815,
+      0.00012850164974554195
+     ],
+     "p_better": 0.13086913086913088,
+     "n": 3287
+    },
+    "share_of_move_explained": 0.01636146702453256
+   },
+   "all": {
+    "matches": 41972,
+    "log_loss_average": 0.9974979105977292,
+    "log_loss_model": 0.9972697197586452,
+    "log_loss_closing": 0.9939543298816924,
+    "vs_average": {
+     "delta": -0.00022819083908380376,
+     "ci95": [
+      -0.0003411324915242566,
+      -0.00011027611503653183
+     ],
+     "p_better": 0.000999000999000999,
+     "n": 41972
+    },
+    "share_of_move_explained": 0.005518807070892362
+   },
+   "since_2023": {
+    "matches": 26376,
+    "log_loss_average": 0.9976679548646532,
+    "log_loss_model": 0.9974714242388071,
+    "log_loss_closing": 0.9941745588238798,
+    "vs_average": {
+     "delta": -0.00019653062584616105,
+     "ci95": [
+      -0.00032463993117818425,
+      -6.712387193703057e-05
+     ],
+     "p_better": 0.002997002997002997,
+     "n": 26376
+    },
+    "share_of_move_explained": 0.005262885844275811
+   }
+  },
+  "n": 41972,
+  "paper_rule": {
+   "consensus": {
+    "bets": 1290,
+    "win_rate": 0.3511627906976744,
+    "expected_win_rate": 0.3461208494852367,
+    "avg_odds": 4.1270930232558145,
+    "yield": 0.05750387596899225,
+    "profit_units": 74.18,
+    "max_drawdown_units": 58.75000000000001,
+    "roi_on_100_units": 0.7418,
+    "profit_factor": 1.088626045400239,
+    "mean_ev_claimed": 0.04379351348558305,
+    "yield_ci95": [
+     -0.03838364862541086,
+     0.15835083887040313
+    ],
+    "p_yield_le_0": 0.11188811188811189,
+    "clv": 0.038788547705830005,
+    "clv_ci95": [
+     0.03180993775334936,
+     0.045433230157016946
+    ],
+    "clv_n": 1290,
+    "clv_positive_share": 0.6837209302325581
+   },
+   "predicted_close": {
+    "bets": 1678,
+    "win_rate": 0.4165673420738975,
+    "expected_win_rate": 0.41354457593211313,
+    "avg_odds": 3.3658700834326583,
+    "yield": 0.055458879618593575,
+    "profit_units": 93.06000000000002,
+    "max_drawdown_units": 40.980000000000004,
+    "roi_on_100_units": 0.9306000000000002,
+    "profit_factor": 1.095056179775281,
+    "mean_ev_claimed": 0.04097737423638069,
+    "yield_ci95": [
+     -0.018337466104785233,
+     0.13262735597713302
+    ],
+    "p_yield_le_0": 0.07792207792207792,
+    "clv": 0.037137327890050593,
+    "clv_ci95": [
+     0.030520474709356933,
+     0.043759908956673046
+    ],
+    "clv_n": 1678,
+    "clv_positive_share": 0.701430274135876
+   }
+  },
+  "note": "The same feature function as in the app, walk-forward by season: season S uses coefficients fitted on closing prices of earlier seasons. This variant (only prices the app can collect, without Pinnacle) was defined after the pre-registered study had shown that prices of single bookmakers predict the closing price. Its numbers are therefore a description of what is shipped, not a separate proof; the proof has to come from new matches (paper strategy `predicted_close`)."
+ },
+ "summary": {
+  "models_tested": 63,
+  "market_validated": 0,
+  "better_forecast_than_market": [
+   "expected_close:books",
+   "expected_close:recalibration"
+  ],
+  "proven_profit": false
+ }
+}

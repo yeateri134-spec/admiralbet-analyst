@@ -36,6 +36,7 @@ from ..pipeline.jobs import RUNNER, get_job, list_jobs, start_job
 from ..providers.admiralbet_feed import status as feed_status
 from ..pipeline.training import train_football, train_tennis
 from ..risk_management.risk import AlreadySettled, RiskManager
+from ..ticket_builder.builder import RESEARCH_LABEL
 from ..core import backup as backup_mod
 from ..core import instance_lock
 from ..core import secrets as secrets_mod
@@ -47,6 +48,7 @@ from . import dashboard
 from .routes_agents import router as agents_router
 from .routes_automation import router as automation_router
 from .routes_feed import router as feed_router
+from .routes_intel import router as intel_router
 from .routes_lab import router as lab_router
 from .routes_ui import _real_bets, router as ui_router
 
@@ -94,6 +96,7 @@ app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan
 app.include_router(agents_router)
 app.include_router(automation_router)
 app.include_router(feed_router)
+app.include_router(intel_router)
 app.include_router(lab_router)
 app.include_router(ui_router)
 app.add_middleware(LocalOnlyMiddleware)
@@ -432,21 +435,32 @@ def tickets(run_id: int | None = None):
     else:
         msg = None
     rows = db.query("SELECT * FROM tickets WHERE run_id=? ORDER BY category, id", (run_id,))
-    out = {"conservative": [], "balanced": [], "higher_risk": []}
+    out = {"conservative": [], "balanced": [], "research": []}       # runs before 0.5.0 also have "higher_risk"
     for t in rows:
-        out[t["category"]].append({**t, "legs": _j(t.pop("legs_json"), []), "risks": _j(t.pop("risks_json"), {})})
+        out.setdefault(t["category"], []).append({**t, "legs": _j(t.pop("legs_json"), []), "risks": _j(t.pop("risks_json"), {})})
     return {"run_id": run_id, "message": msg, "tickets": out, "risk": RiskManager(db).status(),
-            "report": _ticket_report(db, run_id)}
+            "report": _ticket_report(db, run_id), "research": _ticket_report(db, run_id, "research"),
+            "labels": {"research": RESEARCH_LABEL}}
 
 
-def _ticket_report(db, run_id: int) -> dict | None:
+@app.post("/api/tickets/check")
+def ticket_check(body: dict = Body(...)):
+    """Joint probability of the user's own combination, also for several selections of one match. Never a recommendation."""
+    from ..ticket_builder.check import CheckError, check
+    try:
+        return check(get_db(), body.get("selections") or [])
+    except CheckError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+def _ticket_report(db, run_id: int, part: str = "report") -> dict | None:
     """Why combinations were rejected in that run (ticket optimizer step of the agent run), or None."""
     r = db.one("SELECT summary_json FROM analysis_runs WHERE id=?", (run_id,))
     agent_run = (_j(r["summary_json"], {}) or {}).get("agent_run_id") if r else None
     if agent_run is None:
         return None
     st = db.one("SELECT output_json FROM agent_steps WHERE run_id=? AND agent='ticket_optimizer'", (agent_run,))
-    return (_j(st["output_json"], {}) or {}).get("report") if st else None
+    return (_j(st["output_json"], {}) or {}).get(part) if st else None
 
 
 class Decision(BaseModel):

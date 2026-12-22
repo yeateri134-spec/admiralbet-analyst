@@ -96,7 +96,7 @@ DEFAULT_SETTINGS: dict = {
     # --- tickets ---------------------------------------------------------
     "tickets.conservative_max_legs": 2,
     "tickets.balanced_max_legs": 3,
-    "tickets.higher_risk_max_legs": 4,
+    "tickets.research_max_legs": 3,       # experimental mode: measured only, no stake
     "tickets.max_tickets_per_event": 2,   # one event may appear in at most this many tickets (all profiles)
     "tickets.max_legs_per_league": 2,     # legs from one league in one ticket (concentration control)
     # --- sources ---------------------------------------------------------
@@ -155,7 +155,7 @@ DEFAULT_SETTINGS: dict = {
 
 
 # Removed settings: ignored when still stored in an older database (see core.migrations._m5).
-REMOVED_SETTINGS = {"filter.require_backtest"}
+REMOVED_SETTINGS = {"filter.require_backtest", "tickets.higher_risk_max_legs"}
 
 # Allowed ranges for numeric settings (inclusive). Values outside are refused with a message: the risk
 # settings in particular must not be able to switch the safety rails off.
@@ -178,7 +178,7 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "settlement.max_closing_gap_minutes": (5, 360),
     "tickets.conservative_max_legs": (1, 3),
     "tickets.balanced_max_legs": (1, 4),
-    "tickets.higher_risk_max_legs": (1, 6),
+    "tickets.research_max_legs": (1, 4),
     "tickets.max_tickets_per_event": (1, 5),
     "tickets.max_legs_per_league": (1, 6),
     "sources.football_seasons_back": (1, 30),
@@ -277,9 +277,8 @@ def validate_settings(values: dict, current: dict | None = None) -> dict:
     ow = merged["automation.odds_watch_minutes"]
     if 0 < ow < MIN_ODDS_WATCH_MINUTES:
         raise SettingsError(f"automation.odds_watch_minutes must be 0 (off) or at least {MIN_ODDS_WATCH_MINUTES}")
-    if not (merged["tickets.conservative_max_legs"] <= merged["tickets.balanced_max_legs"]
-            <= merged["tickets.higher_risk_max_legs"]):
-        raise SettingsError("ticket leg limits must satisfy conservative <= balanced <= higher-risk")
+    if merged["tickets.conservative_max_legs"] > merged["tickets.balanced_max_legs"]:
+        raise SettingsError("ticket leg limits must satisfy conservative <= balanced")
     if clean.get("sources.admiralbet_web_enabled"):
         raise SettingsError("reading the AdmiralBet site automatically is not allowed by its terms (checked in December "
                             "2026), so this source stays off. Use the OddsPapi connector or manual import")

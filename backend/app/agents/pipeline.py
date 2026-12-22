@@ -12,11 +12,12 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from ..core import secrets as secrets_mod
-from ..data_collection.admiralbet.providers import MODELLED_SPORTS
+from ..data_collection.admiralbet.providers import ACTIVE_SPORTS
 from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, consensus_json
-from ..data_collection.sports_data.names import NameMatcher, load_user_aliases
+from ..data_collection.sports_data.names import NameMatcher, load_user_aliases, normalize
 from ..data_collection.store import latest_odds, upcoming_events
 from ..db import utcnow
+from ..intelligence import players as player_reports
 from ..learning import consensus_strategy
 from ..learning.consensus_strategy import CONSENSUS_MIN_EV
 from ..learning.paper import record_qualified, strategy_validated
@@ -27,13 +28,14 @@ from ..pipeline.daily import Mapper, upsert_prediction
 from ..pipeline.training import to_jsonable
 from ..probability_engine.basketball.model import BasketballModel
 from ..probability_engine.football.model import FootballArtifact, FootballModel
+from ..probability_engine.football import market_goals
 from ..probability_engine.tennis.model import TennisModel
 from ..providers import api_football, the_odds_api
 from ..providers.base import ProviderError, QuotaExceeded
 from ..providers.provenance import latest, record
 from ..research.studies import correlation_studies
 from ..risk_management.risk import RiskManager
-from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_tickets, open_exposure
+from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_research_tickets, build_tickets, open_exposure
 from ..value_detection.engine import (best_per_event, evaluate_event, evidence_grade, fail_gate, note_gate,
                                       rank_candidates)
 from .base import Agent, AgentContext, AgentSkip, Contract, StepResult
@@ -117,17 +119,19 @@ def model_loader(ctx: AgentContext) -> StepResult:
         models["football"] = FootballModel(fb, fa if isinstance(fa, FootballArtifact) else None)
         models["football"].prepare(now)
     ctx.check()
-    if not data["tennis"].empty:
+    if "tennis" in ACTIVE_SPORTS and not data["tennis"].empty:
         ta = arts["tennis"]["artifact"] if arts["tennis"] else None
         models["tennis"] = TennisModel(data["tennis"], calibrator=(ta or {}).get("calibrator"))
         models["tennis"].prepare(now)
         models["tennis_evidence"] = (ta or {}).get("evidence")
     ctx.check()
-    if not data["basketball"].empty:
+    if "basketball" in ACTIVE_SPORTS and not data["basketball"].empty:
         models["basketball"] = BasketballModel(data["basketball"])
         models["basketball"].prepare(now)
     status = {}
     for sport, df in data.items():
+        if sport not in ACTIVE_SPORTS:
+            continue
         if df is None or df.empty:
             status[sport] = {"rows": 0, "last_date": None}
         else:
@@ -173,7 +177,7 @@ def data_quality(ctx: AgentContext) -> StepResult:
         if d["stale"]:
             w.append(f"{sport} dataset last updated {d['age_days']} days ago (limit {max_d})")
     events_by_sport = Counter(e["sport"] for e in ctx.get("events"))
-    for sport in MODELLED_SPORTS:
+    for sport in ACTIVE_SPORTS:
         if events_by_sport.get(sport) and not datasets.get(sport, {}).get("rows"):
             w.append(f"{events_by_sport[sport]} {sport} event(s) but no {sport} dataset")
     return StepResult("warning" if w else "ok", warnings=w,
@@ -240,17 +244,19 @@ for _sport, _title, _role in (
         ("tennis", "Tennis Intelligence", "Maps players and prices matches with the surface Elo model."),
         ("basketball", "Basketball Intelligence",
          "Experimental rating model. Never qualifies a bet until it has a walk-forward backtest.")):
+    if _sport not in ACTIVE_SPORTS:
+        continue
     agent(name=f"{_sport}_intel", title=_title, role=_role, requires=("events", "models", "mapper"),
           provides=(f"preds:{_sport}", f"skipped:{_sport}"), timeout_s=300)(_sport_agent(_sport))
 
 
 @agent(name="other_sports", title="Other Sports",
-       role="Lists imported events of sports without a validated model: always INSUFFICIENT MODEL DATA.",
+       role="Lists stored matches of other sports. The app analyses football only, they are never recommended.",
        requires=("events",), provides=("skipped:other",), timeout_s=10)
 def other_sports(ctx: AgentContext) -> StepResult:
-    ev = [e for e in ctx.get("events") if e["sport"] not in MODELLED_SPORTS]
+    ev = [e for e in ctx.get("events") if e["sport"] not in ACTIVE_SPORTS]
     sk = [{"event": e["label"], "event_id": e["id"], "sport": e["sport"],
-           "reason": "INSUFFICIENT MODEL DATA (no validated model for this sport)"} for e in ev]
+           "reason": "OUT OF SCOPE: the app analyses football only"} for e in ev]
     return StepResult("ok" if ev else "skipped", output={"skipped:other": sk},
                       summary={"events": len(ev), "by_sport": dict(Counter(e["sport"] for e in ev))})
 
@@ -260,15 +266,15 @@ def other_sports(ctx: AgentContext) -> StepResult:
        role="Turns model output into calibrated, market-shrunk probabilities and applies the value filter. "
             "The only agent that sets probabilities or qualifies a selection.",
        requires=("events",), sets_probabilities=True, timeout_s=300,
-       optional=tuple(f"preds:{s}" for s in sorted(MODELLED_SPORTS))
-       + tuple(f"skipped:{s}" for s in sorted(MODELLED_SPORTS)) + ("skipped:other",),
+       optional=tuple(f"preds:{s}" for s in sorted(ACTIVE_SPORTS))
+       + tuple(f"skipped:{s}" for s in sorted(ACTIVE_SPORTS)) + ("skipped:other",),
        provides=("candidates", "skipped", "analysed"))
 def value_detection(ctx: AgentContext) -> StepResult:
     cands, analysed, errors, unpriced = [], 0, [], []
     skipped = [x for k in ctx.contract.optional if k.startswith("skipped:") for x in ctx.opt(k, [])]
     from ..research.lab import degraded
     worse = degraded(ctx.db)
-    for sport in sorted(MODELLED_SPORTS):
+    for sport in sorted(ACTIVE_SPORTS):
         for p in ctx.opt(f"preds:{sport}", []):
             ctx.check()
             ev = p["event"]
@@ -404,9 +410,14 @@ def _same_team(a: str, b: str) -> bool:
     return a.strip().lower() == b.strip().lower()
 
 
+INJURY_REFRESH_H = 4.0        # the provider updates its reports about every 4 hours
+INJURY_AHEAD_H = 72.0
+
+
 @agent(name="injury_check", title="Injury & Lineup",
-       role="For qualified football selections, fetches the provider's injury report (API-Football, when enabled "
-            "with a key). Context only: it can send a selection to manual review, never qualify one.",
+       role="Fetches the provider's reports for football matches of the next 3 days (API-Football, when enabled with a key): "
+            "qualified selections first, then by kick-off, within the request limit. Context only: it can send a selection to "
+            "manual review, never qualify one.",
        requires=("events", "candidates"), provides=("injuries",), timeout_s=120, max_api_calls=10)
 def injury_check(ctx: AgentContext) -> StepResult:
     s = ctx.settings
@@ -415,12 +426,15 @@ def injury_check(ctx: AgentContext) -> StepResult:
     key = secrets_mod.get_secret("api_football")
     if not key:
         raise AgentSkip("no API-Football key stored (Settings, API keys)")
-    order = []
-    for c in ctx.get("candidates"):
-        if c.qualified and c.sport == "football" and c.event_id not in order:
-            order.append(c.event_id)
+    now = datetime.now(timezone.utc)
+    qualified = {c.event_id for c in ctx.get("candidates") if c.qualified and c.sport == "football"}
+    fresh = {r["event_id"] for r in ctx.db.query("SELECT event_id, MAX(collected_at) t FROM data_points WHERE kind='injury_report' "
+                                                 "GROUP BY event_id") if now - _utc(r["t"]) < timedelta(hours=INJURY_REFRESH_H)}
+    soon = [e for e in ctx.get("events") if e["sport"] == "football" and now < _utc(e["start_time"]) < now + timedelta(hours=INJURY_AHEAD_H)]
+    order = [e["id"] for e in sorted(ctx.get("events"), key=lambda e: e["start_time"]) if e["id"] in qualified]
+    order += [e["id"] for e in sorted(soon, key=lambda e: e["start_time"]) if e["id"] not in qualified and e["id"] not in fresh]
     if not order:
-        raise AgentSkip("no qualified football selections to check")
+        raise AgentSkip("no football match of the next 3 days needs a new report")
     api = api_football.APIFootball(ctx.db, key, ctx.meter.child(int(s["providers.api_football.max_calls_per_run"])))
     events = {e["id"]: e for e in ctx.get("events")}
     aliases = load_user_aliases().get("teams", {})
@@ -444,6 +458,10 @@ def injury_check(ctx: AgentContext) -> StepResult:
                 continue
             fx = fx[0]
             rep = api.injuries(fx["id"])
+            if start - now <= timedelta(minutes=90):       # announced line-ups appear shortly before the start
+                lu = api.lineups(fx["id"])
+            else:
+                lu = None
         except QuotaExceeded as e:
             w.append(str(e))
             break
@@ -462,9 +480,14 @@ def injury_check(ctx: AgentContext) -> StepResult:
         record(ctx.db, "injury_report", api_football.SOURCE, {**res, "items": inj, "home": fx["home"],
                                                               "away": fx["away"]},
                event_id=eid, source_ref=str(fx["id"]))
+        sides = {i["team"]: sd for sd in ("home", "away") for i in side[sd]}
+        player_reports.from_provider(ctx.db, eid, inj, sides, "API-Football", utcnow())
+        if lu:
+            res["lineup_players"] = player_reports.from_lineup(
+                ctx.db, eid, {sd: t for t in lu for sd in ("home", "away") if _same_team(t["team"], fx[sd])}, "API-Football")
         out[eid] = res
     return StepResult("warning" if w else "ok", warnings=w, output={"injuries": out},
-                      summary={"qualified_football_events": len(order),
+                      summary={"qualified_football_events": len(qualified), "matches_to_check": len(order),
                                "checked": sum(1 for v in out.values() if v.get("status") == "ok")})
 
 
@@ -497,11 +520,11 @@ def market_intel(ctx: AgentContext) -> StepResult:
        role="For every modelled match, also without an AdmiralBet price: the model next to the other bookmakers' "
             "consensus and the lowest AdmiralBet price at which the paper rule would look at it. Information only: it "
             "never recommends and never changes a probability.",
-       requires=("events",), optional=tuple(f"preds:{s}" for s in sorted(MODELLED_SPORTS)) + ("reference", "quality", "analysis_run_id"),
+       requires=("events",), optional=tuple(f"preds:{s}" for s in sorted(ACTIVE_SPORTS)) + ("reference", "quality", "analysis_run_id"),
        provides=("event_analyses",), timeout_s=60)
 def reference_analysis(ctx: AgentContext) -> StepResult:
     reference, quality = ctx.opt("reference", {}) or {}, (ctx.opt("quality", {}) or {}).get("events", {})
-    preds = {p["event"]["id"]: p["pred"] for s in sorted(MODELLED_SPORTS) for p in ctx.opt(f"preds:{s}", []) or []}
+    preds = {p["event"]["id"]: p["pred"] for s in sorted(ACTIVE_SPORTS) for p in ctx.opt(f"preds:{s}", []) or []}
     counts: Counter = Counter()
     n = 0
     for ev in ctx.get("events"):
@@ -518,6 +541,12 @@ def reference_analysis(ctx: AgentContext) -> StepResult:
                    "model_available": pred is not None,
                    "note": "The consensus is the market's estimate, not a recommendation. The model has not beaten the "
                            "market out of sample; a difference between them is usually information the model lacks."}
+        if ev["sport"] == "football":
+            payload["goal_markets"] = market_goals.derive((ref or {}).get("consensus"))
+            ec = consensus_strategy.expected_close(ctx.db, ev["id"])
+            payload["expected_close"] = ec and {"probs": {k: _p(v) for k, v in ec["probs"].items()},
+                                                "average": {k: _p(v) for k, v in ec["average"].items()},
+                                                "books_used": ec["books_used"], "version": ec["version"]}
         prev = ctx.db.one("SELECT payload_json FROM event_analyses WHERE event_id=? ORDER BY id DESC LIMIT 1", (ev["id"],))
         raw = json.dumps(to_jsonable(payload), sort_keys=True)
         if not prev or _without_age(prev["payload_json"]) != _without_age(raw):
@@ -596,6 +625,19 @@ def contradiction_items(c, settings: dict, quality: dict, injuries: dict) -> lis
     return why
 
 
+def with_stored_reports(db, event_id: int, injuries: dict) -> dict:
+    """Adds players who are out according to a confirmed or probable stored report. Rumours are not added."""
+    st = player_reports.state(db, event_id)
+    if not st["reports"]:
+        return injuries
+    inj = dict(injuries.get(event_id) or {})
+    for sd in ("home", "away"):
+        names = [p["player"] for p in st[sd] if p["availability"] == "out" and p["reliability"] in ("confirmed", "probable")]
+        have = list(inj.get(f"{sd}_missing") or [])
+        inj[f"{sd}_missing"] = have + [n for n in names if normalize(n) not in {normalize(x) for x in have}]
+    return {**injuries, event_id: {**inj, "status": "ok"}}
+
+
 def contradictions(c, settings: dict, quality: dict, injuries: dict) -> list[str]:
     """Reasons a qualified selection must NOT be recommended automatically. Pure function (tested)."""
     return [t for _, t in contradiction_items(c, settings, quality, injuries)]
@@ -639,6 +681,8 @@ def _final_checks(c, settings: dict, quality: dict) -> tuple[bool, bool]:
 def final_decision(ctx: AgentContext) -> StepResult:
     s, cands = ctx.settings, ctx.get("candidates")
     quality, injuries = ctx.opt("quality", {}) or {}, ctx.opt("injuries", {}) or {}
+    for eid in {c.event_id for c in cands if c.sport == "football"}:        # reports entered by the user count as well
+        injuries = with_stored_reports(ctx.db, eid, injuries)
     before = sum(c.qualified for c in cands)
     demoted = []
     paper_ok = strategy_validated(ctx.db)
@@ -713,7 +757,7 @@ def supersede_open_proposals(db, run_id, evaluated_event_ids: set, now: datetime
         return 0
     now = now or datetime.now(timezone.utc)
     ids = []
-    for t in db.query("SELECT id, legs_json FROM tickets WHERE status='proposed' AND result IS NULL AND "
+    for t in db.query("SELECT id, legs_json FROM tickets WHERE status IN ('proposed','research') AND result IS NULL AND "
                       "(run_id IS NULL OR run_id != ?)", (run_id,)):
         try:
             legs = json.loads(t["legs_json"]) or []
@@ -728,15 +772,16 @@ def supersede_open_proposals(db, run_id, evaluated_event_ids: set, now: datetime
     n = 0
     with db.tx() as c:
         for i in ids:
-            n += c.execute("UPDATE tickets SET status='superseded' WHERE id=? AND status='proposed' AND "
+            n += c.execute("UPDATE tickets SET status='superseded' WHERE id=? AND status IN ('proposed','research') AND "
                            "result IS NULL", (i,)).rowcount
     return n
 
 
 @agent(name="ticket_optimizer", title="Ticket Optimization",
-       role="Builds Conservative / Balanced / Higher-risk tickets and best singles from final selections only, "
-            "with correlation control; records qualified selections as paper bets (simulation).",
-       requires=("final", "risk_status", "analysis_run_id"), optional=("candidates", "events", "reference"),
+       role="Builds Conservative and Balanced tickets from final selections only, "
+            "with correlation control, separately experimental Research combinations without a stake, and records qualified "
+            "selections as paper bets (simulation).",
+       requires=("final", "risk_status", "analysis_run_id"), optional=("candidates", "events", "reference", "quality", "injuries"),
        provides=("tickets", "new_paper_bets"), timeout_s=120)
 def ticket_optimizer(ctx: AgentContext) -> StepResult:
     final = ctx.get("final")
@@ -753,14 +798,21 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
     validated = strategy_validated(ctx.db)
     tk = build_tickets(best_per_event(final), ctx.settings,
                        stake_label=None if validated else EXPERIMENTAL_STAKE,
-                       correlation=correlation_studies(ctx.db), open_exposure=open_exposure(ctx.db))
+                       correlation=correlation_studies(ctx.db), open_exposure=open_exposure(ctx.db), paper_validated=validated)
+    quality, injuries = ctx.opt("quality", {}) or {}, ctx.opt("injuries", {}) or {}
+    for eid in {c.event_id for c in ctx.opt("candidates", []) or []}:
+        injuries = with_stored_reports(ctx.db, eid, injuries)
+    rs = build_research_tickets(ctx.opt("candidates", []) or [], ctx.settings, correlation_studies(ctx.db),
+                                exclude=lambda c: bool(contradiction_items(c, ctx.settings, quality, injuries)))
+    tk["tickets"] = {**tk["tickets"], **rs["tickets"]}
     risk = RiskManager(ctx.db)
     stored, by_cat = 0, {}
     for cat, tickets in tk["tickets"].items():
         by_cat[cat] = len(tickets)
         for t in tickets:
             ctx.db.insert("tickets", dict(
-                run_id=ctx.get("analysis_run_id"), created_at=utcnow(), category=cat, legs_json=json.dumps(t.legs),
+                run_id=ctx.get("analysis_run_id"), created_at=utcnow(), category=cat,
+                status="research" if cat == "research" else "proposed", legs_json=json.dumps(t.legs),
                 total_odds=t.total_odds, est_prob=t.est_prob, est_ev=t.est_ev,
                 suggested_stake=risk.suggest_stake(t.suggested_stake_fraction),
                 risks_json=json.dumps(to_jsonable({
@@ -768,9 +820,10 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
                     "pessimistic_prob": t.pessimistic_prob, "growth_conservative": t.growth_conservative,
                     "stake_fraction": t.suggested_stake_fraction,
                     "prob_method": t.prob_method, "stake_label": t.stake_label, "stake_basis": t.stake_basis,
-                    "why": t.why, "exposure": t.exposure, "dependence": t.dependence}))))
-            stored += 1
+                    "why": t.why, "exposure": t.exposure, "dependence": t.dependence, "analysis": t.analysis}))))
+            stored += cat != "research"
     rep = tk.get("report") or {}
+    research = {"message": rs["message"], "tickets": by_cat["research"], **(rs["report"].get("profiles") or {}).get("research", {})}
     rejected = {k: sum(p["rejected"].get(k, 0) for p in rep.get("profiles", {}).values())
                 for k in rep.get("reason_text", {})}
     return StepResult("ok", output={"tickets": {"stored": stored, "by_category": by_cat, "message": tk["message"]},
@@ -779,7 +832,7 @@ def ticket_optimizer(ctx: AgentContext) -> StepResult:
                                "consensus_paper": second,
                                "superseded_proposals": superseded, "message": tk["message"], "pool_size": tk.get("pool_size", 0),
                                "rejected_combinations": {k: v for k, v in rejected.items() if v},
-                               "report": rep})
+                               "report": rep, "research": research})
 
 
 # ------------------------------------------------------------------------------------------- 12 evaluation

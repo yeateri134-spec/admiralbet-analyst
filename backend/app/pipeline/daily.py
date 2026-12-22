@@ -106,9 +106,10 @@ def _r(x, n=6):
 def _explain(c: BetCandidate) -> dict:
     """The explanation stored with a prediction: rejection reasons, the seven gates, the evidence grade and the
     uncertainty interval (audit phase 4)."""
+    from ..ticket_builder.quality import reasons_against, reasons_for
     out = {"reasons": c.reasons, "notes": c.notes, "rationale": c.rationale}
     if getattr(c, "gates", None):
-        out["gates"] = c.gates
+        out.update(gates=c.gates, **{"for": reasons_for(c), "against": reasons_against(c)})
     if getattr(c, "evidence_grade", None):
         out["evidence_grade"] = c.evidence_grade
         out["grade_notes"] = list(getattr(c, "grade_notes", []) or [])

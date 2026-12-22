@@ -386,7 +386,7 @@ def test_settling_twice_or_concurrently_settles_once(db):
     assert sum(o["events"] for o in outs) == 1
     assert sum(o["predictions"] for o in outs) == 1 and sum(o["tickets"] for o in outs) == 1
     assert settlement.settle(db, results, None, log=quiet) == {"events": 0, "predictions": 0, "tickets": 0,
-                                                               "paper_bets": 0}
+                                                               "paper_bets": 0, "tips": 0}
     assert db.one("SELECT result FROM tickets WHERE id=?", (tid,))["result"] == "won"
 
 

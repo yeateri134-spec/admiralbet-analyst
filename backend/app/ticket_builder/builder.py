@@ -1,4 +1,4 @@
-"""Ticket builder: Conservative / Balanced / Higher-risk.
+"""Ticket builder: Conservative / Balanced, and separately the experimental Research mode.
 
 Principles
 * Only qualified candidates (see value_detection.engine) can be used.
@@ -33,6 +33,9 @@ Principles
   `risk.max_daily_exposure_pct`, and all open tickets together `risk.max_open_exposure_pct` (each cap is raised to
   the narrower one if set below it); one ticket holds at
   most `tickets.max_legs_per_league` legs of one league.
+* Research mode (0.5.0, replaces the former Higher-risk profile): experimental combinations of selections without proven value
+  (research_pool). They exist to be measured, get no stake, are stored with the status `research`, never count as exposure and
+  are never a recommendation for real money. The thresholds of the other two modes are unchanged.
 * Every rejected combination is counted by reason (`report`), with examples, so the user can see why a ticket was
   not built.
 """
@@ -41,7 +44,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -50,7 +53,8 @@ import numpy as np
 from ..data_collection.sports_data.names import normalize as _normalize_name
 from ..probability_engine.monte_carlo import latent_correlation, ticket_win_probability
 from ..research.correlation_study import selection_type
-from ..value_detection.engine import BetCandidate
+from ..value_detection.engine import BetCandidate, kelly_growth
+from . import quality
 
 OPEN_UNTIL_H = 4          # a ticket counts as open exposure until this long after its last kick-off
 NO_BET_MESSAGE = "NO QUALIFIED BETS TODAY."
@@ -67,14 +71,20 @@ class TicketProfile:
     min_confidence: float
     min_data_quality: float
     kelly_share: float          # fraction of the Kelly stake (before global fractional Kelly)
+    measure: str = "growth_cons"    # what a longer ticket must improve, and the ranking
 
 
 # min_pessimistic_ev is the minimum EV at the conservative probabilities: never negative.
 PROFILES = {
     "conservative": TicketProfile("conservative", 2, 0.55, 0.40, 3.5, 0.0, 65, 70, 1.0),
     "balanced": TicketProfile("balanced", 3, 0.42, 0.18, 8.0, 0.0, 58, 62, 0.6),
-    "higher_risk": TicketProfile("higher_risk", 4, 0.30, 0.06, 25.0, 0.0, 55, 60, 0.35),
 }
+# No conservative EV is demanded here: without a validated model weight the conservative probability is the market's own, so its
+# EV is always minus the margin. That is shown on the ticket and is the reason why this mode is no recommendation.
+RESEARCH = {"research": TicketProfile("research", 3, 0.42, 0.18, 8.0, -1.0, 58, 62, 0.0, "growth")}
+EVIDENCE_GATES = ("model_validation", "uncertainty")
+RESEARCH_LABEL = "RESEARCH \u00b7 experimental combination of selections without proven value. Not a recommendation for real money."
+NO_TICKET_MESSAGE = "NO QUALIFIED TICKET."
 EXPERIMENTAL_STAKE = "EXPERIMENTAL \u00b7 model not validated: stake suggestions are a simulation, not advice"
 
 
@@ -98,6 +108,7 @@ class Ticket:
     exposure: dict = field(default_factory=dict)
     stake_basis: str = ""
     dependence: list[dict] = field(default_factory=list)
+    analysis: dict = field(default_factory=dict)      # quality.analyse: market view, weakest leg, simulation, quality score
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -124,7 +135,9 @@ def _leg_dict(c: BetCandidate) -> dict:
             "fair_odds": None if getattr(c, "fair_odds", None) is None else round(c.fair_odds, 3),
             "devig_method": getattr(c, "devig_method", None),
             "confidence": c.confidence, "data_quality": c.data_quality,
-            "rationale": c.rationale, "risks": [n for n in c.notes if not n.startswith("Model weight source")]}
+            "validation_status": getattr(c, "validation_status", None), "odds_movement_pct": c.odds_movement_pct,
+            "for": quality.reasons_for(c), "against": quality.reasons_against(c),
+            "basis": (getattr(c, "details", None) or {}).get("research_basis"), "rationale": c.rationale, "risks": [n for n in c.notes if not n.startswith("Model weight source")]}
 
 
 def evaluate_combo(legs: list[BetCandidate], corr: np.ndarray | None = None) -> dict:
@@ -132,6 +145,7 @@ def evaluate_combo(legs: list[BetCandidate], corr: np.ndarray | None = None) -> 
     jp = ticket_win_probability([c.adjusted_prob for c in legs], corr)
     p = jp["p_all"]
     p_pess = ticket_win_probability([conservative_prob(c) for c in legs], corr)["p_all"]
+    p_mkt = ticket_win_probability([c.fair_market_prob if c.fair_market_prob is not None else c.implied_prob for c in legs], corr)["p_all"]
     ev = p * odds - 1
     ev_pess = p_pess * odds - 1
     b = odds - 1
@@ -142,7 +156,7 @@ def evaluate_combo(legs: list[BetCandidate], corr: np.ndarray | None = None) -> 
     def g(prob, frac):
         return prob * math.log1p(frac * b) + (1 - prob) * math.log1p(-frac) if 0 < frac < 1 else 0.0
 
-    return {"odds": odds, "p": p, "p_pess": p_pess, "method": jp["method"], "ev": ev, "ev_pess": ev_pess,
+    return {"odds": odds, "p": p, "p_pess": p_pess, "p_market": p_mkt, "method": jp["method"], "ev": ev, "ev_pess": ev_pess,
             "kelly": f, "kelly_pess": f_pess, "growth": g(p, f),
             # expected log growth when staking the robust (conservative) Kelly fraction
             "growth_robust": g(p, f_pess),
@@ -293,14 +307,25 @@ def _label(combo) -> str:
     return " + ".join(f"{c.event_label} ({c.selection_label} @ {c.odds:g})" for c in combo)
 
 
+MAX_ALTERNATIVES = 12
+
+
+def _numbers(e: dict) -> dict:
+    return {"total_odds": round(e["odds"], 2), "model_prob": round(e["p"], 4), "market_prob": round(e["p_market"], 4),
+            "conservative_prob": round(e["p_pess"], 4), "ev": round(e["ev"], 4), "ev_conservative": round(e["ev_pess"], 4)}
+
+
 def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, top_n: int = 10,
                   max_tickets_per_profile: int = 3, stake_label: str | None = EXPERIMENTAL_STAKE,
-                  correlation: dict | None = None, open_exposure: dict | None = None) -> dict:
-    """open_exposure: stake suggestions of open tickets from earlier runs (`open_exposure`), as fractions of the bankroll.
+                  correlation: dict | None = None, open_exposure: dict | None = None, profiles: dict | None = None,
+                  paper_validated: bool = False) -> dict:
+    """profiles: PROFILES (default) or RESEARCH.
+    open_exposure: stake suggestions of open tickets from earlier runs (`open_exposure`), as fractions of the bankroll.
     candidates: qualified, best-per-event. Returns {"message", "tickets": {profile: [Ticket]}, "rejected_pairs",
     "report"}. stake_label: EXPERIMENTAL unless the caller knows the paper strategy is validated.
     correlation: {sport: correlation study result} (research.studies.correlation_studies); None = no study."""
     settings = settings or {}
+    profiles = profiles or PROFILES
     max_per_event = int(settings.get("tickets.max_tickets_per_event", 2))
     max_per_league = int(settings.get("tickets.max_legs_per_league", 2))
     kelly_frac = float(settings.get("risk.kelly_fraction", 0.25))
@@ -328,10 +353,10 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                     "reason_text": REJECT_REASONS, "profiles": {}, "exposure": {},
                     "open_before": {"tickets": before.get("tickets", 0),
                                     "stake_pct": round(100 * (before.get("open") or {}).get("all", 0.0), 3)}}
-    result: dict = {"message": None, "tickets": {k: [] for k in PROFILES}, "pool_size": len(pool),
+    result: dict = {"message": None, "tickets": {k: [] for k in profiles}, "pool_size": len(pool),
                     "rejected_pairs": [], "report": report}
     if not pool:
-        result["message"] = NO_BET_MESSAGE
+        result["message"] = NO_TICKET_MESSAGE + " No selection passed every check."
         return result
     dep = {}
     for a, b in itertools.combinations(pool, 2):
@@ -346,9 +371,9 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
         return [dep[frozenset((x.event_id, y.event_id))] for x, y in itertools.combinations(combo, 2)]
 
     evals: dict = {}      # a combination is evaluated once, whatever profile asks for it
-    for name, prof in PROFILES.items():
+    for name, prof in profiles.items():
         rep = {"eligible_legs": 0, "ineligible_legs": [], "considered": 0, "passed_limits": 0, "accepted": 0,
-               "rejected": {}, "examples": {}}
+               "rejected": {}, "examples": {}, "alternatives": []}
         report["profiles"][name] = rep
 
         def reject(reason, combo, detail=None):
@@ -356,6 +381,9 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
             ex = rep["examples"].setdefault(reason, [])
             if len(ex) < MAX_EXAMPLES:
                 ex.append(_label(combo) + (f": {detail}" if detail else ""))
+            e = evals.get(tuple(c.event_id for c in combo))
+            rep["alternatives"].append({"ticket": _label(combo), "legs": len(combo), "reason": reason, "detail": detail,
+                                        **(_numbers(e) if e else {})})
 
         max_legs = int(settings.get(f"tickets.{name}_max_legs", prof.max_legs))
         elig = []
@@ -402,15 +430,15 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
             best_sub = None
             if len(combo) > 1:
                 subs = [index.get(ids - {i}) for i in ids]
-                if any(sb is None or sb["growth_cons"] >= e["growth_cons"] for sb in subs):
-                    known = [sb["growth_cons"] for sb in subs if sb is not None]
+                if any(sb is None or sb[prof.measure] >= e[prof.measure] for sb in subs):
+                    known = [sb[prof.measure] for sb in subs if sb is not None]
                     reject("not_better_than_smaller", combo,
-                           f"conservative growth {e['growth_cons'] * 1e4:.1f} bp vs best smaller "
+                           f"{'conservative ' if prof.measure == 'growth_cons' else ''}growth {e[prof.measure] * 1e4:.1f} bp vs best smaller "
                            f"{max(known) * 1e4:.1f} bp" if known else "a smaller ticket inside it failed the limits")
                     continue
-                best_sub = max(sb["growth_cons"] for sb in subs)
+                best_sub = max(sb[prof.measure] for sb in subs)
             filtered.append((combo, e, best_sub))
-        filtered.sort(key=lambda x: (x[1]["growth_cons"], x[1]["ev_pess"], x[1]["growth"]), reverse=True)
+        filtered.sort(key=lambda x: (x[1][prof.measure], x[1]["ev_pess"], x[1]["growth"]), reverse=True)
         used_events: set[int] = set()
         for rank, (combo, e, best_sub) in enumerate(filtered, 1):
             ids = {c.event_id for c in combo}
@@ -425,15 +453,18 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                 continue
             t = _make_ticket(name, prof, combo, e, best_sub, rank, len(filtered), pairs(combo), kelly_frac,
                              stake_label, (event_cap, league_cap, day_cap, open_cap), stake_by)
+            t.analysis = quality.analyse(list(combo), e, pairs(combo), _corr_matrix(combo, dep), t.suggested_stake_fraction,
+                                         paper_validated)
             rep["accepted"] += 1
             result["tickets"][name].append(t)
             used_events |= ids
             for i in ids:
                 event_count[i] = event_count.get(i, 0) + 1
+        rep["alternatives"] = sorted(rep["alternatives"], key=lambda a: a.get("ev_conservative", -9.0), reverse=True)[:MAX_ALTERNATIVES]
     report["exposure"] = {kind: {k: round(v * 100, 3) for k, v in d.items()} for kind, d in stake_by.items()}
     report["exposure_unit"] = "% of the staking bankroll (summed stake suggestions of this run's tickets and open earlier ones)"
     if not any(result["tickets"].values()):
-        result["message"] = ("NO QUALIFIED TICKETS. Qualified bets exist individually, but none fit any ticket profile's risk limits. "
+        result["message"] = (NO_TICKET_MESSAGE + " Qualified bets exist individually, but none fit any ticket profile's risk limits. "
                              "Singles may be reviewed in Value Bets.")
     return result
 
@@ -446,8 +477,8 @@ def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_fra
     why = [f"Win probability {e['p']:.1%} (conservative {e['p_pess']:.1%}) at total odds {e['odds']:.2f}: "
            f"EV {e['ev']:+.1%}, conservative EV {e['ev_pess']:+.1%}.",
            f"Ranked #{rank} of {n_ranked} combinations that passed the {name.replace('_', ' ')} profile's limits, by "
-           f"expected log growth on the conservative probability ({e['growth_cons'] * 1e4:.1f} bp per bet at full "
-           "Kelly)."]
+           f"expected log growth on the {'conservative' if prof.measure == 'growth_cons' else 'estimated'} probability "
+           f"({e[prof.measure] * 1e4:.1f} bp per bet at full Kelly)."]
     if best_sub is not None:
         why.append(f"Beats every smaller ticket inside it on that measure (best smaller "
                    f"{best_sub * 1e4:.1f} bp): the extra leg adds value, not only odds.")
@@ -505,3 +536,52 @@ def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_fra
                   growth_conservative=round(e["growth_cons"], 6), why=why, exposure=exposure,
                   stake_basis=stake_basis,
                   dependence=[{k: d.get(k) for k in ("relation", "basis", "phi", "rho", "note")} for d in deps])
+
+
+RESEARCH_BASIS = {
+    "price": "The price is above the consensus of other bookmakers. In the study such prices beat the closing price, but a profit was not proven.",
+    "model": "Only the statistical model sees value here. In the study such selections lost money against the closing price."}
+
+
+def research_pool(cands: list[BetCandidate], exclude=lambda c: False) -> list[BetCandidate]:
+    """Selections for the Research mode, not qualified and for which `exclude` (the checks of the Final Decision) finds nothing:
+      price   AdmiralBet's price is above the consensus of at least 3 other bookmakers by the margin of the paper rule. The
+              probability is the consensus, the model is not used, so its gates (validation, uncertainty, EV) may fail
+      model   the model sees value and every failed gate is an evidence gate (validation, uncertainty)
+    Every other gate must pass in both cases. Copies are returned: the originals stay NOT qualified."""
+    from ..learning.consensus_strategy import RULE
+    out = []
+    for c in cands:
+        failed = {g for g, v in (c.gates or {}).items() if v["status"] == "fail"}
+        if c.qualified or not failed or exclude(c):
+            continue
+        m = (c.details or {}).get("market") or {}
+        ev_ref, age = m.get("ev_vs_reference"), m.get("reference_age_hours")
+        if ev_ref is not None and RULE["min_ev"] <= ev_ref <= RULE["max_ev"] and m["reference_books"] >= RULE["min_books"] \
+                and (age is None or age <= RULE["max_price_age_hours"]) and failed <= {*EVIDENCE_GATES, "ev_threshold"}:
+            basis, p, ev = "price", m["reference_prob"], ev_ref
+        elif failed <= set(EVIDENCE_GATES) and c.ev > 0:
+            basis, p, ev = "model", c.adjusted_prob, c.ev
+        else:
+            continue
+        out.append(replace(c, qualified=True, adjusted_prob=p, ev=ev, rank_score=kelly_growth(p, c.odds) * 1e4,
+                           details={**(c.details or {}), "research_basis": basis}))
+    return out
+
+
+def build_research_tickets(cands: list[BetCandidate], settings: dict | None = None, correlation: dict | None = None,
+                           exclude=lambda c: False) -> dict:
+    """Up to two experimental tickets. Stake is always 0."""
+    pool = {}
+    for c in sorted(research_pool(cands, exclude), key=lambda c: (c.details["research_basis"] == "price", c.rank_score), reverse=True):
+        pool.setdefault(c.event_id, c)
+    r = build_tickets(list(pool.values()), settings, max_tickets_per_profile=2, stake_label=RESEARCH_LABEL, correlation=correlation,
+                      profiles=RESEARCH)
+    for t in r["tickets"]["research"]:
+        t.stake_basis = "No stake: research tickets are measured, not played."
+        t.risks = [x for x in t.risks if not x.startswith("No stake")] + ["The legs have no proven value over the market."]
+        t.why += [RESEARCH_BASIS[b] for b in sorted({x["basis"] for x in t.legs}, reverse=True)]
+    if not r["tickets"]["research"]:
+        r["message"] = ("No experimental combination: no price is above the consensus of other bookmakers and no selection fails only the "
+                        "evidence checks.")
+    return r

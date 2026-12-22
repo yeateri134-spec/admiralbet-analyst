@@ -44,9 +44,10 @@ FROZEN = ("created_at", "event_id", "sport", "league", "event_label", "start_tim
 FROZEN_V2 = FROZEN + ("hash_version", "conservative_prob", "devig_method", "fair_odds")
 FROZEN_V3 = FROZEN_V2 + ("strategy", "context_json")
 HASH_VERSION = 3
-MODEL_VALUE, CONSENSUS_PRICE = "model_value", "consensus_price"
+MODEL_VALUE, CONSENSUS_PRICE, PREDICTED_CLOSE = "model_value", "consensus_price", "predicted_close"
 STRATEGIES = {MODEL_VALUE: "Model value (qualified selections)",
-              CONSENSUS_PRICE: "AdmiralBet price above the market consensus"}
+              CONSENSUS_PRICE: "AdmiralBet price above the market consensus",
+              PREDICTED_CLOSE: "AdmiralBet price above the expected closing price"}
 SETTLEMENT_FIELDS = ("paper_bet_id", "settled_at", "status", "result_source", "closing_odds", "closing_fair_prob",
                      "closing_captured_at", "closing_source", "clv", "pnl_flat", "prev_hash")
 MIN_FOR_STATS = 30

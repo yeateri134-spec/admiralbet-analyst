@@ -397,7 +397,8 @@ def _evaluate_selection(event, o: OfferedOdd, market, line, fp: FairPrice, pred:
         value_score=round(value_score, 1), risk_score=round(risk_score, 1), rank_score=round(rank, 3),
         odds_movement_pct=None if move is None else round(move, 2), model_version=pred.model_version,
         qualified=not reasons, reasons=reasons, notes=notes + [f"Model weight source: {wi.source}."] + list(pred.warnings),
-        details=pred.details, fair_odds=1.0 / p_fair if p_fair > 0 else None, devig_method=fp.method,
+        details={**pred.details, "evidence_n": ((evidence or {}).get(ek) or {}).get("n")},   # own copy: later agents add facts about THIS selection
+        fair_odds=1.0 / p_fair if p_fair > 0 else None, devig_method=fp.method,
         fair_source=fp.source, model_weight_lo=wi.w_lo, conservative_prob=p_cons, ev_conservative=ev_cons,
         validation_status=wi.status, home=event.get("home"), away=event.get("away"),
         model_weight_hi=max(wi.w_hi, w), fair_prob_range=(f_lo, f_hi), prob_interval=(p_lo, p_hi),

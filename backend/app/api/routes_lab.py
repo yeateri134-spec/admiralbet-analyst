@@ -47,3 +47,23 @@ def lab_run(key: str):
     if get_db().get_settings()["risk.system_stopped"]:
         raise HTTPException(409, "The system is stopped (kill switch).")
     return RUNNER.start("research", lambda log: lab.run(get_db(), key, "manual", log), trigger="manual")
+
+
+@router.get("/api/quant")
+def quant():
+    """Football quant study 0.5.0 (computed during development, shipped with the app) and the registry of every model:
+    the ones on this computer and the candidates of the study."""
+    import json
+
+    from ..probability_engine.football import closing_model
+    db, st = get_db(), lab.published("football_quant") or {}
+    local = []
+    for v in db.query("SELECT version, status, created_at, metrics_json, validation_json FROM model_versions WHERE sport='football' ORDER BY id DESC"):
+        m, val = json.loads(v["metrics_json"] or "{}"), json.loads(v["validation_json"] or "{}")
+        local.append({"model": v["version"], "status": v["status"].upper(), "validation": val.get("status") or "NOT MARKET-VALIDATED",
+                      "why": val.get("note"), "created_at": v["created_at"], "log_loss": m.get("log_loss"), "n": m.get("n_eval")})
+    c = closing_model.load()
+    return {"study": {k: v for k, v in st.items() if k != "registry"}, "registry": st.get("registry", []), "local_models": local,
+            "closing_model": None if c is None else {"version": c["model"]["version"], "status": "CANDIDATE", "validation": "NOT MARKET-VALIDATED",
+                                                     "used_for": "paper strategy predicted_close and information", "evidence": c["evidence"],
+                                                     "trained_on": c["model"]["trained_on"]}}

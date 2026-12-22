@@ -218,10 +218,9 @@ def test_league_concentration_limit():
 
 
 def test_exposure_caps_per_event_league_and_day():
-    singles = dict(S, **{"tickets.conservative_max_legs": 1, "tickets.balanced_max_legs": 1,
-                         "tickets.higher_risk_max_legs": 1})
+    singles = dict(S, **{"tickets.conservative_max_legs": 1, "tickets.balanced_max_legs": 1})
     pool = [cand(i, league="E0" if i <= 3 else f"L{i}") for i in range(1, 7)]        # all on one day
-    res = build_tickets(pool, singles)
+    res = build_tickets(pool, singles, max_tickets_per_profile=6)
     exp = res["report"]["exposure"]
     caps = res["report"]["caps"]
     assert all(v <= caps["max_stake_pct_per_event"] + 1e-9 for v in exp["event"].values())
@@ -278,11 +277,12 @@ def test_tickets_explain_themselves_and_rejections_are_counted():
 
 
 def test_profile_limits_are_reported_with_examples():
-    long_shot = cand(1, p=0.31, cons=0.30, odds=3.6)          # eligible only for the higher-risk profile
+    long_shot = cand(1, p=0.44, cons=0.43, odds=2.6)          # eligible only for the balanced profile
     res = build_tickets([long_shot], S)
     prof = res["report"]["profiles"]
+    assert set(prof) == {"conservative", "balanced"}
     assert any("profile minimum" in x for x in prof["conservative"]["ineligible_legs"])
-    assert prof["higher_risk"]["eligible_legs"] == 1
+    assert prof["balanced"]["eligible_legs"] == 1
 
 
 # ----------------------------------------------------------------------------- storage
@@ -348,7 +348,8 @@ def test_pipeline_stores_ticket_explanations_and_the_rejection_report(tmp_path, 
     monkeypatch.setattr(context, "load_datasets", lambda force=False: empty)
     with TestClient(app) as client:
         t = client.get(f"/api/tickets?run_id={run_id}").json()
-        assert t["report"] and set(t["report"]["profiles"]) == {"conservative", "balanced", "higher_risk"}
+        assert t["report"] and set(t["report"]["profiles"]) == {"conservative", "balanced"}
+        assert t["research"]["tickets"] == 0 and t["tickets"]["research"] == []        # both selections qualified: nothing experimental
         vb = client.get("/api/value-bets").json()["items"]
         assert vb and all(v["ev_conservative"] is not None for v in vb)
         ex = client.get(f"/api/explain/{vb[0]['id']}").json()

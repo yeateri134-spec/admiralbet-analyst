@@ -457,8 +457,82 @@ def _m11(conn: sqlite3.Connection) -> None:
         conn.execute(trig)
 
 
+def _m12(conn: sqlite3.Connection) -> None:
+    """0.5.0 football intelligence: sources of public tips, their tips and settled outcomes, and reports about players.
+    Everything a source said is append-only: a tip cannot be edited or removed after the match."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS intel_sources (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        url TEXT,
+        type TEXT NOT NULL,                   -- see intelligence.sources.TYPES
+        copies_of INTEGER REFERENCES intel_sources(id),   -- declared: republishes the tips of another source
+        history_complete INTEGER NOT NULL DEFAULT 0,      -- the user confirms that EVERY tip since tracked_from is entered
+        tracked_from TEXT,
+        note TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS intel_tips (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_id INTEGER NOT NULL REFERENCES intel_sources(id),
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        published_at TEXT NOT NULL,           -- as stated by the source
+        collected_at TEXT NOT NULL,           -- when the app stored it (never editable)
+        market TEXT NOT NULL,
+        selection TEXT NOT NULL,
+        line REAL,
+        odds REAL,                            -- as claimed by the source, NULL = not stated
+        reference_odds REAL,                  -- highest archived price of other bookmakers known when the tip was stored
+        reason TEXT,
+        original_text TEXT,
+        url TEXT,
+        copy_of INTEGER REFERENCES intel_tips(id),        -- earliest tip with the same content (automatic)
+        content_hash TEXT NOT NULL UNIQUE
+    );
+    CREATE INDEX IF NOT EXISTS ix_intel_tips_event ON intel_tips(event_id);
+    CREATE INDEX IF NOT EXISTS ix_intel_tips_source ON intel_tips(source_id);
+    CREATE TABLE IF NOT EXISTS intel_tip_results (
+        tip_id INTEGER PRIMARY KEY REFERENCES intel_tips(id),
+        settled_at TEXT NOT NULL,
+        result TEXT NOT NULL CHECK (result IN ('won','lost','push')),
+        odds_used REAL,                       -- min(claimed, reference): NULL = return not computable
+        pnl REAL,
+        closing_prob REAL,                    -- de-vigged consensus of other bookmakers just before the start
+        clv REAL
+    );
+    CREATE TABLE IF NOT EXISTS player_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        side TEXT NOT NULL CHECK (side IN ('home','away')),
+        player TEXT NOT NULL,
+        availability TEXT NOT NULL CHECK (availability IN ('out','doubtful','available','starting','bench')),
+        cause TEXT NOT NULL,                  -- injury | suspension | line-up | return | other
+        reliability TEXT NOT NULL CHECK (reliability IN ('confirmed','probable','rumour','unknown')),
+        position TEXT,
+        minutes_share REAL,                   -- share of the team's league minutes this season, 0-1
+        goals_share REAL,                     -- share of the team's goals and assists this season, 0-1
+        source_type TEXT NOT NULL,
+        source TEXT NOT NULL,
+        source_url TEXT,
+        published_at TEXT,
+        collected_at TEXT NOT NULL,
+        note TEXT,
+        content_hash TEXT NOT NULL UNIQUE
+    );
+    CREATE INDEX IF NOT EXISTS ix_player_reports ON player_reports(event_id, id)
+    """)
+    for t in ("intel_tips", "intel_tip_results", "player_reports"):
+        for op in ("UPDATE", "DELETE"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
+                         f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END")
+    conn.execute("CREATE TRIGGER IF NOT EXISTS intel_sources_no_delete BEFORE DELETE ON intel_sources "
+                 "BEGIN SELECT RAISE(ABORT, 'sources cannot be deleted: their record would disappear'); END")
+    conn.execute("CREATE TRIGGER IF NOT EXISTS intel_sources_identity BEFORE UPDATE OF name, created_at ON intel_sources "
+                 "BEGIN SELECT RAISE(ABORT, 'the name of a source cannot be changed'); END")
+
+
 MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10),
-              (11, _m11)]
+              (11, _m11), (12, _m12)]
 LATEST = MIGRATIONS[-1][0]
 
 

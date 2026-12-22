@@ -63,6 +63,9 @@ class ImportReport:
 # Sports with a statistical model, and sports that can be imported and tracked but are never analysed
 # (shown as INSUFFICIENT MODEL DATA until a model is built and validated for them).
 MODELLED_SPORTS = frozenset({"football", "tennis", "basketball"})
+# Since 0.5.0 only football is analysed and recommended (decision of the owner). Stored matches, predictions, paper bets and
+# research of the other sports stay in the database, are still settled, and their code stays for the history.
+ACTIVE_SPORTS = ("football",)
 OTHER_SPORTS = frozenset({"hockey", "handball", "volleyball", "table_tennis", "baseball", "american_football",
                           "esports", "mma", "darts", "snooker", "rugby", "futsal", "water_polo"})
 

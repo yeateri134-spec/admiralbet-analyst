@@ -6,6 +6,9 @@ Verified against the official v3 documentation (api-football.com/documentation-v
   GET /injuries  params incl. fixture, league+season, team, player, date; types "Missing Fixture" and
                  "Questionable"; the provider refreshes it about every 4 hours; only league-seasons whose
                  coverage.injuries flag is true have data
+  GET /fixtures/lineups  param fixture; response items with team, formation, startXI and substitutes (player.name, player.pos).
+                 Written from the known v3 format; the documentation page could not be opened when this was added (December
+                 2026), so the format is checked on every answer and has NOT been tested with a real key
   results are in the 'response' array (fixture.id, teams.home.name, ...)
 The error envelope and the per-item injury fields are validated on every response; anything that does not
 match is discarded (and counted), never guessed.
@@ -29,6 +32,7 @@ INFO = ProviderInfo(
     notes="Injury reports are context only: the statistical model does not price them, so they can only make "
           "a selection more conservative (manual review), never qualify one. Data exists only for leagues with "
           "injury coverage on your plan.")
+POSITION = {"G": "goalkeeper", "D": "defender", "M": "midfielder", "F": "attacker"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -81,3 +85,18 @@ class APIFootball:
             out.append(item)
         return {"fixture_id": int(fixture_id), "injuries": out, "received": len(raw),
                 "discarded": len(raw) - len(out)}
+
+    def lineups(self, fixture_id: int) -> list[dict]:
+        """Announced line-ups: [{"team", "formation", "starting": [{"player", "position"}], "bench": [...]}]. Empty until the
+        clubs announce them. A team without exactly 11 starters is discarded, not completed."""
+        out = []
+        for t in self._get("/fixtures/lineups", {"fixture": int(fixture_id)}):
+            try:
+                side = lambda k: [{"player": str(x["player"]["name"]), "position": POSITION.get(x["player"].get("pos"))} for x in t[k]]
+                item = {"team": str(t["team"]["name"]), "formation": t.get("formation"), "starting": side("startXI"),
+                        "bench": side("substitutes")}
+            except (KeyError, TypeError):
+                continue
+            if len(item["starting"]) == 11:
+                out.append(item)
+        return out

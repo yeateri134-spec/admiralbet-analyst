@@ -33,8 +33,9 @@ BOOKS = {"b365": ["B365"], "bwin": ["BW"], "betvictor": ["BV", "VC"], "williamhi
          "ladbrokes": ["LB"], "coral": ["CL"], "betmgm": ["BMGM"], "paddypower": ["PP"], "skybet": ["SKB"],
          "betfred": ["BFD"], "1xbet": ["1XB"]}
 SHARP = {"pinnacle": ["PS"], "exchange": ["BFE"]}
-AGG = {"avg": ["Avg"], "max": ["Max"]}
-OU_STEMS = {"b365": "B365", "pinnacle": "P", "exchange": "BFE", "avg": "Avg", "max": "Max"}
+# "Bb..." = the BetBrain average/maximum of the files up to 2018/19 (another provider of the same idea: a consensus price)
+AGG = {"avg": ["Avg", "BbAv"], "max": ["Max", "BbMx"]}
+OU_STEMS = {"b365": ["B365"], "pinnacle": ["P"], "exchange": ["BFE"], "avg": ["Avg", "BbAv"], "max": ["Max", "BbMx"]}
 STATS = ("goals", "sot", "shots", "corners", "pxg")
 
 
@@ -53,11 +54,15 @@ def _first(df: pd.DataFrame, stems: list[str], suffix: str) -> np.ndarray:
     return out
 
 
-def load_wide(leagues: list[str] | None = None, src: FootballDataUK | None = None) -> pd.DataFrame:
-    """One row per match: result, statistics and prices. Sorted by date."""
+def load_wide(leagues: list[str] | None = None, src: FootballDataUK | None = None, extra_dirs: tuple = ()) -> pd.DataFrame:
+    """One row per match: result, statistics and prices. Sorted by date. extra_dirs: folders with older season files
+    in the same format (research only; the app itself keeps the seasons it downloads)."""
     src = src or FootballDataUK()
     frames = []
-    for f in sorted(src.dir.glob("*_*.csv")):
+    files = sorted(src.dir.glob("*_*.csv"))
+    have = {f.name for f in files}
+    files += sorted(f for d in extra_dirs for f in d.glob("*_*.csv") if f.name not in have)
+    for f in files:
         lg, s = f.stem.rsplit("_", 1)
         if leagues and lg not in leagues:
             continue
@@ -78,11 +83,12 @@ def load_wide(leagues: list[str] | None = None, src: FootballDataUK | None = Non
             for k, sfx in (("1", "H"), ("x", "D"), ("2", "A")):
                 x[f"o_{name}_{k}"] = _first(r, stems, sfx)
                 x[f"c_{name}_{k}"] = _first(r, [q + "C" for q in stems], sfx)
-        for name, stem in OU_STEMS.items():
-            x[f"o_{name}_o"], x[f"o_{name}_u"] = _num(r, stem + ">2.5"), _num(r, stem + "<2.5")
-            x[f"c_{name}_o"], x[f"c_{name}_u"] = _num(r, stem + "C>2.5"), _num(r, stem + "C<2.5")
-        x["ah_line"] = _num(r, "AHh")
-        x["ah_home"], x["ah_away"] = _num(r, "AvgAHH"), _num(r, "AvgAHA")
+        for name, stems in OU_STEMS.items():
+            closing = [q + "C" for q in stems]
+            x[f"o_{name}_o"], x[f"o_{name}_u"] = _first(r, stems, ">2.5"), _first(r, stems, "<2.5")
+            x[f"c_{name}_o"], x[f"c_{name}_u"] = _first(r, closing, ">2.5"), _first(r, closing, "<2.5")
+        x["ah_line"] = _num(r, "AHh") if "AHh" in r else _num(r, "BbAHh")
+        x["ah_home"], x["ah_away"] = _first(r, ["AvgAHH", "BbAvAHH"], ""), _first(r, ["AvgAHA", "BbAvAHA"], "")
         d = pd.concat([d.reset_index(drop=True), pd.DataFrame(x)], axis=1)
         frames.append(d)
     if not frames:
