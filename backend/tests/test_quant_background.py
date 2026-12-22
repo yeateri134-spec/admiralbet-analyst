@@ -272,3 +272,19 @@ def test_an_analysis_without_tickets_is_reported_as_such(db, monkeypatch):
 
 def test_every_default_setting_is_valid():
     validate_settings(dict(DEFAULT_SETTINGS), dict(DEFAULT_SETTINGS))
+
+
+def test_a_key_in_an_error_reaches_neither_the_job_nor_the_notification(db):
+    from app.core.logging_setup import _SECRET_VALUES, register_secret
+    register_secret("simulated-key-123456")
+    try:
+        def fn(log):
+            log("calling https://example.invalid/?k=simulated-key-123456")
+            raise RuntimeError("no answer from https://example.invalid/?k=simulated-key-123456")
+        j = jobs.RUNNER.wait(jobs.RUNNER.start("provider_health", fn, trigger="scheduled")["id"], 10)
+        stored = db.one("SELECT error, log FROM jobs WHERE id=?", (j["id"],))
+        a = db.one("SELECT message FROM alerts WHERE kind='job'")
+        assert j["status"] == "failed" and "***" in stored["error"]
+        assert "simulated-key" not in json.dumps([stored, a])
+    finally:
+        _SECRET_VALUES.discard("simulated-key-123456")

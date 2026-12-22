@@ -1,11 +1,11 @@
-# Release checklist — AdmiralBet Analyst 0.3.0
+# Release checklist — AdmiralBet Analyst 0.4.0
 
-Stanje 21.12.2026, grana `claude/quant-audit-1797775683`, posle faze 7 (završni nezavisni audit). Svaka stavka ima
-dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
+Stanje 22.12.2026, grana `claude/quant-engine-1797921914`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
+menjani; ono što je novo u 0.4.0 označeno je sa **0.4.0**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
 
 Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
 
-**Zaključak: 0.3.0 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
+**Zaključak: 0.4.0 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
 kada softverski deo bude spreman, sistem ostaje alat za istraživanje čiji je ispravan izlaz danas **NO BET**: nijedan
 model nema dokazanu prednost nad tržištem.
 
@@ -13,7 +13,8 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
-| Backend testovi (Linux) | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
+| Backend testovi (Linux), **0.4.0** | ✅ 405 passed | `python -m pytest -q` u `backend/`, u četiri paralelna dela (TESTING_REPORT 0h) |
+| Backend testovi (Linux), 0.3.0 | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
 | Backend testovi i QA instalera na Windows-u (CI) | ✅ | Run 50905882513 (commit 1c693c5): **306 passed**, QA instalera **29/29**, korisnički test klikanjem **33/33 izvršene, 1 nije izvršena** (obaveštenje na ekranu). Raniji run 50893797536 (70f70ed): 306 passed, 29/29, 19/19 strana u WebView2 bez CSP grešaka. Run 50891856300 (61bcfc1) pao je na testu dokumentacije (kodna strana cp1252); ispravljeno u 70f70ed. TESTING_REPORT 0f-ci |
 | Frontend | ✅ | `npx tsc --noEmit` bez grešaka; `npm run build` prolazi |
 | Lint | ✅ | `pyflakes` nad `backend/app`, `backend/tests` i `tools/`: bez nalaza |
@@ -29,6 +30,7 @@ model nema dokazanu prednost nad tržištem.
 | Uparena razlika model − tržište nezavisno | ✅ | `indep_paired.py`: +0,0183 [+0,0151; +0,0216] prema Bet365 (model lošiji) |
 | Tenis nezavisno | ✅ | `indep_tennis.py`: log loss 0,6251 (isto); ECE 0,027, a ne ranije navedenih 0,016 (dokumentacija ispravljena) |
 | Ranking benchmark u `tennis_lab` | ✅ ispravljen | rezultat je zavisio od seed-a; `test_tennis_ranking_benchmark_does_not_depend_on_the_random_orientation` |
+| Istraživanje 0.4.0: fudbal 42.067 mečeva, tenis 57.564 meča | ✅ urađeno | walk-forward i Holm korekcija; MODELS_AND_VALIDATION, `AUTOMATION_AND_MODEL_AUDIT.md`. Fudbal: ništa ne pobeđuje tržište. Tenis: bolje od Elo modela, bez kvota za poređenje sa tržištem |
 | Model statistički bolji od tržišta | ❌ | fudbal: težina modela w = 0 na svim tržištima, 0 opklada u backtestu; tenis i košarka: nema kvota za poređenje |
 | Paper validacija (≥ 500 rešenih opklada, CLV > 0, yield CI > 0, bez koncentracije) | ❌ NOT VALIDATED | nijedna paper opklada na stvarnim AdmiralBet kvotama u ovom okruženju |
 
@@ -49,6 +51,8 @@ model nema dokazanu prednost nad tržištem.
 | Logovanje osetljivih podataka | ✅ | vidi „Tajne“ |
 | Integritet backup-a | ✅ | SHA-256 manifest, provera pre vraćanja. `test_changed_backup_is_detected_and_never_restored` |
 | Migracije baze | ✅ | backup pre migracije; v4 → v10 na stvarnoj 0.2.0 bazi u Windows CI-ju. `test_database_is_backed_up_before_migrations_change_it`, `test_migrates_old_database` |
+| Rad u pozadini (Task Scheduler), **0.4.0** | ✅ | ograničena prava, samo dok je korisnik prijavljen, bez lozinke, bez web servera. `test_the_entry_has_no_password_no_admin_rights_and_never_overlaps` |
+| Ključ u grešci posla ili obaveštenju, **0.4.0** | ✅ ispravljeno | `test_a_key_in_an_error_reaches_neither_the_job_nor_the_notification` |
 | Pickle fajlovi | ✅ | model artefakti i istraživački keš učitavaju se samo uz odgovarajući SHA-256. `test_model_artifact_checksum_is_recorded_and_enforced`, `test_research_cache_is_never_unpickled_without_a_matching_checksum` |
 
 ## 4. Instaler
@@ -72,7 +76,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Napomena |
 |---|---|---|
-| Verzija | ✅ 0.3.0 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/api/main.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
+| Verzija | ✅ 0.4.0 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
 | Instaler i SHA-256 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 50905882513; SHA-256 `39e15fba0dec888bed276c79fb1b033240594baf3bbc833b1c6e4a90ef4d7599` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
 | GitHub Release | ❌ 🔒 | nije napravljen. Workflow na tag `v*` pravi samo nacrt (draft). Traži potvrdu vlasnika |
 | Beleške izdanja | ⚠️ | sadržaj postoji (ELITE_AUDIT_REPORT, KNOWN_LIMITATIONS); posebne beleške se pišu kada vlasnik odluči o izdanju |
@@ -85,5 +89,7 @@ model nema dokazanu prednost nad tržištem.
 3. **Potpisana ažuriranja** (ključ za Tauri updater). Odluka vlasnika; bez toga ažuriranje ostaje ručno.
 4. **Statistička validacija**: stvarne AdmiralBet kvote kroz ručni uvoz, pa najmanje 500 rešenih paper opklada sa
    pozitivnim CLV-om, yield CI iznad 0 i tržišnim benchmarkom. Do tada je status NOT VALIDATED i izlaz NO BET.
-5. **Provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Plaćeni
+5. **AdmiralBet kvote automatski**: OddsPapi prema dokumentaciji ima `admiralbet.rs`, ali to nije potvrđeno pravim ključem.
+   Besplatan nalog otvara vlasnik; test se pokreće na strani *Data Providers*.
+6. **Ostali provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Plaćeni
    su i traže potvrdu vlasnika. Aplikacija radi i bez njih.

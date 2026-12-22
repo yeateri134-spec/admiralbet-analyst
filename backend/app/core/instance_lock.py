@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..config import CONFIG
 
-_LOCK_BYTE = 4096                 # the lock covers one byte far behind the readable text at the start of the file
+_LOCK_BYTE = 1 << 30              # the lock covers one byte far behind the readable text at the start of the file
 _held: dict[str, list] = {}       # path -> [file descriptor, role, count]; the same role may enter more than once
 
 
@@ -81,7 +81,8 @@ def release() -> None:
 
 def owner() -> dict | None:
     try:
-        with open(lock_path(), "rb") as f:
+        # unbuffered: Windows refuses a read that touches the locked byte, and a buffered reader reads ahead
+        with open(lock_path(), "rb", buffering=0) as f:
             return json.loads(f.read(256).decode().strip() or "null")
     except (OSError, ValueError):
         return None

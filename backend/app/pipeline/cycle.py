@@ -41,7 +41,14 @@ def _remember(rec: dict) -> None:
     p = history_path()
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps([rec, *history()][:KEEP_RUNS], indent=1, default=str), encoding="utf-8")
-    os.replace(tmp, p)
+    for left in (2, 1, 0):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:             # Windows: the app that is just opening may be reading the file
+            if not left:
+                raise
+            time.sleep(0.2)
 
 
 def _now() -> str:

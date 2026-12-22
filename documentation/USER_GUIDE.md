@@ -47,7 +47,7 @@ Najčešći ispravan odgovor je **NO BET**.
 ### Overview
 * **Dashboard**: sažetak poslednje analize, broj kvalifikovanih selekcija, upozorenja, status modela i podataka.
   Ima i PDF izveštaj poslednjeg run-a.
-* **Event Board** (do 0.3.0 „Live Sports“, putanja `/events`; stara `/live` preusmerava): uvezeni događaji u toku
+* **Event Board** (pre 0.3.0 „Live Sports“, putanja `/events`; stara `/live` preusmerava): uvezeni događaji u toku
   (po rasporedu), uskoro i oni koji čekaju rezultat. Svaki red pokazuje izvor događaja, vreme uvoza i vreme
   poslednjeg uvoza kvota. **Rezultati uživo nisu povezani.** Strana to otvoreno kaže i ne izmišlja rezultate.
 
@@ -125,11 +125,20 @@ Najčešći ispravan odgovor je **NO BET**.
 * **Automation** (od faze 5): zakazani poslovi i njihovo stanje.
   * Traka stanja: **ACTIVE**, **PAUSED** ili **SYSTEM STOPPED** (kill switch). **Pause automation** zaustavlja
     pokretanje zakazanih poslova (oni koji rade se završe); ručno pokretanje i dalje radi. **Resume** ih vraća.
-  * **Schedule**: pet zadataka. *Analysis* (podrazumevano isključena), *Results and settlement* (na 6 h; preuzima
-    rezultate samo kad neki meč čeka rešenje), *Odds and event monitoring* (na 15 min; samo lokalne provere: podseća
-    na closing capture, javlja nestanak vrednosti i pomake na praćenim selekcijama, i dnevni limit gubitka),
-    *Provider checks* (na 24 h; samo provajderi koje ste uključili sa ključem) i *Daily report* (jednom dnevno, u
-    podešeni sat po beogradskom vremenu). Za svaki: sledeće pokretanje, poslednja provera i razlog ako posao nije
+  * **Schedule**: devet zadataka.
+    * *Match discovery* (na 6 h): sledeće kolo i cene drugih kladionica za poređenje, sa football-data.co.uk.
+    * *AdmiralBet prices* (na 8 h i pred početak mečeva sa otvorenom paper opkladom): samo sa vašim OddsPapi ključem i
+      posle uspešnog testa na strani *Data Providers*.
+    * *Results and statistics* (na 24 h): rezultati iz kojih fudbalski model uči.
+    * *Analysis* (na 4 h, samo ako se nešto promenilo).
+    * *Results and settlement* (na 6 h; preuzima rezultate samo kad neki meč čeka rešenje).
+    * *Odds and event monitoring* (na 15 min; samo lokalne provere): closing capture, nestanak vrednosti, pomaci cena,
+      zastarele cene na tiketima, gubitak izvora kvota, limit izloženosti i dnevni limit gubitka.
+    * *Provider checks* (na 24 h; samo provajderi koje ste uključili sa ključem).
+    * *Research Lab* (na 7 dana ako ima novih mečeva): nikad ne aktivira model.
+    * *Daily report* (jednom dnevno, u podešeni sat po beogradskom vremenu).
+
+     Za svaki: sledeće pokretanje, poslednja provera i razlog ako posao nije
     pokrenut, poslednji posao, greške u 24 h i **Run now**.
   * Pre svakog zakazanog posla proverava se redom: kill switch, pauza, dnevni limit spoljnih poziva, ima li posla.
     Isti vremenski slot se ne izvršava dva puta, ni posle restarta.
@@ -142,8 +151,16 @@ Najčešći ispravan odgovor je **NO BET**.
     spoljni pozivi, šta traži pažnju). Izveštaj se ne može menjati (proverava se kontrolna suma). **Save as
     Markdown** ga čuva u folder exports.
   * Automatizacija se završava pripremljenim tiketima i izveštajima. Nikad ne postavlja opkladu.
-  * Raspored radi samo dok je aplikacija otvorena. Nedovršeni settlement i izveštaj se nastave pri sledećem
-    pokretanju; prekinuta analiza se ne nastavlja.
+  * **When the app is closed** (Windows): dugme **Turn on background runs** pravi zadatak u Windows Task Scheduler-u.
+    Windows tada na svakih 30 minuta (može 15 do 720) pokreće aplikaciju bez prozora, ona uradi šta je na redu, pošalje
+    obaveštenja i ugasi se. Važe iste provere kao u otvorenoj aplikaciji: kill switch, pauza i dnevni limit. Vidi se
+    poslednji ciklus i šta je urađeno. **Turn off background runs** briše zadatak, a briše ga i deinstalacija.
+    * Radi samo dok je računar upaljen, budan i dok ste prijavljeni. Ne traži administratorska prava ni lozinku.
+    * Bez toga raspored radi samo dok je aplikacija otvorena. Nedovršeni settlement i izveštaj se nastave pri sledećem
+      pokretanju; prekinuta analiza se ne nastavlja.
+  * Obaveštenja: pripremljena analiza za pregled ili analiza bez kvalifikovanog tiketa, promena kvote, nestanak
+    vrednosti, zastarele kvote na tiketu, gubitak izvora kvota, greška provajdera ili zakazanog posla, settlement, dnevni
+    izveštaj, slabljenje modela i limiti rizika. Isto obaveštenje stiže najviše jednom dnevno.
 * **AI Agents**: poslednji run-ovi i koraci svakog agenta (trajanje, API pozivi, upozorenja). Tu su i *ugovori*
   agenata: šta svaki sme. Samo statistički agent *Value Detection* sme da postavlja verovatnoće. LLM nikad ne
   postavlja verovatnoće.

@@ -72,10 +72,20 @@ se odbija (`GuardedDB`).
   zatvara uslovnim UPDATE-om, pa se kasni rezultat odbacuje. Pri pokretanju `recover()`: `running` → `interrupted`;
   settlement i dnevni izveštaj se nastavljaju (sledeći pokušaj, isti red), analiza ne; čekajući retry se ponovo
   zakazuje. Kill switch otkazuje sve aktivne poslove.
-* `pipeline/automation.py`: APScheduler (BackgroundScheduler). Pet zadataka: `analysis`, `settlement`, `odds_watch`,
-  `provider_health`, `daily_report`. Pre starta: kill switch → pauza (`automation.paused`) → dnevni limit spoljnih
+* `pipeline/automation.py`: APScheduler (BackgroundScheduler). Devet zadataka: `fixtures`, `admiralbet_feed`,
+  `data_refresh`, `analysis`, `settlement`, `odds_watch`, `provider_health`, `research`, `daily_report`. Pre starta: kill switch → pauza (`automation.paused`) → dnevni limit spoljnih
   poziva (`core/api_usage.py`, po beogradskom danu) → ima li posla. Ključ slota (`vrsta:broj_slota x interval`,
   odnosno `daily_report:dan`) sprečava dvostruko izvršavanje istog slota, i posle restarta.
+* `pipeline/cycle.py`: **pozadinski ciklus** (0.4.0). Ulaz je `aba-backend --background-cycle --data-dir <folder>`: bez
+  prozora i bez web servera radi redom sve zadatke koji su na redu, sa istim kapijama, slotovima i tabelom `jobs`, pa se
+  gasi. Istorija ciklusa je u `background-runs.json` u folderu podataka.
+* `core/instance_lock.py`: **jedan vlasnik foldera podataka**. Zaključavanje fajla `app.lock` na nivou operativnog
+  sistema nestaje zajedno sa procesom, i posle pada. Aplikacija ima prednost: upisuje `background.stop`, ciklus otkazuje
+  posao i izlazi. Bez ovoga bi `recover()` jednog procesa proglasio prekinutim poslove drugog.
+* `core/windows_task.py`: zapis u Windows Task Scheduler-u za korisnika: ograničena prava, samo dok je korisnik prijavljen,
+  bez lozinke, bez preklapanja (`IgnoreNew`), najviše 2 h, ne budi računar. `Automation.reconfigure()` ga usklađuje sa
+  podešavanjem. Zadatak pokreće desktop program sa `--background-cycle`; on pokreće backend bez konzole, drži mu stdin
+  (kraj ljuske znači kraj backend-a) i prikazuje obaveštenja. Deinstalacija briše zadatak (`windows/hooks.nsh`).
 * `pipeline/tasks.py`: funkcije poslova, idempotentne. `settlement` preuzima rezultate samo kad neki meč čeka i
   rešava u jednoj transakciji po događaju (uslovni UPDATE-ovi); `odds_watch` radi samo lokalno.
 * `notifications.py`: obaveštenja u tabeli `alerts` (naslov, nivo, ključ deduplikacije, link, `delivered_at`);

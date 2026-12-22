@@ -261,13 +261,15 @@ class JobRunner:
 
     def _close(self, jid: str, status: str, log: JobLog, result=None, error: str | None = None) -> bool:
         """Ends the job unless it was already ended (a late result after a timeout or a cancel is discarded)."""
+        from ..core.logging_setup import redact
         from .training import to_jsonable
+        error = redact(error) if error else error          # shown in the app and kept in the database: never a key
         with self._lock:
             n = get_db().execute(
                 "UPDATE jobs SET status=?, finished_at=?, result_json=?, error=?, log=?, heartbeat_at=? "
                 "WHERE id=? AND status='running'",
                 (status, utcnow(), json.dumps(to_jsonable(result)) if result is not None else None, error,
-                 "\n".join(log.lines), utcnow(), jid)).rowcount
+                 redact("\n".join(log.lines)), utcnow(), jid)).rowcount
             if status != "retry_wait":
                 self._cancel.pop(jid, None)
                 self._fn.pop(jid, None)

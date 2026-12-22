@@ -64,7 +64,7 @@ try {
     $c = Close-App $a
     Assert "previous version closes" $c.Exited $c.How
     $prevSchema = Db-Query "SELECT MAX(version) FROM schema_version"
-    # a settings row exists in every schema version (0.2.0 is v4, before audit_log); unknown keys are ignored by the app
+    # a settings row exists in every schema version; unknown keys are ignored by the app
     $marked = Db-Exec "INSERT OR REPLACE INTO settings(key, value_json) VALUES ('qa.upgrade-marker', '1')"
     Assert "marker row written into the previous version's database" $marked "schema v$prevSchema"
     $upgradeTested = $marked
@@ -96,7 +96,7 @@ try {
   try { Invoke-RestMethod "http://127.0.0.1:$($a.Port)/api/overview" | Out-Null } catch { $tokenRefused = ($_.Exception.Response.StatusCode.value__ -eq 403) }
   Assert "API refuses calls without the per-launch token" $tokenRefused
   $schema = Db-Query "SELECT MAX(version) FROM schema_version"
-  Assert "database migrated to the current schema" ([int]$schema -ge 10) "schema v$schema"
+  Assert "database migrated to the current schema" ([int]$schema -ge 11) "schema v$schema"
   if ($upgradeTested) {
     $n = Db-Query "SELECT COUNT(*) FROM settings WHERE key='qa.upgrade-marker'"
     Assert "upgrade kept the existing database (marker row present)" ($n -eq "1") "markers: $n"

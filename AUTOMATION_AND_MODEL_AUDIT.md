@@ -49,7 +49,7 @@ Ispravke iz prethodnih faza (C1–C3, H1–H10, M1–M11, L2–L6) su proverene 
 | # | Nalaz | Posledica | Rešenje u ovoj rundi |
 |---|---|---|---|
 | A1 | Mečevi ulaze samo kroz ručni uvoz kvota | bez korisnika sistem ne radi ništa | automatsko otkrivanje mečeva iz `fixtures.csv` (football-data.co.uk, bez ključa) i konektor za AdmiralBet cene |
-| A2 | Raspored radi samo dok je aplikacija otvorena | propušteni poslovi | pozadinski ciklus kroz Windows Task Scheduler |
+| A2 | Raspored radi samo dok je aplikacija otvorena | propušteni poslovi | **rešeno:** pozadinski ciklus kroz Windows Task Scheduler (uključuje ga korisnik) |
 | A3 | Prva ili bolja verzija modela se aktivira bez zapisa u `audit_log` | aktivacija se ne može rekonstruisati | zapis u audit log; zakazano treniranje pravi samo kandidata |
 | A4 | `odds_snapshots` ne pamti provajdera, kladionicu ni vreme sa izvora | arhiva ne može da razlikuje izvore | migracija v11; cene drugih kladionica idu u posebnu tabelu |
 | A5 | Status provajdera nema potrošnju, poslednji uspeh ni poslednju grešku | ne vidi se da li izvor stvarno radi | dnevnik zahteva i prošireni registar |
@@ -182,3 +182,32 @@ Stanje svakog koraka je u sekciji 8.
 | Research Lab: provera slabljenja, studija tržišta, kandidat, raspored, audit aktivacije | ✅ | ✅ `backend/tests/test_quant_lab.py` | ✅ 42.067 mečeva; provera slabljenja na 1.206 novih | rezultat: nema prednosti, nema dokazanog slabljenja |
 | Izloženost preko run-ova, vidljiv razlog zastarele cene, objašnjenje rezultata koji nedostaje, provera papirnog zapisa | ✅ | ✅ `backend/tests/test_quant_risk.py` | ne (treba AdmiralBet cena) | nije primenljivo |
 | Papirna strategija „cena iznad konsenzusa“ | ✅ | ✅ | ne (treba AdmiralBet cena) | ne: 0 rešenih opklada |
+| Istraživanje tenisa | ✅ | ✅ `backend/tests/test_quant_tennis.py` | ✅ 57.564 meča, bez kvota | bolje od Elo modela; prema tržištu nije merljivo |
+| Rad u pozadini: zaključavanje foldera, pozadinski ciklus, Windows Task Scheduler, prekid i nastavak | ✅ | ✅ `backend/tests/test_quant_background.py` i provera instalera na Windows mašini | ✅ ciklus sa stvarnim fajlovima (football-data.co.uk) | nije primenljivo |
+| Obaveštenja: greška zakazanog posla, gubitak izvora kvota, zastarele kvote na tiketu, limit izloženosti, analiza bez tiketa | ✅ | ✅ `backend/tests/test_quant_background.py` | delimično: bez AdmiralBet cena | nije primenljivo |
+
+### 8.1 Bezbednosna provera (22.12.2026)
+
+| Oblast | Nalaz |
+|---|---|
+| CSP, Tauri dozvole, token, Host i Origin provera | nepromenjeni; isti testovi prolaze. Pozadinski ciklus nema web server, pa nema ni novu ulaznu tačku |
+| Task Scheduler | zapis je po korisniku, `LeastPrivilege`, samo dok je korisnik prijavljen, bez lozinke. Putanje se upisuju kao XML vrednosti, a `schtasks` dobija listu argumenata bez ljuske |
+| Ključevi | ostaju u Windows Credential Manager-u; ciklus ih čita istim putem kao aplikacija i ne prima ih kroz argumente |
+| Logovanje | **ispravljeno:** tekst greške i log posla sada prolaze kroz isto maskiranje ključeva kao i log fajlovi, pre upisa u bazu i pre obaveštenja (`test_a_key_in_an_error_reaches_neither_the_job_nor_the_notification`) |
+| Baza | dva procesa više ne mogu istovremeno da vode poslove nad istim folderom |
+| Backup i migracija | nepromenjeni; pozadinski ciklus prvo zaključava folder, pa tek onda otvara bazu |
+| Instaler | pre zamene fajlova prekida ciklus u toku; deinstalacija briše zadatak |
+| Nova zavisnost | nijedna nova: `notify-rust` je već bio deo Tauri dodatka za obaveštenja |
+
+### 8.2 Testovi po oblastima iz direktive (faza 13)
+
+| Oblast | Gde |
+|---|---|
+| Ugovor sa provajderom, svežina kvota, pad provajdera | `backend/tests/test_quant_feed.py`, `backend/tests/test_quant_background.py`. **Odgovori su simulirani:** to nije dokaz da pravi OddsPapi radi. Test sa pravim ključem korisnik pokreće na strani *Data Providers* |
+| Ponovni pokušaj, prekid i nastavak posla, obaveštenja | `backend/tests/test_phase5_automation.py`, `backend/tests/test_quant_background.py` |
+| Dupli mečevi, mapiranje podataka | `backend/tests/test_quant_feed.py`, `backend/tests/test_phase2_data.py`, `backend/tests/test_data_collection.py` |
+| Verovatnoća, kalibracija | `backend/tests/test_probability_engine.py`, `backend/tests/test_statistical_fixes.py` |
+| Curenje budućih podataka, poređenje modela | `backend/tests/test_residual_research.py`, `backend/tests/test_quant_tennis.py`, `backend/tests/test_quant_lab.py` |
+| Value engine, korelacija, izloženost | `backend/tests/test_phase4_value_tickets.py`, `backend/tests/test_value_tickets_risk.py`, `backend/tests/test_quant_risk.py` |
+| Rešavanje papirnih opklada | `backend/tests/test_paper.py`, `backend/tests/test_quant_risk.py` |
+| Rad u pozadini na Windows-u | `desktop/scripts/windows-qa.ps1`, `desktop/scripts/windows-user-test.ps1` na Windows mašini u oblaku |

@@ -16,12 +16,12 @@
 Instaler pravi GitHub Actions na Windows mašini, posle testova. Nijedan instaler nije pravljen ručno.
 
 1. Otvorite repozitorijum → **Actions** → workflow **Desktop installer (Windows)** → poslednji zeleni run na grani
-   `claude/quant-audit-1797775683` (verzija 0.3.0; prethodna 0.2.0 je na `claude/elite-desktop-1797775683`).
+   `claude/quant-engine-1797921914` (verzija 0.4.0; prethodna 0.3.0 je na `claude/quant-audit-1797775683`).
 2. Na dnu strane, u delu **Artifacts**, preuzmite **AdmiralBet-Analyst-Windows-installer** (potrebna je prijava na
-   GitHub). U zip-u su `AdmiralBet Analyst_0.3.0_x64-setup.exe` i `.sha256` fajl.
+   GitHub). U zip-u su `AdmiralBet Analyst_0.4.0_x64-setup.exe` i `.sha256` fajl.
 3. (Preporučeno) Proverite kontrolnu sumu u PowerShell-u:
    ```powershell
-   (Get-FileHash ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash ".\AdmiralBet Analyst_0.4.0_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
    ```
    Rezultat mora biti isti kao prvi deo reda u `.sha256` fajlu.
 
@@ -30,7 +30,7 @@ ručno.
 
 ## 3. Instalacija
 
-1. Pokrenite `AdmiralBet Analyst_0.3.0_x64-setup.exe`.
+1. Pokrenite `AdmiralBet Analyst_0.4.0_x64-setup.exe`.
 2. **Windows SmartScreen** će verovatno prikazati „Windows protected your PC“. Razlog: instaler **nije digitalno
    potpisan** (sertifikat za potpisivanje koda nije nabavljen). Ako ste proverili SHA-256 sumu, kliknite
    **More info → Run anyway**.
@@ -47,6 +47,9 @@ ručno.
 * Kada zatvorite prozor, backend se gasi. Ako se aplikacija sruši, backend se takođe gasi jer gubi vezu sa
   aplikacijom.
 * Moguća je samo jedna instanca. Drugo pokretanje samo vraća postojeći prozor u fokus.
+* Rad u pozadini je isključen dok ga ne uključite na strani **Automation**. Tada aplikacija pravi zadatak
+  „AdmiralBet Analyst Background (vaše korisničko ime)“ u Windows Task Scheduler-u. Ne traži administratorska prava ni
+  lozinku. Briše se kad ga isključite i pri deinstalaciji.
 * Ako backend ne uspe da se pokrene, ekran prikazuje grešku, putanju do logova i dugme **Retry**.
 
 ## 5. Gde su podaci
@@ -120,7 +123,7 @@ Actions posle svakog build-a.
 ```powershell
 # PowerShell 7; za WebView2 smoke test još Node.js i: npm install --prefix C:\aba-qa playwright-core@1
 pwsh -File desktop\scripts\windows-qa.ps1 `
-  -Installer ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -ExpectedVersion 0.3.0 `
+  -Installer ".\AdmiralBet Analyst_0.4.0_x64-setup.exe" -ExpectedVersion 0.4.0 `
   -PreviousInstaller ".\AdmiralBet Analyst_0.2.0_x64-setup.exe" `
   -SmokeScript desktop\scripts\webview-smoke.cjs -NodeModules C:\aba-qa\node_modules -OutDir qa-evidence
 ```
@@ -133,7 +136,7 @@ ponovnu instalaciju. Odbija da radi ako aplikacija ili njeni podaci već postoje
 
 ```powershell
 pwsh -File desktop\scripts\windows-user-test.ps1 `
-  -Installer ".\AdmiralBet Analyst_0.3.0_x64-setup.exe" -ExpectedVersion 0.3.0 `
+  -Installer ".\AdmiralBet Analyst_0.4.0_x64-setup.exe" -ExpectedVersion 0.4.0 `
   -NodeModules C:\aba-qa\node_modules -OutDir user-test-evidence
 ```
 

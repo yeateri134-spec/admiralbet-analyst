@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 21.12.2026, verzija 0.3.0 + faze 1–7 audita)
+# Poznata ograničenja (stanje 22.12.2026, verzija 0.4.0)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -103,13 +103,22 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     i samo za 1X2. Za tenis je nema: nema dostupnih novih kvota sa kojima bi se model uporedio.
 14h. **Zakazani eksperimenti se izvršavaju u istom procesu kao i aplikacija.** Traju od pola minuta do nekoliko minuta.
     Stranice tada mogu sporije da odgovaraju. Eksperiment prekinut zatvaranjem aplikacije se ne nastavlja, nego se
-    pokreće ponovo kada dođe na red.
+    pokreće ponovo kada dođe na red. Isto važi u pozadinskom ciklusu, koji traje najviše 110 minuta.
 
 ## Automatizacija (faza 5)
 
-14a. **Raspored radi samo dok je aplikacija otvorena.** Nema Windows servisa ni zadatka u OS-u. Propušteni slotovi se
-    ne nadoknađuju, osim dnevnog izveštaja (pravi se pri sledećem pokretanju, ako je sat izveštaja prošao). Nedovršeni
-    settlement i dnevni izveštaj se nastavljaju pri sledećem pokretanju; prekinuta analiza ostaje „interrupted“.
+14a. **Rad u pozadini nije rad 24/7.** Kada je uključen (*Automation → When the app is closed*, podrazumevano isključeno),
+    Windows Task Scheduler pokreće aplikaciju bez prozora na svakih 30 minuta (15 do 720). Radi samo dok je računar
+    upaljen, budan i dok ste prijavljeni u Windows. Ne budi računar. Kad je isključen, raspored radi samo dok je
+    aplikacija otvorena.
+    * Posle gašenja ili spavanja sledeće pokretanje radi ono što je tada na redu. Propušteni slotovi se ne ponavljaju
+      jedan po jedan. Propušteni dnevni izveštaj za raniji dan se ne pravi naknadno.
+    * Kvota koja nije pročitana pre početka meča ne može da se pročita kasnije: za taj meč nema closing cene ni CLV-a.
+    * Bez interneta se rade samo lokalni poslovi. Preuzimanja se ponove do tri puta, pa opet u sledećem slotu.
+    * Aplikacija ima prednost: ako je otvorite dok pozadinski ciklus radi, ciklus prekida svoj posao i gasi se, a posao
+      preuzima aplikacija. Otvaranje tada može da traje nekoliko sekundi duže (najviše 45).
+    * Nedovršeni settlement i dnevni izveštaj se nastavljaju pri sledećem pokretanju; prekinuta analiza ostaje
+      „interrupted“ i radi se ponovo kada dođe na red.
 14b. **Praćenje kvota je samo lokalno.** Automatsko osvežavanje AdmiralBet kvota nije moguće (nema dozvoljenog
     automatskog izvora) bez korisnikovog OddsPapi ključa i položenog contract testa. Posao „Odds and event monitoring“ samo podseća kada treba ručno uvesti cene (closing capture),
     javlja nestanak vrednosti posle uvoza i pomake na praćenim selekcijama.

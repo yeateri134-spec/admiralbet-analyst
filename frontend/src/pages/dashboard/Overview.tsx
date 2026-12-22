@@ -39,6 +39,7 @@ function ModelVsMarket({ rows, models }: { rows: any[]; models: any[] }) {
             <td className="num">{f(r.brier)}</td><td className="num">{f(r.market_brier)}</td></tr>))}</tbody></table></div>
         <div className="tiny muted" style={{ marginTop: 8 }}>Lower is better. Matches the model had not seen, against Bet365 prices before the match without margin. As long as the market is lower, the model has no edge and the answer is NO BET.
           {rows.some((m) => m.rows.length && !m.nested) && " This version was tested before the stricter test existed; its number is slightly optimistic."}</div></>}
+      {rows.filter((m) => m.drift).map((m) => <div key={m.sport} className="tiny" style={{ marginTop: 6 }}>Check on newer matches ({new Date(m.drift.at).toLocaleDateString()}): {m.drift.headline}</div>)}
     </div>);
 }
 
