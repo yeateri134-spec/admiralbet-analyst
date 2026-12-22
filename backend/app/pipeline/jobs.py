@@ -77,7 +77,7 @@ def policy_for(kind: str) -> Policy:
     if kind in POLICIES:
         return POLICIES[kind]
     if kind.startswith("training-"):
-        return Policy(1, 0, 7200)
+        return Policy(3, 60, 7200)              # only a lost connection is tried again; files already downloaded are kept
     if kind.startswith("download-"):
         return Policy(3, 120, 1800)
     return Policy()

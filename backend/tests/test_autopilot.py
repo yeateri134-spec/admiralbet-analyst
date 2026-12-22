@@ -96,6 +96,42 @@ def test_an_analysis_that_began_before_the_model_was_ready_is_followed_by_a_new_
     assert sorted(fast[1:3]) == ["analysis without a model", "model"] and fast[3:] == ["analysis"]
 
 
+def test_a_lost_connection_during_the_first_training_is_tried_again(db, fast, monkeypatch):
+    from app.data_collection.http import SourceError
+    from app.pipeline import jobs
+    monkeypatch.setattr(jobs, "MAX_BACKOFF_S", 0.05)
+    tries = []
+
+    def train(db, download=True, log=print, **_):
+        tries.append(1)
+        if len(tries) < 3:
+            raise SourceError("SIMULATED: connection lost")
+        _model(db)
+        return {}
+    monkeypatch.setattr(training, "train_football", train)
+    autopilot.start(db)
+    automation.wait_all(15)
+    st = autopilot.status(db)
+    assert len(tries) == 3 and st["job"]["status"] == "done" and _step(st, "model")["state"] == "ok"
+
+
+@pytest.mark.parametrize("refused", [True, False])
+def test_a_failed_step_is_never_reported_as_done(db, fast, monkeypatch, refused):
+    from app.data_collection.http import SourceBlocked
+    tries = []
+
+    def train(db, download=True, log=print, **_):
+        tries.append(1)
+        raise SourceBlocked("SIMULATED: HTTP 403") if refused else RuntimeError("SIMULATED: no data")
+    monkeypatch.setattr(training, "train_football", train)
+    autopilot.start(db)
+    automation.wait_all(15)
+    st = autopilot.status(db)
+    assert len(tries) == 1                         # a refusal by the site is not repeated
+    assert st["job"]["status"] == "failed" and "model:" in st["job"]["error"] and "SIMULATED" in st["job"]["error"]
+    assert _step(st, "model")["state"] == "wait" and st["can_start"] is True
+
+
 def test_kill_switch_is_never_cleared(db, fast):
     db.set_settings({"risk.system_stopped": True, "automation.paused": True})
     with pytest.raises(autopilot.Stopped):

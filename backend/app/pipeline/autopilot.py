@@ -113,7 +113,7 @@ def _first_run(log) -> dict:
     """The jobs of a first day, one after another, because each needs the result of the one before."""
     from ..providers import admiralbet_feed
     from .training import train_football
-    db, end, out = get_db(), time.monotonic() + MAX_S, {}
+    db, end, out, bad = get_db(), time.monotonic() + MAX_S, {}, []
 
     def run(name, start):
         if db.get_settings()["risk.system_stopped"]:
@@ -126,7 +126,11 @@ def _first_run(log) -> dict:
             r = start()
             job = r.get("job", r)
         out[name] = _wait(job, log, end) if job.get("id") else f"not started: {r.get('reason')}"
-        log(f"{name}: {out[name]}")
+        line = f"{name}: {out[name]}"
+        if job.get("id") and out[name] not in ("done", "skipped"):
+            line = f"{name}: {(RUNNER.get(job['id']) or {}).get('error') or out[name]}"
+            bad.append(line)
+        log(line)
 
     run("matches", lambda: _auto().run_now("fixtures"))
     if _active_model(db):
@@ -139,7 +143,8 @@ def _first_run(log) -> dict:
     else:
         out["prices"] = "nothing due"
     run("analysis", lambda: _auto().run_now("analysis"))
-    return {"steps": out, "finished_at": datetime.now(timezone.utc).isoformat()}
+    r = {"steps": out, "finished_at": datetime.now(timezone.utc).isoformat()}
+    return r | {"error": "; ".join(bad)[:450]} if bad else r       # a run with a failed step is never shown as done
 
 
 def start(db: Database) -> dict:
