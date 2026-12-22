@@ -280,12 +280,12 @@ def backups_verify(name: str):
 @app.post("/api/system/backups/{name}/restore")
 def backups_restore(name: str):
     db = get_db()
-    busy = db.query("SELECT kind FROM jobs WHERE status='running'")
-    if busy:
-        raise HTTPException(409, "a background job is running (" + ", ".join(sorted({b["kind"] for b in busy}))
-                            + "); wait for it to finish or cancel it, then restore")
     try:
-        with db._lock:          # no other thread uses the connection while the database is replaced
+        with db._lock:          # no other thread uses the connection, so no job can start until the restore is done
+            busy = db.query("SELECT kind FROM jobs WHERE status='running'")
+            if busy:
+                raise HTTPException(409, "a background job is running (" + ", ".join(sorted({b["kind"] for b in busy}))
+                                    + "); wait for it to finish or cancel it, then restore")
             r = backup_mod.restore_backup(db._conn, name)
     except ValueError as e:
         raise HTTPException(400, str(e))

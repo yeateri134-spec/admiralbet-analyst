@@ -152,9 +152,19 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
     return "status ok";
   });
   await step("Restore that backup", async () => {
-    const n = res.dialogs.length;
-    await bkRow().getByRole("button", { name: "Restore" }).click();
-    return (await dialogAfter(n, /^alert: Restored/)).slice(7, 220);
+    // The app refuses a restore while an automatic job is working (the first one starts 20 s after the start) and says
+    // so. That is right; do what the message asks: wait and press again. Any other message is a failure.
+    const refused = page.locator(".banner.bad", { hasText: "a background job is running" });
+    for (let i = 1; ; i++) {
+      const n = res.dialogs.length;
+      await bkRow().getByRole("button", { name: "Restore" }).click();
+      const done = dialogAfter(n, /^alert: Restored/).catch((e) => e);
+      const r = await Promise.race([done, refused.waitFor({ timeout: 60000 }).then(() => null, () => done)]);
+      if (typeof r === "string") return r.slice(7, 220) + (i > 1 ? ` (after ${i - 1} refusal(s): a job was running)` : "");
+      const said = (await page.locator(".banner.bad").allInnerTexts()).join(" | ");
+      if (r || i === 12) throw new Error(`${r ? r.message : "still refused"}; the page says: ${said || "nothing"}`);
+      await sleep(5000);
+    }
   });
   await step("save a budget in Settings", async () => {
     await go("/settings");

@@ -170,6 +170,37 @@ def test_prune_removes_manifests_too(bdb):
     assert len(list(d.glob("*.sqlite3"))) == 1 and len(list(d.glob("*.json"))) == 1
 
 
+def test_no_job_can_start_between_the_check_and_the_restore(client, monkeypatch):
+    """The check and the replacement are one step for every other thread."""
+    import threading
+    import time
+
+    from app.db import get_db
+    db = get_db()
+    name = client.post("/api/system/backups").json()["name"]
+    seen, real, started = [], db.query, []
+
+    def query(sql, params=()):
+        rows = real(sql, params)
+        if "FROM jobs WHERE status='running'" in sql and not started:
+            started.append(threading.Thread(target=db.execute, daemon=True, args=(
+                "INSERT INTO jobs(kind, trigger, status, created_at) VALUES ('late', 'test', 'running', '2026-01-01')",)))
+            started[0].start()
+            time.sleep(0.3)
+        return rows
+
+    def restore(conn, n):
+        seen.append(conn.execute("SELECT COUNT(*) FROM jobs WHERE kind='late'").fetchone()[0])
+        return {"restored": n, "safety_backup": "x", "backup_status": "ok", "migrations_applied": []}
+
+    monkeypatch.setattr(db, "query", query)
+    monkeypatch.setattr(backup, "restore_backup", restore)
+    assert client.post(f"/api/system/backups/{name}/restore").status_code == 200
+    assert seen == [0]
+    started[0].join(5)
+    assert real("SELECT kind FROM jobs WHERE status='running'") == [{"kind": "late"}]
+
+
 def test_restore_api_refuses_while_a_job_runs_and_audits(client):
     from app.db import get_db
     db = get_db()
