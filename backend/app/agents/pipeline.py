@@ -266,6 +266,8 @@ def other_sports(ctx: AgentContext) -> StepResult:
 def value_detection(ctx: AgentContext) -> StepResult:
     cands, analysed, errors, unpriced = [], 0, [], []
     skipped = [x for k in ctx.contract.optional if k.startswith("skipped:") for x in ctx.opt(k, [])]
+    from ..research.lab import degraded
+    worse = degraded(ctx.db)
     for sport in sorted(MODELLED_SPORTS):
         for p in ctx.opt(f"preds:{sport}", []):
             ctx.check()
@@ -288,6 +290,12 @@ def value_detection(ctx: AgentContext) -> StepResult:
             if not cs:
                 skipped.append({"event": ev["label"], "event_id": ev["id"], "sport": sport,
                                 "reason": "no offered market with a fair price that the model prices"})
+            if worse and sport == "football":
+                why = f"Model drift (study #{worse['study_id']}): {worse['headline']}"
+                for c in cs:
+                    c.qualified = False
+                    c.reasons = [why] + c.reasons
+                    fail_gate(c, "model_validation", why)
             cands += cs
     ranked = rank_candidates(cands)
     return StepResult("warning" if errors else "ok",

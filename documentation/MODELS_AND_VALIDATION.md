@@ -118,6 +118,47 @@ confidence ≥ 40, min kvota < max kvota). Nevažeća vrednost se odbija sa HTTP
   log loss-a po meču na zajedničkim mečevima (≥ 1.000), gornja granica 95% CI < 0.
 * Uz model se čuva oznaka `MARKET-VALIDATED` / `NOT MARKET-VALIDATED` (iz dokaza o težini prema tržištu).
 * Ručna aktivacija traži obrazloženje (≥ 10 znakova) i upisuje se u `audit_log`.
+* Od 22.12.2026. **svaka** registracija ostavlja zapis u `audit_log` (`model.activate` ili `model.candidate`): kriterijumi,
+  poređenje, broj mečeva, ko je pokrenuo i SHA-256 fajla modela.
+* Model koji napravi Research Lab ne može sam da postane aktivan, ni kad prođe kriterijume. Ostaje kandidat, a vlasnik
+  dobija obaveštenje i sam odlučuje.
+
+## Research Lab (od 22.12.2026)
+
+Kod: `backend/app/research/lab.py`, `backend/app/research/drift.py`, `backend/app/research/residual_lab.py`. Stranica:
+Quantitative Research Lab, kartica Experiments.
+
+| Eksperiment | Pitanje | Kada se pokreće sam |
+|---|---|---|
+| `drift` | Da li je aktivni model na novim mečevima lošiji nego u svom testu? | najviše jednom u 7 dana, uz ≥ 200 mečeva posle poslednjeg koji je model video i nove rezultate |
+| `market_residual` | Da li išta poboljšava tržišnu cenu? Da li je cena jedne kladionice previsoka? | najviše jednom u 7 dana, uz ≥ 100 novih mečeva |
+| `candidate` | Da li je ponovo treniran model bolji od aktivnog? | najviše jednom u 30 dana, uz ≥ 300 novih mečeva |
+
+* **Pravilo za slabljenje modela je zapisano unapred.** Meri se razlika log loss-a modela i tržišta na istim mečevima.
+  DEGRADED samo ako je ceo 95% interval promene iznad nule. Ispod 200 novih mečeva odgovor je INSUFFICIENT DATA. Model
+  koji je DEGRADED blokira kapiju „Model validation“ za sve fudbalske selekcije dok novi rezultat ne bude bolji ili dok
+  se ne aktivira druga verzija.
+* **Izbor hiperparametara ne vidi test sezonu.** L2 i broj stabala se biraju na poslednjoj trening sezoni. Holm korekcija
+  važi za sve modele i sve lige.
+* **Ponovljivost:** uz svaki rezultat se čuvaju hash podataka, verzija feature-a i modela, periodi treninga, validacije i
+  testa, parametri, metrike i intervali, commit, hash izvornog koda, trajanje i ko je pokrenuo. Tabela
+  `research_studies` dozvoljava samo dodavanje, a uz svaki red stoji SHA-256 rezultata.
+* **Loši rezultati se ne sakrivaju.** Svako pokretanje ostaje u istoriji.
+* Poslovi koriste najviše dve niti procesora za račun sa matricama i ne šalju spoljne zahteve.
+
+### Provera slabljenja na stvarnim podacima (22.12.2026)
+
+Model je treniran na sezonama 21/22–25/26 (8 liga), pa proveren na 1.206 mečeva sezone 26/27 koje nije video:
+
+| | Log loss modela | Log loss tržišta (Bet365) | Razlika |
+|---|---|---|---|
+| Test (8.712 mečeva, 23/24–25/26) | | | +0,0190 |
+| Novi mečevi (7.8–14.12.2026) | 0,9990 | 0,9858 | +0,0132 |
+
+Promena −0,0059, 95% CI [−0,0144; +0,0028]: **pogoršanje nije dokazano**. Model je i dalje **lošiji od tržišta**. Broj
+golova po meču (3,05 prema 2,80) i marža kladionice (6,1% prema 5,8%) su se značajno promenili. Aktivni model
+`football-dc-lr-202612201437` je napravljen pre nego što su se čuvali rezultati po meču, pa se za njega provera ne može
+uraditi: zato Lab prvo predlaže treniranje kandidata.
 
 ## Tiketi
 Profili (Conservative / Balanced / Higher risk) imaju pragove za verovatnoću noge, ukupnu verovatnoću, maksimalnu

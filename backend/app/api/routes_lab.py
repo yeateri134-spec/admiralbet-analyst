@@ -1,0 +1,49 @@
+"""Research Lab: experiments, their stored results and when the next one is due."""
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+
+from ..db import get_db
+from ..pipeline.jobs import RUNNER
+from ..research import lab
+from ..research.studies import latest_study
+
+router = APIRouter()
+
+
+@router.get("/api/lab")
+def lab_state():
+    db = get_db()
+    s = db.get_settings()
+    exp, why = lab.due(db, s)
+    out = []
+    for key, e in lab.EXPERIMENTS.items():
+        last = latest_study(db, key, "football")
+        out.append({"key": key, "title": e.title, "question": e.question, "protocol": e.protocol, "minutes": e.minutes,
+                    "latest": {"id": last["id"], "created_at": last["created_at"], "integrity_ok": last["integrity_ok"],
+                               **lab.condense(key, last["result"])} if last else None,
+                    "published": lab.published(key), "history": lab.history(db, key)})
+    return {"experiments": out, "due": {"experiment": exp, "reason": why}, "blocked": lab.degraded(db),
+            "schedule": {"research_days": s["automation.research_days"], "candidate_days": s["automation.candidate_days"]}}
+
+
+@router.get("/api/lab/{study_id}")
+def lab_result(study_id: int):
+    """The complete stored result, exactly as it was written."""
+    import hashlib
+    import json
+    r = get_db().one("SELECT * FROM research_studies WHERE id=?", (study_id,))
+    if not r or r["kind"] not in lab.EXPERIMENTS:
+        raise HTTPException(404, "no such experiment")
+    return {"id": r["id"], "kind": r["kind"], "created_at": r["created_at"], "sha256": r["result_sha256"],
+            "integrity_ok": hashlib.sha256(r["result_json"].encode()).hexdigest() == r["result_sha256"],
+            "result": json.loads(r["result_json"])}
+
+
+@router.post("/api/lab/{key}/run")
+def lab_run(key: str):
+    if key not in lab.EXPERIMENTS:
+        raise HTTPException(404, "no such experiment")
+    if get_db().get_settings()["risk.system_stopped"]:
+        raise HTTPException(409, "The system is stopped (kill switch).")
+    return RUNNER.start("research", lambda log: lab.run(get_db(), key, "manual", log), trigger="manual")

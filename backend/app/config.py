@@ -113,6 +113,8 @@ DEFAULT_SETTINGS: dict = {
     "automation.health_hours": 24,          # provider checks (only enabled providers with a key); 0 = off
     "automation.daily_report": True,        # one report per local day
     "automation.report_hour": 8,            # local hour (Europe/Belgrade) of the daily report
+    "automation.research_days": 7,          # drift check and market study, only when there are new matches; 0 = off
+    "automation.candidate_days": 30,        # trains a candidate model for comparison, never activates it; 0 = off
     "automation.max_api_calls_per_day": 100,   # cap on external calls by scheduled jobs per local day (0: none)
     "notifications.desktop": True,          # show notifications as desktop pop-ups (desktop app only)
     "notifications.min_level": "warning",   # lowest level shown as a pop-up: info | warning | critical
@@ -183,6 +185,8 @@ SETTING_BOUNDS: dict[str, tuple[float, float]] = {
     "automation.feed_hours": (0, 72),
     "automation.health_hours": (0, 168),
     "automation.report_hour": (0, 23),
+    "automation.research_days": (0, 90),
+    "automation.candidate_days": (0, 365),
     "automation.max_api_calls_per_day": (0, 5000),
     "agents.max_api_calls_per_run": (0, 200),
     "agents.max_run_seconds": (60, 7200),

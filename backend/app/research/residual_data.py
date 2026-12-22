@@ -177,6 +177,8 @@ class OnlineRatings:
 
 def pseudo_xg_coef(df: pd.DataFrame, season: str = WARMUP_SEASON) -> tuple[float, float]:
     """goals ~ a*(shots on target) + b*(shots off target), least squares on the warm-up season only."""
+    if not (df["season"] == season).any() and len(df):
+        season = min(df["season"])                 # the local files start later: their first season is the warm-up
     d = df[df["season"] == season].dropna(subset=["hst", "ast", "hs", "as", "hg", "ag"])
     if len(d) < 300:
         return 0.30, 0.02

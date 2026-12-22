@@ -14,6 +14,8 @@ a ticket in the statistics, a report or a notification.
                   (closing capture), value that disappeared after a price change, significant price moves on
                   selections the system follows, the daily loss limit.
 * provider_health one request per enabled provider with a key; nothing when none is configured.
+* research        Research Lab: one experiment when it is due (drift check, market study, candidate model). It stores
+                  results and never activates a model.
 * daily_report    one report per local day.
 """
 from __future__ import annotations
@@ -367,4 +369,16 @@ def daily_report_fn(day: str | None = None):
                    link="/automation")
         log(f"report {d} stored (id {rid}); {pruned} old job record(s) pruned")
         return {"day": d, "id": rid, "created": created, "attention": rep["attention"]}
+    return fn
+
+
+def research_fn(trigger: str = "scheduled"):
+    def fn(log) -> dict:
+        from ..research import lab
+        db = get_db()
+        key, why = lab.due(db, db.get_settings())
+        if key is None:
+            return {"skipped": why}
+        log(f"{lab.EXPERIMENTS[key].title}: {why}")
+        return lab.run(db, key, trigger if trigger != "resume" else "scheduled", log)
     return fn

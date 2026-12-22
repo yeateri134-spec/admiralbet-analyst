@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { num, signedPct, when } from "../../api";
 import BacktestReport from "../../components/BacktestReport";
+import Experiments from "./Experiments";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, Tabs, Tile, useApi } from "../../components/ui";
 
 function Discovery() {
@@ -52,11 +53,11 @@ function Backtests() {
 }
 
 export default function ResearchLab() {
-  const [tab, setTab] = useState("backtests");
+  const [tab, setTab] = useState("experiments");
   return (
-    <Page title="Quantitative Research Lab" sub="Walk-forward backtests, calibration, evidence against the market and multiple-testing-corrected segment discovery.">
-      <Tabs value={tab} onChange={setTab} tabs={[["backtests", "Backtests"], ["discovery", "Discovery (corrected)"]]} />
-      {tab === "backtests" ? <Backtests /> : <Discovery />}
+    <Page title="Quantitative Research Lab" sub="Scheduled experiments, walk-forward backtests, calibration, evidence against the market and multiple-testing-corrected segment discovery.">
+      <Tabs value={tab} onChange={setTab} tabs={[["experiments", "Experiments"], ["backtests", "Backtests"], ["discovery", "Discovery (corrected)"]]} />
+      {tab === "experiments" ? <Experiments /> : tab === "backtests" ? <Backtests /> : <Discovery />}
     </Page>
   );
 }

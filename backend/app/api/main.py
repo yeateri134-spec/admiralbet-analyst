@@ -46,6 +46,7 @@ from . import dashboard
 from .routes_agents import router as agents_router
 from .routes_automation import router as automation_router
 from .routes_feed import router as feed_router
+from .routes_lab import router as lab_router
 from .routes_ui import _real_bets, router as ui_router
 
 automation: automation_mod.Automation | None = None
@@ -88,6 +89,7 @@ app = FastAPI(title="AdmiralBet Analyst", version=APP_VERSION, lifespan=lifespan
 app.include_router(agents_router)
 app.include_router(automation_router)
 app.include_router(feed_router)
+app.include_router(lab_router)
 app.include_router(ui_router)
 app.add_middleware(LocalOnlyMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)   # outermost: also covers the 403s from LocalOnly

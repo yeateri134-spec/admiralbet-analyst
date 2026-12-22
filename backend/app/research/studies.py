@@ -1,6 +1,6 @@
 """Storage of research studies that production reads (append-only table research_studies, migration v7).
 
-Only two studies are stored: the de-vig comparison (M11) and the correlation of outcomes between matches (M2).
+De-vig comparison (M11), correlation of outcomes between matches (M2) and the Research Lab experiments (lab.py).
 A stored result is never edited; a new run adds a new row and production reads the latest one. The SHA-256 of
 the stored JSON is kept with it so a change of the text can be detected."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pandas as pd
 
 from ..db import Database, utcnow
 
-KINDS = ("devig", "correlation")
+KINDS = ("devig", "correlation", "drift", "market_residual", "candidate")
 
 
 def store_study(db: Database, kind: str, sport: str, result: dict) -> int:

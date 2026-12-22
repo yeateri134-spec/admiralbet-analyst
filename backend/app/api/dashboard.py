@@ -11,6 +11,7 @@ from ..db import Database
 from ..learning.paper import CONSENSUS_PRICE, paper_stats
 from ..learning.reports import INSUFFICIENT
 from ..providers import registry
+from ..research.studies import latest_study
 
 
 def _titles() -> dict:
@@ -80,7 +81,10 @@ def model_quality(db: Database) -> list[dict]:
             rows.append({"market": "O/U 2.5", "log_loss": o["log_loss"], "brier": o.get("brier"),
                          "market_log_loss": (ou.get("bet365_prematch") or {}).get("log_loss"), "market_brier": None,
                          "n": rep.get("n_eval_matches")})
-        out.append({"sport": v["sport"], "version": v["version"], "tested_at": r["created_at"] if r else None,
+        dr = latest_study(db, "drift", v["sport"])
+        drift = ({"at": dr["created_at"], "status": dr["result"].get("status"), "headline": dr["result"].get("headline")}
+                 if dr and dr["result"].get("model_version") == v["version"] else None)
+        out.append({"sport": v["sport"], "version": v["version"], "drift": drift, "tested_at": r["created_at"] if r else None,
                     "nested": "nested_selection" in cmp_, "rows": rows})
     return out
 

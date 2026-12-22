@@ -4,6 +4,7 @@ pandas>=2.2
 numpy>=1.26
 scipy>=1.13
 scikit-learn>=1.10,<2   # LogisticRegression(alpha=...) needs the 1.10 API (tested: 1.10.0)
+threadpoolctl>=3.5,<4    # comes with scikit-learn; caps the CPU threads of background experiments
 tzdata>=2024.1
 xgboost>=2.1
 openpyxl>=3.1

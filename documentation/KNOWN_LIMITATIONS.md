@@ -96,8 +96,12 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 13c. **Isplata tiketa sa push nogom:** sistem je računa iz kvota nogu; za stvarnu opkladu korisnik unosi kvotu koju je
     kladionica stvarno isplatila („Won (void leg)…“). Tiketi iz verzija pre faze 3 nemaju kvote nogu, pa im je
     isplatna kvota posle push-a nepoznata (prazno), ne procenjena.
-14. LightGBM, CatBoost, bayesovski modeli i neuronske mreže nisu testirani. Detekcija drift-a nije
-    implementirana. Retrening ide samo ručno, kroz walk-forward i potvrdu verzije.
+14. LightGBM i CatBoost su testirani samo u istraživanju (`AUTOMATION_AND_MODEL_AUDIT.md`, odeljak 4): bez merljivog
+    poboljšanja, pa nisu u aplikaciji. Neuronske mreže nisu testirane. Provera slabljenja modela postoji samo za fudbal
+    i samo za 1X2. Za tenis je nema: nema dostupnih novih kvota sa kojima bi se model uporedio.
+14h. **Zakazani eksperimenti se izvršavaju u istom procesu kao i aplikacija.** Traju od pola minuta do nekoliko minuta.
+    Stranice tada mogu sporije da odgovaraju. Eksperiment prekinut zatvaranjem aplikacije se ne nastavlja, nego se
+    pokreće ponovo kada dođe na red.
 
 ## Automatizacija (faza 5)
 
@@ -105,15 +109,15 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     ne nadoknađuju, osim dnevnog izveštaja (pravi se pri sledećem pokretanju, ako je sat izveštaja prošao). Nedovršeni
     settlement i dnevni izveštaj se nastavljaju pri sledećem pokretanju; prekinuta analiza ostaje „interrupted“.
 14b. **Praćenje kvota je samo lokalno.** Automatsko osvežavanje AdmiralBet kvota nije moguće (nema dozvoljenog
-    automatskog izvora). Posao „Odds and event monitoring“ samo podseća kada treba ručno uvesti cene (closing capture),
+    automatskog izvora) bez korisnikovog OddsPapi ključa i položenog contract testa. Posao „Odds and event monitoring“ samo podseća kada treba ručno uvesti cene (closing capture),
     javlja nestanak vrednosti posle uvoza i pomake na praćenim selekcijama.
 14c. **Prekid posla je kooperativan.** Python nit ne može da se ubije: posao se zaustavlja na sledećem koraku. Ako
     visi u mrežnom pozivu, staje tek posle timeout-a tog poziva; red je već zatvoren kao `timeout`/`cancelled`, a kasni
     rezultat se odbacuje.
 14d. **Dnevni limit spoljnih poziva važi za zakazane poslove.** Ručna pokretanja se broje, ali ih limit ne blokira
     (njih ograničavaju limiti po run-u i po provajderu).
-14e. **Retrening je namerno ručan.** Automatizacija ne trenira i ne aktivira modele (pravilo: nijedan model ne postaje
-    produkcioni samo zbog dobrog backtesta, i parametri se ne menjaju na osnovu nekoliko tiketa).
+14e. **Automatizacija trenira samo kandidate.** Aktivaciju potvrđuje vlasnik, uz obrazloženje (pravilo: nijedan model ne
+    postaje produkcioni samo zbog dobrog backtesta, i parametri se ne menjaju na osnovu nekoliko tiketa).
 14f. **Zamena starijih predloga.** Stariji nepotvrđeni tiket postaje „superseded“ samo ako je nova analiza ponovo
     procenila sve njegove mečeve, a nijedan ne počinje za manje od 10 minuta. Ostali stari predlozi ostaju i rešavaju
     se normalno.

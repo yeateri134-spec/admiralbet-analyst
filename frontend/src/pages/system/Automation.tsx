@@ -13,6 +13,8 @@ const FIELDS: Field[] = [
   { key: "automation.odds_watch_minutes", label: "Odds & event monitoring: every N minutes (0 = off, min 5)", hint: "Local checks only, no external call." },
   { key: "automation.settlement_hours", label: "Results & settlement: every N hours (0 = off)", hint: "Downloads results only when a finished match is waiting." },
   { key: "automation.health_hours", label: "Provider checks: every N hours (0 = off)", hint: "Only providers you enabled with a key." },
+  { key: "automation.research_days", label: "Research Lab checks: every N days (0 = off)", hint: "Drift check and market study, only when there are new matches." },
+  { key: "automation.candidate_days", label: "Candidate model: every N days (0 = off)", hint: "Trained for comparison only. It is never activated automatically." },
   { key: "automation.daily_report", label: "Daily report", type: "bool" },
   { key: "automation.report_hour", label: "Daily report hour (Europe/Belgrade, 0–23)" },
   { key: "automation.max_api_calls_per_day", label: "External calls per day by scheduled jobs (hard cap)", hint: "A scheduled job that could exceed it does not start. Manual runs are counted too." },

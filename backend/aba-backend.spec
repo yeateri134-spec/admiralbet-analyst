@@ -2,6 +2,17 @@
 # Produces dist/aba-backend/ (one-folder build: starts much faster than one-file, nothing to unpack at launch).
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
+import json, os, sys
+sys.path.insert(0, os.path.abspath("."))
+from pathlib import Path
+from app.core.build_info import git_commit, source_sha256
+
+# the packaged app has no repository: research results name the code that produced them from this file
+os.makedirs("build", exist_ok=True)
+with open("build/build_info.json", "w", encoding="utf-8") as fh:
+    json.dump({"commit": os.environ.get("GITHUB_SHA") or git_commit(Path("..").resolve()),
+               "source_sha256": source_sha256(Path("app").resolve())}, fh)
+
 hidden = (
     collect_submodules("app")
     + collect_submodules("uvicorn")
@@ -9,7 +20,8 @@ hidden = (
     + ["sklearn.utils._typedefs", "sklearn.utils._heap", "sklearn.utils._sorting", "sklearn.utils._vector_sentinel",
        "sklearn.neighbors._partition_nodes", "scipy.special.cython_special", "openpyxl"]
 )
-datas = [("../frontend/dist", "frontend_dist")] + collect_data_files("xgboost") + collect_data_files("sklearn")
+datas = [("../frontend/dist", "frontend_dist"), ("build/build_info.json", "."),
+         ("app/research/published", "app/research/published")] + collect_data_files("xgboost") + collect_data_files("sklearn")
 binaries = [b for b in collect_dynamic_libs("xgboost") if "nvidia" not in b[0].lower() and "nccl" not in b[0].lower()]
 
 a = Analysis(

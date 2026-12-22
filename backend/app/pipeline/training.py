@@ -40,7 +40,8 @@ def store_backtest(db: Database, sport: str, version: str, report: dict, config:
                                            report_json=json.dumps(rep)))
 
 
-def train_football(db: Database, download: bool = True, log=print) -> dict:
+def train_football(db: Database, download: bool = True, log=print, *, allow_activation: bool = True,
+                   trigger: str = "manual") -> dict:
     s = db.get_settings()
     leagues = list(s["sources.football_leagues"])
     seasons = seasons_for(int(s["sources.football_seasons_back"]) + 1)   # +1: first season = DC training only
@@ -60,8 +61,10 @@ def train_football(db: Database, download: bool = True, log=print) -> dict:
     decision = register(db, "football", version, {"log_loss": res.artifact.metrics["1x2_log_loss"],
                                                   "n_eval": res.artifact.metrics["n_eval"]},
                         {"chosen_1x2_model": res.report["chosen_1x2_model"],
-                         "nested_choice": res.report.get("chosen_1x2_model_nested")},
-                        oos_scores=res.oos_scores, evidence=res.artifact.evidence)
+                         "nested_choice": res.report.get("chosen_1x2_model_nested"),
+                         "leagues": res.report.get("leagues")},
+                        oos_scores=res.oos_scores, evidence=res.artifact.evidence,
+                        allow_activation=allow_activation, trigger=trigger)
     res.report["registry_decision"] = decision
     bid = store_backtest(db, "football", version, res.report, {"leagues": leagues, "seasons": have})
     log(f"Registered {version}: {decision}")

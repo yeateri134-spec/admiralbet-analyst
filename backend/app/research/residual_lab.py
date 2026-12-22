@@ -34,7 +34,15 @@ from ..backtesting.metrics import block_bootstrap_means, expected_calibration_er
 from . import residual_data as rd
 from .football_lab import holm
 
-TEST_SEASONS = ["2324", "2425", "2526", "2627"]
+TEST_SEASONS = ["2324", "2425", "2526", "2627"]     # default; run() takes the last four seasons of its data
+
+
+def test_seasons_of(d: pd.DataFrame, n: int = 4) -> list[str]:
+    """The last n seasons, never the first two (warm-up of the ratings and first training season)."""
+    return sorted(d["season"].unique())[2:][-n:]
+
+
+test_seasons_of.__test__ = False
 BANDS = [(1.0, 1.2), (1.2, 1.5), (1.5, 1.8), (1.8, 2.2), (2.2, 3.0), (3.0, 1000.0)]
 L2_GRID = [30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0]
 N_BOOT = 1000
@@ -201,8 +209,10 @@ NO_MARKET = {"elo": ["elo"], "team_stats": ["elo", "goals", "shots", "pxg"],
              "all": ["elo", "goals", "shots", "pxg", "schedule", "dc"]}
 
 
-def walk_forward(d: pd.DataFrame, y: np.ndarray, P: np.ndarray, market: str, log=print) -> tuple[dict, dict]:
+def walk_forward(d: pd.DataFrame, y: np.ndarray, P: np.ndarray, market: str, log=print,
+                 seasons: list[str] | None = None) -> tuple[dict, dict]:
     """Out-of-sample probabilities of every model on the test seasons, and the choices made per season."""
+    seasons = seasons or TEST_SEASONS
     have, _ = available_boosters()
     seas = d["season"].to_numpy()
     off = np.log(np.clip(P, 1e-9, 1))
@@ -226,7 +236,7 @@ def walk_forward(d: pd.DataFrame, y: np.ndarray, P: np.ndarray, market: str, log
         o = off if uses_mkt else zero
         out = np.full(P.shape, np.nan)
         ch = {}
-        for S in TEST_SEASONS:
+        for S in seasons:
             te = seas == S
             tr = seas < S
             vs = max(s for s in set(seas) if s < S)      # last training season = validation
@@ -257,9 +267,9 @@ def walk_forward(d: pd.DataFrame, y: np.ndarray, P: np.ndarray, market: str, log
     # nested choice of the family: for S use the residual model that was best on earlier test seasons (market first)
     fam = ["market"] + [n for n in preds if n.startswith("market") and n != "market"]
     nested, nch = np.full(P.shape, np.nan), {}
-    for i, S in enumerate(TEST_SEASONS):
+    for i, S in enumerate(seasons):
         te = seas == S
-        prior = np.isin(seas, TEST_SEASONS[:i])
+        prior = np.isin(seas, seasons[:i])
         pick = "market" if not prior.any() else min(fam, key=lambda n: ll_rows(preds[n][prior], y[prior]).mean())
         nested[te], nch[S] = preds[pick][te], pick
     preds["nested_choice"] = nested
@@ -275,8 +285,9 @@ def _metrics(P, y) -> dict:
             "ece": float(np.mean([expected_calibration_error(P[:, k], Y[:, k]) for k in range(P.shape[1])]))}
 
 
-def evaluate(d, y, P_mkt, C, preds, info) -> dict:
-    te = np.isin(d["season"].to_numpy(), TEST_SEASONS)
+def evaluate(d, y, P_mkt, C, preds, info, seasons: list[str] | None = None) -> dict:
+    seasons = seasons or TEST_SEASONS
+    te = np.isin(d["season"].to_numpy(), seasons)
     wk = weeks(d["date"])[te]
     yt = y[te]
     base = ll_rows(P_mkt[te], yt)
@@ -288,7 +299,7 @@ def evaluate(d, y, P_mkt, C, preds, info) -> dict:
             if n.startswith("market") or n == "nested_choice":
                 pv[n] = r["vs_market"]["p_better"]
         r["by_season"] = {S: round(float(ll_rows(P[d["season"].to_numpy() == S], y[d["season"].to_numpy() == S]).mean()), 4)
-                          for S in TEST_SEASONS}
+                          for S in seasons if (d["season"] == S).any()}
         models[n] = r
     h = holm(pv)
     for n in pv:
@@ -299,11 +310,14 @@ def evaluate(d, y, P_mkt, C, preds, info) -> dict:
             "holm_tests": len(pv), "any_model_beats_market": bool(any(h.values()))}
 
 
-def per_league(d, y, P_mkt, P, min_n: int = 300) -> dict:
+def per_league(d, y, P_mkt, P, min_n: int = 300, seasons: list[str] | None = None) -> dict:
+    seasons = seasons or TEST_SEASONS
     seas = d["season"].to_numpy()
     out, pv = {}, {}
     for lg in sorted(d["league"].unique()):
-        ix = np.flatnonzero((d["league"].to_numpy() == lg) & np.isin(seas, TEST_SEASONS))
+        ix = np.flatnonzero((d["league"].to_numpy() == lg) & np.isin(seas, seasons))
+        if not len(ix):
+            continue
         r = paired(ll_rows(P[ix], y[ix]), ll_rows(P_mkt[ix], y[ix]), weeks(d["date"].iloc[ix]))
         r.update(model=float(ll_rows(P[ix], y[ix]).mean()), market=float(ll_rows(P_mkt[ix], y[ix]).mean()))
         out[lg] = r
@@ -342,11 +356,11 @@ def bet_table(rows: pd.DataFrame, wk_col: str = "wk") -> dict:
     return out
 
 
-def segments(d, y, P_mkt, P, C, book: str, market: str) -> dict:
+def segments(d, y, P_mkt, P, C, book: str, market: str, seasons: list[str] | None = None) -> dict:
     """Phase 3: every selection of the test seasons, split by odds band, favourite/underdog, side, season and the size
     of the model-market difference. Win rate next to the expected win rate; nothing is filtered out."""
     sel = ("1", "x", "2") if market == "1x2" else ("o", "u")
-    te = np.isin(d["season"].to_numpy(), TEST_SEASONS)
+    te = np.isin(d["season"].to_numpy(), seasons or TEST_SEASONS)
     O = d[[f"o_{book}_{s}" for s in sel]].to_numpy(dtype=float)
     wk = weeks(d["date"])
     parts = []
@@ -483,20 +497,23 @@ def run(d: pd.DataFrame | None = None, rates: pd.DataFrame | None = None, log=pr
     log(f"data set: {len(d)} matches, fingerprint {fp[:12]} ({time.time() - t0:.0f} s)")
     full = d
     d = attach_dc(d, rates)
+    ts = test_seasons_of(d)
+    if not ts:
+        raise ValueError("the study needs at least three seasons of results")
     rep = {"dataset_sha256": fp, "matches": int(len(d)), "leagues": sorted(d["league"].unique()),
            "period": [str(d["date"].min().date()), str(d["date"].max().date())],
-           "feature_version": rd.FEATURE_VERSION, "test_seasons": TEST_SEASONS,
+           "feature_version": rd.FEATURE_VERSION, "test_seasons": ts,
            "boosters": dict(zip(("used", "not_installed"), available_boosters())),
            "dixon_coles_rates": "dc_h" in d, "markets": {}}
     for mk in ("1x2", "ou25"):
         f, y, P, C = market_frame(d, mk)
-        preds, info = walk_forward(f, y, P, mk, log)
-        r = evaluate(f, y, P, C, preds, info)
+        preds, info = walk_forward(f, y, P, mk, log, ts)
+        r = evaluate(f, y, P, C, preds, info, ts)
         best = min((n for n in preds if n.startswith("market+")), key=lambda n: r["models"][n]["log_loss"])
-        r["per_league_market+all"] = per_league(f, y, P, preds["market+all"])
-        r["per_league_team_model"] = per_league(f, y, P, preds["all_logit"])
-        r["segments_market+all"] = segments(f, y, P, preds["market+all"], C, "b365", mk)
-        r["segments_team_model"] = segments(f, y, P, preds["all_logit"], C, "b365", mk)
+        r["per_league_market+all"] = per_league(f, y, P, preds["market+all"], seasons=ts)
+        r["per_league_team_model"] = per_league(f, y, P, preds["all_logit"], seasons=ts)
+        r["segments_market+all"] = segments(f, y, P, preds["market+all"], C, "b365", mk, ts)
+        r["segments_team_model"] = segments(f, y, P, preds["all_logit"], C, "b365", mk, ts)
         r["lowest_log_loss_residual_model"] = best
         rep["markets"][mk] = r
     rep["soft_book"] = soft_book_study(full)

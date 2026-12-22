@@ -13,7 +13,9 @@ Promotion rules
   out-of-sample log loss of both versions on their common matches, weekly block bootstrap of the mean
   difference, 95% interval entirely below zero. A point estimate that is a little better (or worse) is not
   enough; there is no tolerance that lets a worse model through.
-* Manual promotion needs a written reason and is recorded in the audit log.
+* A scheduled training (allow_activation=False) never activates a model, also when it passes the comparison: it
+  stays a candidate that the owner can review and promote.
+* Every activation is recorded in the audit log with the criteria it passed. Manual promotion needs a written reason.
 
 Artifact integrity: artifacts are pickles, and loading a pickle runs code, so a model file is loaded only if its
 SHA-256 equals the one recorded in `model_versions` when it was registered. A file that was replaced or damaged is
@@ -130,8 +132,11 @@ def paired_comparison(new: dict, cur: dict, n_boot: int = PROMOTION_BOOT, seed: 
 
 
 def register(db: Database, sport: str, version: str, metrics: dict, params: dict | None = None,
-             oos_scores: dict | None = None, evidence: dict | None = None) -> dict:
-    """Registers a candidate and applies the promotion gate. Returns decision info."""
+             oos_scores: dict | None = None, evidence: dict | None = None, *, allow_activation: bool = True,
+             trigger: str = "manual") -> dict:
+    """Registers a candidate and applies the promotion gate. Returns decision info. `passes_criteria` tells whether it
+    would have become active; with allow_activation=False it stays a candidate either way."""
+    from ..core.audit import audit
     cur = active_version(db, sport)
     ll_new, n_new = metrics.get("log_loss"), metrics.get("n_eval", 0)
     validation = market_validation(evidence)
@@ -159,7 +164,12 @@ def register(db: Database, sport: str, version: str, metrics: dict, params: dict
                 why = (f"not significantly better than the active model on {comparison['n_common']} common matches "
                        f"(mean difference {comparison['mean_delta']:+.4f}, 95% CI [{comparison['ci95'][0]:+.4f}, "
                        f"{comparison['ci95'][1]:+.4f}]); kept as candidate")
-    val = {**validation, "promotion": {"decision": decision, "reason": why, "comparison": comparison,
+    passes = decision == "active"
+    if passes and not allow_activation:
+        decision = "candidate"
+        why += "; not activated, because an automatic training may only propose a model"
+    val = {**validation, "promotion": {"decision": decision, "passes_criteria": passes, "trigger": trigger,
+                                        "reason": why, "comparison": comparison,
                                         "log_loss": ll_new, "n_eval": n_new}}
     with db.tx() as c:
         if decision == "active":
@@ -169,8 +179,14 @@ def register(db: Database, sport: str, version: str, metrics: dict, params: dict
                   (sport, version, utcnow(), decision, json.dumps(metrics), json.dumps(params or {}),
                    json.dumps(oos_scores) if oos_scores else None, json.dumps(val),
                    artifact_sha256(sport, version)))
-    return {"version": version, "status": decision, "reason": why, "validation": validation["status"],
-            "comparison": comparison}
+    audit(db, "model.activate" if decision == "active" else "model.candidate",
+          {"sport": sport, "version": version, "previous_active": cur["version"] if cur else None, "trigger": trigger,
+           "passes_criteria": passes, "criteria": {"min_eval_matches": MIN_EVAL_N, "min_common_matches": MIN_COMMON_N,
+                                                   "rule": "95% interval of the log-loss difference below zero"},
+           "n_eval": n_new, "log_loss": ll_new, "comparison": comparison, "validation": validation["status"],
+           "artifact_sha256": artifact_sha256(sport, version)}, reason=why)
+    return {"version": version, "status": decision, "passes_criteria": passes, "reason": why,
+            "validation": validation["status"], "comparison": comparison}
 
 
 def promote(db: Database, sport: str, version: str, reason: str) -> None:
