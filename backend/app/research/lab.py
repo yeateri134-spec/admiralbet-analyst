@@ -188,13 +188,13 @@ def _report(db: Database, key: str, res: dict, sid: int) -> None:
     if key == "drift" and res["status"] == "DEGRADED":
         notify(db, "model", "critical", "The football model has become worse",
                res["headline"] + " Its selections cannot qualify until it is retrained and passes the test.",
-               dedup_key=f"drift:{res['model_version']}", link="/lab")
+               dedup_key=f"drift:{res['model_version']}", link="/models")
     if key == "candidate" and res["decision"].get("passes_criteria"):
         notify(db, "model", "warning", "A new football model passed the comparison", res["headline"],
                dedup_key=f"candidate:{sid}", link="/models")
     if key == "market_residual" and any(m["any_model_beats_market"] for m in res["markets"].values()):
         notify(db, "model", "warning", "Research result to review", res["headline"] + " Nothing was changed.",
-               dedup_key=f"residual:{sid}", link="/lab")
+               dedup_key=f"residual:{sid}", link="/models")
 
 
 # ------------------------------------------------------------------------------------------------ reading results

@@ -13,7 +13,10 @@ from app.db import utcnow
 from app.learning import paper
 from app.probability_engine.football import market_goals
 from app.ticket_builder.check import check
-from test_quant_feed import NOW, THREE, _admiral, _market_event, db  # noqa: F401  (db is a fixture)
+import test_quant_feed
+from test_quant_feed import NOW, THREE, _admiral, _market_event
+
+db = test_quant_feed.db          # the same database fixture
 
 
 def _goals(db, eid, books):

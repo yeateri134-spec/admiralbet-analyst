@@ -15,9 +15,10 @@ const { chromium } = require("playwright-core");
 
 const [mode, outDir, expectedVersion] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ROUTES = ["/", "/events", "/odds", "/predictions", "/value-bets", "/tickets", "/paper", "/performance", "/models",
-  "/research", "/lab", "/agents", "/automation", "/providers", "/settings", "/sports/football", "/sports/tennis",
-  "/sports/basketball", "/sports/other"];
+// the twelve football sections, the system pages, then addresses of earlier versions that must still open
+const ROUTES = ["/", "/matches", "/predictions", "/value-bets", "/tickets", "/intelligence", "/injuries", "/sources", "/market",
+  "/models", "/paper", "/performance", "/automation", "/agents", "/providers", "/settings", "/archive",
+  "/events", "/odds", "/research", "/lab", "/sports/football", "/sports/tennis"];
 
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });

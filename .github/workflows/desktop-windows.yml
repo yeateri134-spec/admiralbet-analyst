@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*"]
+    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*", "claude/football-quant-*"]
     paths-ignore: ["**.md"]        # a change of the documentation alone does not change the installer
 
 permissions:
@@ -101,13 +101,13 @@ jobs:
           npm ci
           npx tauri build --bundles nsis
 
-      - name: Fetch the previous installer (0.3.0) for the upgrade test
+      - name: Fetch the previous installer (0.4.0) for the upgrade test
         id: prev
         continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_RUN_ID: "50905882513"   # run that built AdmiralBet Analyst 0.3.0 (branch claude/quant-audit-*)
+          PREVIOUS_RUN_ID: "51032034084"   # run that built AdmiralBet Analyst 0.4.0 (branch claude/quant-engine-*)
         run: |
           gh run download $env:PREVIOUS_RUN_ID --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D "$env:RUNNER_TEMP\prev"
           $prev = Get-ChildItem "$env:RUNNER_TEMP\prev\*.exe" | Select-Object -First 1

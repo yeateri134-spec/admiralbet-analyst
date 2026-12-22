@@ -121,6 +121,16 @@ def intel_events(days: int = 7):
     return {"events": out}
 
 
+@router.get("/api/matches/{event_id}/trail")
+def match_steps(event_id: int):
+    """The ten steps of a match, each with its state and the stored rows behind it."""
+    from ..pipeline.trail import match_trail
+    try:
+        return match_trail(get_db(), event_id)
+    except KeyError:
+        raise HTTPException(404, "no such football match") from None
+
+
 @router.get("/api/intel/events/{event_id}")
 def intel_event(event_id: int):
     try:

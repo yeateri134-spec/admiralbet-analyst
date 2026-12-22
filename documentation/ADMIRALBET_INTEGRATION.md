@@ -46,7 +46,7 @@ Kvote AdmiralBet-a za BiH, Crnu Goru ili Italiju nisu kvote za Srbiju i ne prihv
 
 Aplikacija sama nalazi mečeve i kvote drugih kladionica (football-data.co.uk), pravi **referentnu analizu** (model pored
 konsenzusa tržišta) i javlja jednom dnevno za koje mečeve nema AdmiralBet cene. Takav meč nikad ne može biti preporuka.
-Kvote možete uneti ručno (*Odds Intelligence → Import*).
+Kvote možete uneti ručno (*Market Movement → Import AdmiralBet odds*).
 
 ## Dve odvojene arhive
 
@@ -55,7 +55,7 @@ Kvote možete uneti ručno (*Odds Intelligence → Import*).
 | `odds_snapshots` | samo AdmiralBet: svaka promena, izvor, vreme izvora, vreme prikupljanja, poslednji put viđeno, povučeno | baza odbija red sa drugom kladionicom, izmenu i brisanje |
 | `market_odds` | druge kladionice i proseci | baza odbija red sa imenom AdmiralBet-a, izmenu i brisanje |
 
-Pregled po meču: *Match Research → meč → Odds archive* (početna, sadašnja i closing kvota, marža, verovatnoće bez marže).
+Pregled po meču: *Today's Matches → meč → Odds archive* (početna, sadašnja i closing kvota, marža, verovatnoće bez marže).
 
 ## Istorijske AdmiralBet kvote
 

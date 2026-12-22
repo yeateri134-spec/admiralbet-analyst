@@ -1,6 +1,6 @@
 # Arhitektura
 
-## Slojevi (verzija 0.3 — desktop)
+## Slojevi (verzija 0.5.0 — fudbal)
 
 ```
 ┌─ Tauri 2 ljuska (desktop/src-tauri, Rust) ───────────────────────────────────────────────────────────┐
@@ -11,15 +11,16 @@
 │ - gašenje: backend izlazi kada se zatvori njegov stdin (i kada se ljuska sruši); desktop.log          │
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                │ HTTP 127.0.0.1:<port>, token obavezan
-┌──────────────────────── React UI (frontend/, 19 strana) ─────────────────────────────────────────────┐
-│ Dashboard · Event Board · Football/Basketball/Tennis/Other · AI Predictions · Value Bets · AI Ticket   │
-│ Builder · Match Research · Odds Intelligence · Research Lab · Model Intelligence · Paper Trading ·    │
-│ Performance Center · Automation · AI Agents · Data Providers · Settings  (Ctrl+K, 🔔, RUN FULL ANALYSIS)│
+┌──────────────────────── React UI (frontend/, 12 fudbalskih sekcija + sistem) ────────────────────────┐
+│ Football Dashboard · Today's Matches · Football Predictions · Value Research · Ticket Intelligence ·  │
+│ Football Intelligence · Injury & Lineup Intelligence · Betting Sources · Market Movement ·            │
+│ Model Research · Paper Trading · Performance Center | Automation · AI Agents · Data Providers ·       │
+│ Settings · Other sports (archive)                                     (Ctrl+K, 🔔, RUN FULL ANALYSIS)│
 └──────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                │ /api (FastAPI: api/main.py, routes_agents.py, routes_ui.py,
                                                │       routes_automation.py)
  core/  LocalOnlyMiddleware (Host allow-list, cross-site zabrana, token) · SecurityHeadersMiddleware (CSP i
-        ostala zaglavlja) · migracije šeme (v10) · JSON logovi bez tajni · backup sa SHA-256 manifestom ·
+        ostala zaglavlja) · migracije šeme (v12) · JSON logovi bez tajni · backup sa SHA-256 manifestom ·
         ključevi u OS keyring-u · PDF
  agents/ Orchestrator: fiksni redosled, jednom po run-u (nema petlji), svaki korak u niti sa rokom,
          budžet API poziva (CallMeter) + vremenski budžet run-a, Stop korisnika i kill switch usred run-a,
@@ -30,6 +31,25 @@
  SQLite (WAL) u app-data folderu
 ```
 
+### Fudbalski slojevi u 0.5.0
+
+| Sloj | Kod | Šta radi | Šta ne sme |
+|---|---|---|---|
+| Istraživanje | `research/quant/` (`build`, `ratings`, `context`, `study`, `publish`) | kandidati, unapred zapisane hipoteze, registar | da promeni aktivni model |
+| Tržišta golova | `probability_engine/football/market_goals.py`, `score_distribution.py` | raspodela golova iz cena 1X2 i O/U 2,5 | da se predstavi kao mišljenje modela |
+| Očekivana zatvarajuća cena | `probability_engine/football/closing_model.py` | prognoza cene na početku meča | da kvalifikuje selekciju; služi za prikaz i papirnu strategiju |
+| Informacije o igračima | `intelligence/players.py`, `schedule.py` | povrede, suspenzije, postave sa nivoom pouzdanosti; raspored i umor | da podigne verovatnoću. Može samo da pošalje selekciju na ručnu proveru |
+| Zajednice | `intelligence/sources.py` | ručno uneti tipovi, evidencija i kvalitet izvora | da čita sajtove, da proizvede preporuku |
+| Signali | `intelligence/signals.py` | šest delova slike o meču jedan pored drugog | da utiče na provere |
+| Tiketi | `ticket_builder/` (`builder`, `quality`, `check`) | tri režima, razlozi za i protiv, simulacija, ocena kvaliteta, provera korisnikove kombinacije | da spoji dve selekcije istog meča u predlogu |
+| Trag podataka | `pipeline/trail.py`, `/api/matches/{id}/trail` | deset koraka meča sa stanjem, izvorom i redovima u bazi | da korak bez reda u bazi prikaže kao završen |
+
+Baza je v12: `intel_sources`, `intel_tips`, `intel_tip_results`, `player_reports` i nova stanja papirnih strategija. Migracija samo
+dodaje tabele i kolone; pre nje se pravi kopija baze.
+
+Drugi sportovi: kod i sačuvani podaci tenisa i košarke ostaju, ali analiza, predlozi i zakazani poslovi rade samo za fudbal
+(`test_football_scope.py`).
+
 ### Agenti (redosled u run-u)
 
 | # | Agent | Uloga | Kritičan |
@@ -38,7 +58,7 @@
 | 2 | odds_ingestion | AdmiralBet ponuda iz baze (ručni uvoz) | |
 | 3 | model_loader | aktivne verzije modela i dokaz iz backtesta | |
 | 4 | data_quality | svežina kvota i skupova podataka | |
-| 5–8 | football_intel, tennis_intel, basketball_intel, other_sports | procene po sportu; ostali sportovi = INSUFFICIENT MODEL DATA | |
+| 5–8 | football_intel (tennis_intel, basketball_intel i other_sports postoje, ali od 0.5.0 ne dobijaju mečeve) | procene za fudbal | |
 | 9 | **value_detection** | **jedini agent koji sme da postavi verovatnoću i kvalifikuje selekciju** | |
 | 10 | reference_odds | konsenzus drugih kladionica (može samo da poništi) | |
 | 11 | injury_check | povrede (može samo da pošalje na ručnu proveru) | |
@@ -126,7 +146,8 @@ se odbija (`GuardedDB`).
 4. **Value detekcija** (`value_detection/engine.py`): implied, fer (de-vig) verovatnoća, shrinkage modela ka tržištu
    težinom dokazanom u backtestu, EV, edge, svi kriterijumi filtera, skorovi (probability/value/data quality/risk/confidence).
 5. **Rangiranje** i najviše jedna selekcija po događaju.
-6. **Tiketi** (`ticket_builder/builder.py`) za tri profila rizika; ako ništa ne prolazi → `NO QUALIFIED BETS TODAY.`
+6. **Tiketi** (`ticket_builder/builder.py`): režimi Conservative i Balanced od kvalifikovanih selekcija, Research odvojeno i bez
+   uloga; ako ništa ne prolazi → `NO QUALIFIED TICKET.`
 7. **Rizik**: predlog uloga = frakcioni Kelly, ograničen budžetom, % po tiketu i dnevnim limitom.
 8. **Monitoring**: promene kvota i upozorenja kada vrednost nestane.
 9. **Izveštaj** se čuva u `analysis_runs` (uključujući sve preskočene događaje i najčešće razloge odbijanja).

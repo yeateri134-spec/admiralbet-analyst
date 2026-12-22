@@ -71,9 +71,9 @@ Manager-u, pod imenom `AdmiralBetAnalyst`.
 
 Vidi [USER_GUIDE.md](USER_GUIDE.md). Ukratko:
 1. **Settings → Risk management**: postavite budžet, % po tiketu i dnevni limit.
-2. **Model Intelligence**: *Download* podataka, zatim *Train football* i *Train tennis*. To traje nekoliko minuta i
+2. **Model Research → Data & training**: *Download* podataka, zatim *Train football*. To traje nekoliko minuta i
    radi walk-forward backtest. Dok se ne završi, preporuke su zaključane.
-3. **Odds Intelligence → Import AdmiralBet odds**: uvezite kvote (CSV/JSON).
+3. **Market Movement → Import AdmiralBet odds**: uvezite kvote (CSV/JSON).
 4. Kliknite **RUN FULL AI ANALYSIS** u gornjoj traci.
 
 ## 7. Ažuriranja

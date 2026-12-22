@@ -474,7 +474,7 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
     report["exposure_unit"] = "% of the staking bankroll (summed stake suggestions of this run's tickets and open earlier ones)"
     if not any(result["tickets"].values()):
         result["message"] = (NO_TICKET_MESSAGE + " Qualified bets exist individually, but none fit any ticket profile's risk limits. "
-                             "Singles may be reviewed in Value Bets.")
+                             "Singles may be reviewed in Value Research.")
     return result
 
 

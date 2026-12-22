@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 
 
 def _env_path(name: str, default: Path) -> Path:

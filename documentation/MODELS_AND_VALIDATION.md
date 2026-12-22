@@ -1,6 +1,77 @@
 # Modeli, value logika i validacija
 
-## Fudbal
+## Football Quant Engine 0.5.0 (22.12.2026, stvarni podaci)
+
+**Zaključak: nijedan model nema dokazanu prednost koja bi donela novac. Aktivni model se zato nije promenio, a izlaz je i
+dalje NO BET.** Prognozu malo bolju od cene pre meča daje samo model očekivane zatvarajuće cene. Prinos takvih opklada nije
+statistički dokazan.
+
+* **Podaci:** 111.169 mečeva, 22 lige, od 27.07.2012. do 16.12.2026. (football-data.co.uk, samo za privatnu upotrebu). Za 11
+  prvih liga i vrednost ekipa, postave i treneri (transfermarkt-datasets, CC0, do jula 2026).
+* **Pravila su zapisana pre rezultata** (`FOOTBALL_QUANT_AUDIT.md`, odeljak 7). Otkrivanje: sezone 2014/15–2020/21, 53.486
+  mečeva. Potvrda: 2021/22–2026/27, 42.021 meč. Svaka sezona se predviđa samo iz ranijih. „Bolji“ znači Holm-korigovano
+  p < 0,05 **u obe faze**.
+* **Kod:** `backend/app/research/quant/` (rejtinzi, raspodele golova, studija, objava). Rezultat:
+  `backend/app/research/published/football_quant.json`, u aplikaciji *Model Research*.
+
+### Hipoteze
+
+| # | Tvrdnja | Ishod | Razlika log loss-a (otkrivanje / potvrda) |
+|---|---|---|---|
+| H1 | dinamički napad i odbrana bolji su od statičkog Dixon-Coles modela | potvrđeno | 1X2 −0,0033 / −0,0090; O/U 2,5 −0,0093 / −0,0115 |
+| H2 | napredni Elo bolji je od jednog Elo rejtinga | potvrđeno samo za 1X2 | −0,0045 / −0,0051 |
+| H3 | ansambl je bolji od najboljeg pojedinačnog modela | potvrđeno samo za 1X2, mala razlika | slaganje −0,0007 / −0,0005 prema CatBoost-u |
+| H4 | bivarijantni Poisson ili negativna binomna bolje opisuju rezultat od Dixon-Coles-a | nije potvrđeno | +0,0005 / +0,0005 (lošije) |
+| H5 | raspodela golova izvedena iz tržišnih cena bolja je od modela timova | potvrđeno | oba daju gol −0,0076 / −0,0060; tačan rezultat −0,0385 / −0,0365 |
+| H6 | vrednost ekipe, izostanci, raspored i trener dodaju nešto tržišnoj ceni | nije potvrđeno | vrednost ekipe +0,0000 / −0,0006 |
+| H7 | objavljena postava dodaje nešto ceni pre meča | nije potvrđeno | −0,0001 / −0,0004 |
+| H8 | kretanje do zatvarajuće cene može da se predvidi i to vredi novca | delimično: CLV da, prinos nije dokazan | objašnjeno 1–5% kretanja |
+| H9 | ispravka favorita i autsajdera popravlja tržište | nije potvrđeno | 1X2 −0,0000 / −0,0002 |
+
+### Modeli bez tržišne cene prema tržištu (1X2, potvrda, manji log loss je bolji)
+
+| Model | Log loss | Razlika prema tržištu |
+|---|---|---|
+| tržište pre meča (prosek kladionica bez marže) | 0,9975 | — |
+| statički Dixon-Coles | 1,0213 | +0,0240 |
+| slaganje više modela (najbolji bez tržišta) | 1,0094 | +0,0121 |
+| zatvarajuća cena (samo za poređenje) | 0,9940 | −0,0036 |
+
+Svi modeli koji ne vide cenu lošiji su od tržišta: za 1X2 za 0,012 do 0,025, za O/U 2,5 za 0,004 do 0,016. LightGBM, CatBoost
+i Random Forest su ispitani, ostaju samo u istraživanju i nisu zavisnost aplikacije.
+
+### Šta je uvedeno u aplikaciju, a šta nije
+
+| Deo | Uvedeno | Zašto |
+|---|---|---|
+| Tržišta golova iz cena 1X2 i O/U 2,5 (`market_goals.py`) | da, za prikaz i proveru kombinacija | H5; koristi se samo kad postoje obe cene, i kaže se da potiče od tržišta, a ne od modela |
+| Očekivana zatvarajuća cena (`closing_model.py`, closing-1) | da, za prikaz i treću **papirnu** strategiju | log loss 0,99750 → 0,99727 na 41.972 meča; objašnjava oko 0,5% kretanja. Premalo za preporuku |
+| Dinamički Dixon-Coles, napredni Elo, ansambl | ne | bolji od starog modela, ali lošiji od tržišta. Ostaju CANDIDATE |
+| Kontekst (postave, vrednost ekipe, umor) | ne | H6 i H7 nisu potvrđeni |
+| Vremenska prognoza | ne | direktiva traži statistički dokaz; nije ispitano u 0.5.0, pa dokaza nema i ne uvodi se |
+
+### Papirna pravila na istorijskim cenama (nije novac, nisu AdmiralBet cene)
+
+| Pravilo | Opklada | Prinos [95% interval] | CLV |
+|---|---|---|---|
+| cena iznad konsenzusa | 1.290 | +5,8% [−3,8%; +15,8%] | +3,9% |
+| cena iznad očekivane zatvarajuće | 1.678 | +5,5% [−1,8%; +13,3%] | +3,7% |
+
+Pravila su izabrana posle studije, pa su ovi brojevi opis, a ne poseban dokaz. Oba intervala sadrže nulu, pa zarada **nije
+dokazana**. Dokaz može da dođe samo iz novih mečeva. Pozitivan CLV je razlog da se pravila mere na papiru, ne da se igra.
+
+### Registar i provere
+
+* Stanja: ACTIVE, CANDIDATE, RETIRED, i odvojeno NOT MARKET-VALIDATED / MARKET-VALIDATED. MARKET-VALIDATED traži i bolju
+  prognozu od tržišta u obe faze i dokazan prinos. Od 63 modela: 0.
+* Provere protiv varanja sebe: samo ranije sezone, forma i rejting bez istog dana, provera duplih kolona, isti mečevi za
+  model i poređenje, zatvarajuća cena samo kao merilo, jedna definicija tržišta. Testovi: `test_football_quant_study.py`.
+* Pri pisanju testova nađeno je da je forma tima mogla da vidi raniji meč **istog dana**. Ispravljeno. U podacima nema nijednog
+  tima sa dva meča u danu, pa su stare i nove vrednosti iste na svih 111.169 mečeva i rezultati se nisu promenili.
+* Prva verzija studije je imala grešku (preklopljena imena kolona izbacila su 57% mečeva). Ti brojevi su odbačeni, a studija
+  je ponovljena u celini.
+
+## Aktivni fudbalski model
 * **Dixon-Coles** (bivarijantni Poisson + korekcija niskih rezultata ρ), vremensko opadanje težina (ξ=0.0019/dan,
   poluživot ≈ 1 godina), **ridge prior** na napad/odbranu (Bayesian MAP — timovi sa malo podataka se skupljaju ka
   proseku lige), analitički gradijent. Iz matrice rezultata: 1X2, dupla šansa, O/U 0.5–5.5, BTTS.
@@ -126,7 +197,7 @@ confidence ≥ 40, min kvota < max kvota). Nevažeća vrednost se odbija sa HTTP
 ## Research Lab (od 22.12.2026)
 
 Kod: `backend/app/research/lab.py`, `backend/app/research/drift.py`, `backend/app/research/residual_lab.py`. Stranica:
-Quantitative Research Lab, kartica Experiments.
+Model Research, kartica Experiments.
 
 | Eksperiment | Pitanje | Kada se pokreće sam |
 |---|---|---|
@@ -161,9 +232,22 @@ golova po meču (3,05 prema 2,80) i marža kladionice (6,1% prema 5,8%) su se zn
 uraditi: zato Lab prvo predlaže treniranje kandidata.
 
 ## Tiketi
-Profili (Conservative / Balanced / Higher risk) imaju pragove za verovatnoću noge, ukupnu verovatnoću, maksimalnu
+Od 0.5.0 postoje tri režima: *Conservative*, *Balanced* i *Research*. Ranije *Higher risk* je uklonjen po direktivi 0.5.0:
+rizičnije kombinacije nisu dokazano bolje, pa su sada u režimu *Research*, bez predloga uloga i odvojene od kvalifikovanih
+(stari tiketi ostaju u bazi pod starim imenom). *Research* uzima selekcije koje su pale samo na proverama dokaza; *Best singles*
+i *Best value* su pregledi istih kvalifikovanih selekcija.
+
+**Ticket Quality Score** (`ticket_builder/quality.py`) je ocena dokaza od 0 do 100, ne verovatnoća dobitka. Delovi: kvalitet
+modela 20%, validacija strategije 20%, EV posle ispravki 20%, podaci 12%, pouzdanost cene 12%, zavisnost nogu 8%, veličina uzorka
+8%. Uvek se prikazuje i najslabiji deo.
+
+**Više selekcija istog meča** builder nikad ne spaja. *Check your own* računa njihovu zajedničku verovatnoću iz raspodele golova
+koju daje tržište, a bez dovoljno cena odbija da računa. Primer iz testa: *preko 2,5* i *oba daju gol* idu zajedno, pa bi
+množenje verovatnoća dalo pogrešan broj.
+
+Conservative i Balanced imaju pragove za verovatnoću noge, ukupnu verovatnoću, maksimalnu
 kvotu i **pesimistični EV**. Od faze 1 pesimistična verovatnoća noge je konzervativna verovatnoća iz value engine-a
-(donja granica težine modela), a ne heuristička nesigurnost; svi profili traže pesimistični EV > 0. Tiket sa k nogu se prihvata samo ako ima veći
+(donja granica težine modela), a ne heuristička nesigurnost; oba traže pesimistični EV > 0. Tiket sa k nogu se prihvata samo ako ima veći
 očekivani log-rast od svakog svog (k−1) podskupa — noge se ne dodaju da bi se veštački podigla kvota. Jedna noga po
 događaju. Zavisnost različitih događaja (od faze 3) — vidi „Zavisnost nogu u tiketu“ ispod.
 
@@ -187,8 +271,8 @@ U25 (U25 = −O25).
 
 Rezultat (42.037 mečeva, 2021–2026, 22 lige; ~100 hiljada parova iste lige i ~1,3 miliona parova različitih liga):
 apsolutna vrednost phi ≤ 0,0044 u svakom paru, **nijedan CI ne isključuje 0**. Najšire: D·D iste lige −0,0044
-[−0,0104; +0,0016]. Pun pregled je u ELITE_AUDIT_REPORT.md, sekcija 15, i u aplikaciji (Model Intelligence →
-Research studies).
+[−0,0104; +0,0016]. Pun pregled je u ELITE_AUDIT_REPORT.md, sekcija 15, i u aplikaciji (Model Research →
+Data & training).
 
 Pravila u `ticket_builder/builder.py`:
 1. dve noge istog događaja → nikad;

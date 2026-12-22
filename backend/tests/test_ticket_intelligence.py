@@ -16,7 +16,6 @@ from app.agents.base import Agent, Contract, StepResult
 from app.agents.orchestrator import Orchestrator
 from app.agents.pipeline import PIPELINE
 from app.db import Database, set_db, utcnow
-from app.domain import OfferedOdd
 from app.learning.settlement import settle
 from app.risk_management.risk import RiskManager
 from app.ticket_builder import quality
@@ -25,8 +24,11 @@ from app.ticket_builder.builder import (NO_TICKET_MESSAGE, RESEARCH_LABEL, build
 from app.ticket_builder.check import CheckError, check
 from app.value_detection.engine import evaluate_event
 from test_phase4_value_tickets import LOW_MARGIN, S, cand, ev_sig, event, home, pred, study, tickets
-from test_quant_feed import THREE, _market_event, db  # noqa: F401
+import test_quant_feed
+from test_quant_feed import THREE, _market_event
 from test_quant_feed import NOW as FEED_NOW
+
+db = test_quant_feed.db          # the same database fixture
 
 DAY2 = "2026-12-23T15:00:00+00:00"
 

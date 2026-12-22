@@ -373,7 +373,6 @@ def part_distribution(d: pd.DataFrame, log=print) -> dict:
     im3 = sd.implied_rates(P, ou[:, 0], rho=None)
     dyn = dynamic_rates(f, tests, True)
     src = {"team": (dyn[0], dyn[1]), "implied": (im[0], im[1])}
-    models: dict[str, np.ndarray] = {}
     par: dict = {}
     n = len(f)
     targets = {"exact_score": None, "btts": (hg > 0) & (ag > 0), "over_1_5": hg + ag > 1.5, "over_2_5": hg + ag > 2.5,

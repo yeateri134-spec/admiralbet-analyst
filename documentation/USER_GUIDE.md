@@ -20,98 +20,98 @@ Najčešći ispravan odgovor je **NO BET**.
 
 ## Tipičan dan
 
-1. **Odds Intelligence → Import AdmiralBet odds**: uvezite današnje kvote (CSV/JSON; šablon je na istoj strani).
+1. Mečevi i cene drugih kladionica stižu sami (posao *Match discovery*). Vidite ih na strani **Today's Matches**.
+2. **Market Movement → Import AdmiralBet odds**: unesite AdmiralBet kvote (CSV/JSON; šablon je na istoj strani). Bez njih
+   aplikacija prikazuje prognozu i tržište, ali ne može da proceni vrednost.
    Prvo kliknite **Preview (no changes)**: ništa se ne upisuje, a dobijate spisak grešaka i upozorenja. Zatim
    **Import valid rows** upisuje samo ispravna tržišta. Odbija se tržište čije kvote zajedno daju sigurnu zaradu
    (skoro sigurno greška pri prepisivanju), nemoguće kvote (npr. 1X duža od 1), dupli redovi sa različitim kvotama i
    mečevi koji su već počeli. Opciona kolona `seen_at` je vreme kada ste kvotu videli na sajtu (podrazumevano: sada).
    Svaki uvoz ostaje u **Import history** sa SHA-256 otiskom sadržaja.
-2. **RUN FULL AI ANALYSIS**: izaberite vremenski prozor (npr. 48 h) i pokrenite analizu. Panel prikazuje svakog
+3. **RUN FULL AI ANALYSIS**: izaberite vremenski prozor (npr. 48 h) i pokrenite analizu. Panel prikazuje svakog
    agenta redom. **Stop run** prekida analizu, a delimični rezultat se odbacuje.
-3. Na kraju stiže obaveštenje sa rezultatom: broj kvalifikovanih selekcija i tiketa, ili **NO BET**. Ako ponovo
+4. Na kraju stiže obaveštenje sa rezultatom: broj kvalifikovanih selekcija i tiketa, ili **NO BET**. Ako ponovo
    pokrenete analizu (ručno ili po rasporedu), stariji nepotvrđeni tiketi za iste mečeve dobijaju status
    **superseded**: ne rešavaju se i ne ulaze u statistiku, da se isti predlog ne bi brojao više puta. Tiket koji ste
    prihvatili ostaje.
-4. **Value Bets** i **AI Ticket Builder**: pregled. Dugme **Why?** objašnjava svaku selekciju: kvota, procena
+5. **Value Research** i **Ticket Intelligence**: pregled. Dugme **Why?** objašnjava svaku selekciju: kvota, procena
    modela, EV, razlozi i izvori podataka.
-5. **Pre početka mečeva sa paper opkladom ili kvalifikovanom selekcijom**: otvorite **Odds Intelligence → Closing
+6. **Pre početka mečeva sa paper opkladom ili kvalifikovanom selekcijom**: otvorite **Market Movement → Closing
    capture** i ponovo uvezite kvote u poslednjih 90 minuta pre početka. Bez toga closing linija i CLV ostaju prazni,
    pa paper strategija ne može da prođe validaciju. Paper Trading strana upozorava kada je to potrebno.
-6. Ako odigrate nešto kod kladionice, upišite to ručno: **Record real bet** na tiketu ili **Record a bet I placed** u
+7. Ako odigrate nešto kod kladionice, upišite to ručno: **Record real bet** na tiketu ili **Record a bet I placed** u
    Performance Center-u. Posle utakmice to rešite u
    **Performance Center → Real** (*Won*, *Lost*, *Void*). Ako je tiket dobijen, a jedna noga je vraćena (push/void),
    izaberite **Won (void leg)…** i upišite kvotu koju je kladionica stvarno isplatila.
 
-## Strane (19)
+## Strane (12 fudbalskih, 4 sistemske i arhiva)
 
-### Overview
-* **Dashboard**: sažetak poslednje analize, broj kvalifikovanih selekcija, upozorenja, status modela i podataka.
-  Ima i PDF izveštaj poslednjeg run-a.
-* **Event Board** (pre 0.3.0 „Live Sports“, putanja `/events`; stara `/live` preusmerava): uvezeni događaji u toku
-  (po rasporedu), uskoro i oni koji čekaju rezultat. Svaki red pokazuje izvor događaja, vreme uvoza i vreme
-  poslednjeg uvoza kvota. **Rezultati uživo nisu povezani.** Strana to otvoreno kaže i ne izmišlja rezultate.
+Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `/lab`, `/sports/tennis`) vode na novu stranu.
 
-### Sports
-* **Football / Tennis Intelligence**: događaji po sportu, stanje modela i dokaz iz backtesta po tržištu.
-* **Basketball Intelligence**: eksperimentalno. Model nije validiran i ne daje preporuke.
-* **Other Sports**: prikazuje ponudu, uz oznaku **INSUFFICIENT MODEL DATA**. Za ove sportove ne postoji
-  model, pa nema ni procena.
-
-### Analysis
-* **AI Predictions**: sve procene, sa filterima po sportu, statusu i kvalifikaciji. Ima CSV izvoz i **Why?** po
-  redu.
-* **Value Bets**: kartice *Qualified*, *Best singles*, *Best value* i *All evaluated*. Prazna lista *Qualified* je
-  normalna. Od faze 4:
-  * kolona **Conservative** je donji kraj intervala nesigurnosti verovatnoće (nesigurnost težine modela i izbora
-    de-viga); **Cons. EV (range)** je EV na toj verovatnoći, a ispod je ceo EV interval. Lista je sortirana po
-    konzervativnom EV, ne po tačkastom;
+### Football
+* **Football Dashboard**: koliko je mečeva nađeno, koliko ima AdmiralBet kvote, koliko ima kompletno tržište, koliko je
+  selekcija provereno i kvalifikovano, koliko je tiketa i potvrđenih informacija, koji izvori ne rade, stanje modela i
+  odgovor na pitanje da li postoji dokazana prednost. Ima i PDF izveštaj poslednje analize.
+* **Today's Matches**: predstojeći mečevi i oni koji čekaju rezultat, sa izvorom i vremenom podataka. Rezultati uživo nisu
+  povezani, i strana to kaže. Klik otvara **stranu meča**:
+  * prognoza, tržište, tržišta golova (iz raspodele koju daje samo tržište), arhiva kvota i poreklo podataka;
+  * *What is known about this match*: statistika, tržište, igrači, forma, raspored i javno mišljenje jedno pored drugog;
+  * *Data trail*: deset koraka od preuzimanja meča do izveštaja o učinku. Svaki ima stanje, vreme, izvor i broj redova u
+    bazi koji to dokazuju. *Missing* znači da podatka nema, a *nothing* da je korak urađen i da nije bilo šta da se uradi.
+* **Football Predictions**: procene za mečeve koji dolaze pored tržišta, i sve proverene selekcije sa rezultatima i CSV izvozom.
+* **Value Research** (ranije *Value Bets*): kartice *Qualified*, *Best singles*, *Best value*, *All evaluated (with reasons)* i
+  *Prices to compare* (od koje kvote bi AdmiralBet bio iznad fer cene ostalih kladionica). Prazna lista *Qualified* je
+  normalna.
+  * kolona **Conservative** je donji kraj intervala nesigurnosti verovatnoće; **Cons. EV (range)** je EV na toj
+    verovatnoći. Lista je sortirana po konzervativnom EV, ne po tačkastom;
   * **Evidence** je ocena dokaza: NOT VALIDATED, NOT QUALIFIED, LOW, MEDIUM ili HIGH. Ne zavisi od toga koliko je
-    verovatnoća visoka, nego od toga koji dokazi postoje (validirana težina, vrednost koja preživljava nesigurnost,
-    sveža cena, slaganje drugih kladionica, validirana paper strategija). Danas je svaka selekcija NOT VALIDATED;
-  * dugme **7 gates** otvara red sa svih sedam kapija (Data quality, Model validation, Probability uncertainty,
-    Market comparison, EV threshold, Freshness, Risk), statusom svake i obrazloženjem, i šta nedostaje za višu
-    ocenu. Selekcija je kvalifikovana samo kad nijedna kapija ne padne;
-  * **Why?** prikazuje i tačku *Uncertainty*, ocenu i kapije.
-* **AI Ticket Builder**: profili *Conservative*, *Balanced*, *Higher risk*, *Best singles* i *Best value*.
-  Kontrola korelacije dozvoljava najviše jednu selekciju po događaju po tiketu i ograničava izloženost po
-  događaju. Od faze 3: dve noge sa istim timom se nikad ne kombinuju; dve noge iz iste lige istog dana samo kada
-  postoji izmerena korelacija za taj par (fudbal, 1X2 i O/U 2,5); izmerena korelacija se koristi konzervativno i
-  može samo da smanji procenu tiketa. Svaki tiket u *Assumptions* navodi koja je pretpostavka korišćena za svaki par
-  nogu. Predlog uloga koristi frakcioni Kelly, ograničen budžetom i limitima. Ulog se nikad ne povećava
-  posle gubitka. Tiket možete prihvatiti ili odbiti, upisati kao odigran, izvesti u CSV ili PDF. Od faze 4:
-  * tiketi su rangirani po rastu na **konzervativnoj** verovatnoći; tiket sa više nogu postoji samo ako je bolji od
-    svakog manjeg tiketa u sebi. Više nogu ne znači bolji tiket;
-  * svaki tiket ima **Why this ticket** (verovatnoća i konzervativna verovatnoća, EV i konzervativni EV, mesto u
-    rangu, poređenje sa manjim tiketom), **Stake basis** (zašto baš taj ulog ili zašto ga nema) i **Exposure**
-    (koliko % bankrolla je predloženo po događaju, ligi i danu posle tog tiketa);
-  * kada je zavisnost između nogu samo pretpostavljena (nije izmerena), tiket se prikazuje, ali ulog je **none**;
-  * ispod liste je **Why other combinations were rejected**: po profilu, koliko kombinacija je razmatrano i zašto
-    su odbijene, sa primerima, i parovi selekcija koji se nikad ne kombinuju.
-* **Match Research**: pretraga događaja, sačuvani mečevi (☆ Save) i detaljna analiza meča: tržišta,
-  objašnjenja i poreklo svakog podatka (izvor, vreme preuzimanja, validacija).
-* **Odds Intelligence**: marže po tržištu, kretanje kvota, upozorenja kada vrednost nestane, **Closing capture**
-  (kojim mečevima treba sveža kvota pred početak) i uvoz AdmiralBet kvota sa pregledom i istorijom.
-* Na stranici meča tabela **Sources** poredi AdmiralBet fer verovatnoću sa konsenzusom drugih kladionica (ako je
-  The Odds API uključen) i označava razliku veću od 5 procentnih poena. To je znak za proveru prepisa ili
-  mapiranja meča, a ne signal vrednosti.
+    verovatnoća visoka, nego od toga koji dokazi postoje. Danas je svaka selekcija NOT VALIDATED;
+  * dugme **7 gates** otvara sedam provera (Data quality, Model validation, Probability uncertainty, Market comparison, EV
+    threshold, Freshness, Risk) i šta nedostaje. Selekcija je kvalifikovana samo kad nijedna provera ne padne.
+* **Ticket Intelligence** (ranije *AI Ticket Builder*): tri odvojena režima, pojedinačne selekcije i provera vaše kombinacije.
+  * **Conservative**: najviše 2 noge, samo dobro podržane selekcije. **Balanced**: do 3 noge, umeren rizik.
+  * **Research**: eksperimentalne kombinacije selekcija **bez dokazane vrednosti**. Služe za merenje, nemaju predlog uloga,
+    ne mogu da se prihvate ni upišu kao stvarna opklada i ne ulaze u kvalifikovane tikete.
+  * Kad nijedna selekcija ne prođe, piše **NO QUALIFIED TICKET**.
+  * Svaki tiket prikazuje razloge **za** i **protiv** svake noge, najslabiju nogu, verovatnoću po modelu i po tržištu, isti novac
+    na pojedinačne opklade, simulaciju (100.000 pokušaja) i rizik velikog gubitka u nizu od 100 takvih opklada.
+  * **Ticket Quality Score** ima sedam vidljivih delova. To je ocena dokaza, **ne verovatnoća dobitka**, i uvek piše koji je
+    deo najslabiji.
+  * Najviše jedna selekcija po meču. Dve noge sa istim timom se nikad ne kombinuju. Dve noge iz iste lige istog dana samo
+    kada je zavisnost izmerena. Kad je zavisnost samo pretpostavljena, ulog je **none**.
+  * Predlog uloga koristi frakcioni Kelly u okviru budžeta i limita. Nikad se ne povećava posle gubitka.
+  * *Why other combinations were rejected*: koliko kombinacija je razmatrano i zašto su odbijene.
+  * **Check your own**: tržišna verovatnoća kombinacije koju sami izaberete, i za više selekcija istog meča. Za njih se zavisnost
+    računa iz raspodele golova; ako tržište nema dovoljno cena za to, kombinacija se odbija. Rezultat nije preporuka.
 
-### Research
-* **Quantitative Research Lab**:
-  * *Backtests*: walk-forward izveštaji (log loss u odnosu na tržište, kalibracija, CLV, ROI i yield sa CI).
-  * *Discovery*: segmenti sa korekcijom za višestruko testiranje (Benjamini-Hochberg q i Bonferroni). Segment
-    bez značajnosti posle korekcije nije prednost.
-* **Model Intelligence**: skupovi podataka (preuzimanje), trening (football / tennis), rešavanje završenih
-  događaja i verzije modela. Verzija se aktivira samo ručno (**Promote**, uz potvrdu), nikad automatski posle
-  nekoliko tiketa. *Research studies* prikazuje dve studije na preuzetoj fudbalskoj istoriji: poređenje de-vig
-  metoda (koja metoda daje najbolje fer verovatnoće; promena podrazumevane samo po unapred upisanom pravilu) i
-  korelaciju ishoda različitih mečeva istog dana (koristi je AI Ticket Builder). Pokreću se posle svakog treninga
-  fudbala ili dugmetom **Run research studies**.
+### Information
+* **Football Intelligence**: ista poređenja kao na strani meča, za sve mečeve. Služe da se vidi ima li razlika između modela i
+  tržišta razlog koji može da se proveri. Mišljenje zajednice nikad ne podiže ocenu.
+* **Injury & Lineup Intelligence**: povrede, suspenzije i postave. Pouzdanost zavisi od izvora, ne od toga koliko sigurno zvuči:
+  klub, liga i objavljena postava = *confirmed*; agencija ili novine = *probable*; forum i društvene mreže = *rumour*; bez
+  izvora = *unknown*. Glasina ne može da postane potvrđena, ni kad je ponovi više ljudi. Izveštaj unosite sami ili stiže
+  preko API-Football uz vaš ključ. Meč bez izveštaja znači da niko ništa nije javio, a ne da su svi zdravi.
+* **Betting Sources**: javne zajednice i tipsteri. Aplikacija ih **ne čita sama** (vidi [DATA_SOURCES.md](DATA_SOURCES.md)):
+  tipove unosite ručno ili kao CSV. Svaki izvor je na početku **UNVERIFIED**. Meri se po svim svojim tipovima (prinos, CLV,
+  interval), a tipovi upisani posle početka meča i prepisani od drugog izvora se ne računaju. *All data sources* je spisak svih
+  ispitanih izvora sa cenom, pokrivenošću i licencom.
+* **Market Movement** (ranije *Odds Intelligence*): cene drugih kladionica i očekivana zatvarajuća cena, AdmiralBet marže, pomaci
+  i upozorenja, **Closing capture** i uvoz AdmiralBet kvota.
+* Na strani meča tabela **Sources** poredi AdmiralBet fer verovatnoću sa konsenzusom drugih kladionica i označava razliku veću
+  od 5 procentnih poena. To je znak za proveru prepisa ili mapiranja meča, a ne signal vrednosti.
 
-### Tracking
-* **Paper Trading**: svaka kvalifikovana selekcija se pre početka utakmice upisuje u nepromenljiv ledger. Ledger
-  je hash lanac, a pločica *Ledger integrity* prikazuje proveru tog lanca. Rešava se automatski. Označeno je kao
-  **Simulated · not money**.
-* **Performance Center**: četiri odvojena dela.
+### Research and tracking
+* **Model Research**:
+  * *Model registry*: 63 ispitana fudbalska modela sa stanjem ACTIVE, CANDIDATE ili RETIRED i razlikom prema tržištu. Nijedan
+    nije MARKET-VALIDATED;
+  * *Football study 0.5.0*: devet hipoteza i šta je od njih potvrđeno;
+  * *Experiments*: ogledi koji se pokreću po rasporedu ili dugmetom. Nijedan ne aktivira model;
+  * *Backtests* i *Segments (corrected)*: istorijska provera i korekcija za broj testiranih segmenata;
+  * *Data & training*: preuzimanje, trening i verzije modela. Verzija se aktivira samo ručno (**Promote**, uz obrazloženje).
+* **Paper Trading**: tri odvojene strategije (model, cena iznad konsenzusa, cena iznad očekivane zatvarajuće cene). Opklade se
+  upisuju pre početka meča u nepromenljiv ledger. Ledger je hash lanac, a pločica *Ledger integrity* prikazuje proveru tog
+  lanca. Označeno je kao **Simulated · not money**.
+* **Performance Center**: odvojeni delovi koji se nikad ne sabiraju.
   * **Real**: samo opklade koje ste vi upisali.
   * **Paper**: simulacija.
   * **Backtest**: istorijska provera.
@@ -135,7 +135,7 @@ Najčešći ispravan odgovor je **NO BET**.
     * *Odds and event monitoring* (na 15 min; samo lokalne provere): closing capture, nestanak vrednosti, pomaci cena,
       zastarele cene na tiketima, gubitak izvora kvota, limit izloženosti i dnevni limit gubitka.
     * *Provider checks* (na 24 h; samo provajderi koje ste uključili sa ključem).
-    * *Research Lab* (na 7 dana ako ima novih mečeva): nikad ne aktivira model.
+    * *Research Lab* (na 7 dana ako ima novih mečeva; rezultati su na strani *Model Research*): nikad ne aktivira model.
     * *Daily report* (jednom dnevno, u podešeni sat po beogradskom vremenu).
 
      Za svaki: sledeće pokretanje, poslednja provera i razlog ako posao nije
@@ -167,6 +167,8 @@ Najčešći ispravan odgovor je **NO BET**.
 * **Data Providers**: izvori, uključivanje i isključivanje, provera dostupnosti (1 zahtev) i API ključevi.
   Ključevi se čuvaju u Windows Credential Manager-u i nikad se ne prikazuju. Tu su i podešavanja kvote zahteva za
   The Odds API i API-Football.
+* **Other sports (archive)**: tenis, košarka i ostali sportovi se više ne analiziraju i ne preporučuju. Sve što je ranije
+  sačuvano ostalo je u bazi i vidi se ovde.
 * **Settings**:
   * kill switch (**STOP SYSTEM**);
   * rizik: budžet, % po tiketu (= limit po događaju), dnevni limit gubitka, Kelly frakcija; od faze 4 i limit
@@ -221,7 +223,7 @@ i traži Anthropic API ključ na strani **Data Providers**.
 
 ## Izvozi
 
-CSV izvozi postoje za predikcije, value bets, tikete, paper i real opklade i run-ove agenata. PDF izveštaj postoji
+CSV izvozi postoje za predikcije, vrednosne selekcije, tikete, paper i real opklade i run-ove agenata. PDF izveštaj postoji
 za analizu. U desktop aplikaciji fajlovi idu u `%APPDATA%\com.admiralbetanalyst.desktop\exports\`, a link
 **Open folder** otvara taj folder.
 

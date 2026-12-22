@@ -281,7 +281,7 @@ def odds_watch_fn(log) -> dict:
                   f"{it['label']} starts at {it['start_time'][:16]} UTC and has {why}. Import the current AdmiralBet "
                   "prices now so the closing line (CLV) can be measured.",
                   dedup_key=f"closing:{it['event_id']}:{it['window_opens'][:16]}", event_id=it["event_id"],
-                  link="/odds"):
+                  link="/market"):
             out["closing_capture"] += 1
     out["value_changes"] = len(check_value_changes(db, float(s["filter.min_ev"])))
     followed = {r["event_id"] for r in db.query(
@@ -295,7 +295,7 @@ def odds_watch_fn(log) -> dict:
                   f"{m['event']} {m['market']} {m['selection']}{line}: {m['opening']} at opening, now {m['current']} "
                   f"({m['since_open_pct']:+.1f}%). A move is a market signal, not proof.",
                   dedup_key=f"move:{m['event_id']}:{m['market']}:{m['selection']}:{m['line']}:{m['current']}",
-                  event_id=m["event_id"], link="/odds"):
+                  event_id=m["event_id"], link="/market"):
             out["moves"] += 1
     out["missing_prices"] = _missing_prices_alert(db, s, admiralbet_feed.status(db, s))
     out["stale"] = _stale_alerts(db, s, admiralbet_feed.status(db, s), automatic)

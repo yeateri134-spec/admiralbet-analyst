@@ -18,7 +18,10 @@ from app.learning import consensus_strategy, paper
 from app.learning.settlement import settle
 from app.probability_engine.football import closing_model, market_goals
 from app.probability_engine.football import score_distribution as sd
-from test_quant_feed import NOW, THREE, _admiral, _ev, _market_event, db  # noqa: F401  (db is a fixture)
+import test_quant_feed
+from test_quant_feed import NOW, THREE, _admiral, _ev, _market_event
+
+db = test_quant_feed.db          # the same database fixture
 
 iso = archive.iso
 

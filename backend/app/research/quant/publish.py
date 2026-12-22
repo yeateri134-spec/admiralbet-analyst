@@ -106,7 +106,7 @@ def hypotheses(parts: dict) -> list[dict]:
     prim = {p: money(mv["money"]["predicted_closing"]["0.02"][p]) for p in PH}
     worth = paid(mv["money"]["predicted_closing"]["0.02"])
     others = [n for n in ("bivariate", "negbin", "poisson")]
-    better4 = [n for n in others if all((x := t["exact_score"][p]["models"][f"team_{n}"]["vs_team_dixon_coles"])["ci95"][1] < 0 for p in PH)]
+    better4 = [n for n in others if all(t["exact_score"][p]["models"][f"team_{n}"]["vs_team_dixon_coles"]["ci95"][1] < 0 for p in PH)]
     yes = lambda b: "CONFIRMED" if b else "NOT CONFIRMED"
     return [
         {"id": "H1", "claim": "Dynamic attack and defence ratings forecast better than the weekly refitted Dixon-Coles model",

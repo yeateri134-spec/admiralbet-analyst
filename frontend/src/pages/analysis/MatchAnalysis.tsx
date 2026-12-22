@@ -54,6 +54,19 @@ function Picture({ eventId }: { eventId: number }) {
   return <Section title="What is known about this match">{!data ? <Loading /> : <SignalParts o={data} />}</Section>;
 }
 
+const STEP: Record<string, "good" | "warn" | "info" | ""> = { DONE: "good", PARTLY: "warn", MISSING: "warn", NOTHING: "info", WAITING: "" };
+
+/** The ten steps from the download to the performance record, each with the stored rows that prove it. */
+function Trail({ eventId }: { eventId: number }) {
+  const { data, error } = useApi<any>(`/matches/${eventId}/trail`, [eventId]);
+  if (error) return <ErrorBox error={error} />;
+  return (<Section title="Data trail">{!data ? <Loading /> : <div className="table-wrap"><table>
+    <thead><tr><th /><th>Step</th><th>State</th><th>What is stored</th><th>When</th><th>Source</th><th>Stored rows</th></tr></thead>
+    <tbody>{data.steps.map((s: any) => (<tr key={s.key}><td className="num muted">{s.n}</td><td>{s.title}</td><td><Badge kind={STEP[s.state]}>{s.state.toLowerCase()}</Badge></td>
+      <td className="tiny">{s.text}</td><td className="tiny">{when(s.at)}</td><td className="tiny">{s.source ? s.source.replace(/_/g, " ") : "—"}</td><td className="tiny muted mono">{s.proof || "—"}</td></tr>))}</tbody></table></div>}
+    <div className="tiny muted" style={{ marginTop: 8 }}>Nothing = the step ran and there was nothing to do, for example no qualified selection.</div></Section>);
+}
+
 /** Everything the archive knows about the prices: opening, now, closing, margin, and where each number came from. */
 function Archive({ eventId }: { eventId: number }) {
   const { data, error } = useApi<any>(`/odds/archive/${eventId}`, [eventId]);
@@ -167,6 +180,7 @@ export default function MatchAnalysis() {
         </div>
       </div>}
 
+      {e.sport === "football" && <div style={{ marginTop: 14 }}><Trail eventId={e.id} /></div>}
       <div style={{ marginTop: 14 }}><Sources eventId={e.id} /></div>
       <div style={{ marginTop: 14 }}><Archive eventId={e.id} /></div>
       <div style={{ marginTop: 14 }}><Provenance eventId={e.id} /></div>

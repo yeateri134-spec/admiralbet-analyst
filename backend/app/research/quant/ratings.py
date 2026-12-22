@@ -124,6 +124,7 @@ def _form(d: pd.DataFrame, n: int = 5) -> pd.DataFrame:
     g = long.groupby("team", sort=False)
     for c, name in (("ga", "form_att"), ("gd", "form_def"), ("xa", "xform_att"), ("xd", "xform_def")):
         long[name] = g[c].transform(lambda s: s.shift(1).rolling(n, min_periods=3).mean()).fillna(0.0)
+        long[name] = long.groupby(["team", "date"], sort=False)[name].transform("first")     # never a result of the same day
     for s in ("h", "a"):
         x = long[long["side"] == s].set_index("i")
         for name in ("form_att", "form_def", "xform_att", "xform_def"):
