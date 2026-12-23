@@ -191,3 +191,20 @@ def test_features_known_before_the_match_ignore_the_match_itself():
     pd.testing.assert_frame_equal(a.loc[upto, L.PRE], b.loc[upto, L.PRE])
     assert not a.loc[(1, 13), L.PRE].equals(b.loc[(1, 13), L.PRE])
     assert b.loc[(1, 12), "attack_out"] == 1 and a.loc[(1, 12), "attack_out"] == 0
+
+
+# ------------------------------------------------------------------------------------------------ published result
+def test_published_result_matches_the_document_and_claims_nothing():
+    import json
+    from pathlib import Path
+
+    from app.research.quant import experiments_doc as D
+    res = json.loads(D.PUBLISHED.read_text(encoding="utf-8"))
+    text = (Path(__file__).resolve().parents[2] / "QUANT_RESEARCH_A_E.md").read_text(encoding="utf-8")
+    assert D.tables(res).strip() in text                       # the tables in the document are the stored numbers
+    assert "GREŠKA" not in text
+    for p, x in res["parts"].items():
+        again = [json.loads(json.dumps(r)) for r in x["rows"]]
+        assert X.judge(again, ["discovery", "confirmation"])["candidates"] == x["candidates"] == []
+        assert [r.get("verdict") for r in again] == [r.get("verdict") for r in x["rows"]]
+        assert any(r.get("control") == "negative" for r in x["rows"])

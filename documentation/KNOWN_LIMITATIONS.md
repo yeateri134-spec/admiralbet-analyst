@@ -40,6 +40,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
      stvarno postoji (`FUTURE_HOLDOUT_PROTOCOL.md`, odeljak 8). Test ne proverava AdmiralBet kvote ni model koji aplikacija sama obučava.
    * Računar mora bar jednom nedeljno da ima uključenu aplikaciju ili pozadinski rad. Propuštena nedelja nije problem, jer se skida ceo
      fajl sezone. Problem nastaje samo ako izvor prestane da objavljuje fajlove.
+   * **Nijedna od 32 pojedinačne osobine nije dodala dokazanu vrednost ceni** (`QUANT_RESEARCH_A_E.md`). Za xG bez penala, velike
+     šanse, prekide, povrede sa datumom, putovanje i prve objavljene kvote nema podataka, pa nisu ni ispitani.
 3d. **Research tiketi nisu predlozi.** Prikazuju se samo da bi se merili i nemaju ulog. Najčešće imaju negativan EV posle ispravki.
 3e. **Ticket Quality Score nije verovatnoća.** Težine sedam delova su izabrane, nisu naučene iz podataka.
 

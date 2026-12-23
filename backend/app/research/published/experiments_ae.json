@@ -1,0 +1,4923 @@
+{
+ "protocol": "QUANT_RESEARCH_A_E.md",
+ "meta": {
+  "bootstrap": 4000,
+  "dataset_sha256": "547d576bf6e3c855db0b67bfaf3ea9f5902a45d6ba4a952927e477b2b74d5353",
+  "matches": 111169
+ },
+ "parts": {
+  "A": {
+   "part": "A",
+   "tests": {
+    "discovery": 14,
+    "confirmation": 14
+   },
+   "candidates": [],
+   "rows": [
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A1 attack strength",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -2.727046613812349e-05,
+       "ci95": [
+        -0.00016959155798100452,
+        0.00011048668561193977
+       ],
+       "p": 0.3541614596350912,
+       "direction": [
+        0.0255,
+        0.026
+       ],
+       "passes": false,
+       "detectable": 0.00046640699122383727
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 2.1920989398018917e-05,
+       "ci95": [
+        -1.5469982422246266e-05,
+        5.9953764696511184e-05
+       ],
+       "p": 0.8715321169707573,
+       "direction": [
+        -0.0064,
+        -0.0204
+       ],
+       "passes": false,
+       "detectable": 0.0005936613677113386
+      }
+     },
+     "choice": {
+      "1415": 300.0,
+      "1516": 100.0,
+      "1617": 30.0,
+      "1718": 3000.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": 3000.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -8.503436778257473e-05,
+      "next_phase": 0.00014721274718953567
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: A1 attack strength, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 5.492665534277943e-06,
+       "ci95": [
+        -2.6568014923496023e-05,
+        3.679393954609804e-05
+       ],
+       "p": 0.6328417895526118,
+       "direction": [
+        -0.0088,
+        0.0103
+       ]
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -1.2936984858520016e-05,
+       "ci95": [
+        -7.654546580149184e-05,
+        5.199089287389147e-05
+       ],
+       "p": 0.3406648337915521,
+       "direction": [
+        -0.0117,
+        -0.0068
+       ]
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 1000.0,
+      "1819": 10000.0,
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": "price unchanged",
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -3.874763562174512e-05,
+      "next_phase": 3.7818123066093946e-05
+     }
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A2 defence strength",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 5.980123333353529e-05,
+       "ci95": [
+        -4.3057698792453946e-05,
+        0.0001633464160612853
+       ],
+       "p": 0.8765308672831792,
+       "direction": [
+        -0.0088,
+        0.0101
+       ],
+       "passes": false,
+       "detectable": 0.00046640699122383727
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -5.990195482134776e-06,
+       "ci95": [
+        -5.8448156801235285e-05,
+        4.611996232050638e-05
+       ],
+       "p": 0.40889777555611095,
+       "direction": [
+        0.0117,
+        0.0346
+       ],
+       "passes": false,
+       "detectable": 0.0005936613677113386
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 30.0,
+      "1617": "price unchanged",
+      "1718": 3000.0,
+      "1819": 30.0,
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged",
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -5.658330923851423e-05,
+      "next_phase": -6.347104319342226e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A3 team home advantage",
+     "columns": 1,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 3.443708264936563e-05,
+       "ci95": [
+        -6.74074954511222e-06,
+        7.980674281211936e-05
+       ],
+       "p": 0.9352661834541365,
+       "direction": [
+        -0.0179,
+        -0.0148
+       ],
+       "passes": false,
+       "detectable": 0.00046640699122383727
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 2.165169771645793e-06,
+       "ci95": [
+        -4.356865410713809e-05,
+        4.995709412063973e-05
+       ],
+       "p": 0.5421144713821544,
+       "direction": [
+        -0.0098,
+        -0.0116
+       ],
+       "passes": false,
+       "detectable": 0.0005936613677113386
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 10000.0,
+      "1617": 30.0,
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 10000.0,
+      "2425": "price unchanged",
+      "2526": 30.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -3.0380369683710104e-05,
+      "next_phase": -8.104520141827024e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A4 opponent-adjusted form",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.581034767905693e-05,
+       "ci95": [
+        -1.4421284920694739e-05,
+        0.00014546988759480518
+       ],
+       "p": 0.9455136215946014,
+       "direction": [
+        -0.0047,
+        0.0133
+       ],
+       "passes": false,
+       "detectable": 0.00046640699122383727
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -4.481872417325328e-06,
+       "ci95": [
+        -5.4583210189979926e-05,
+        4.621308463439374e-05
+       ],
+       "p": 0.4311422144463884,
+       "direction": [
+        0.0055,
+        0.0114
+       ],
+       "passes": false,
+       "detectable": 0.0005936613677113386
+      }
+     },
+     "choice": {
+      "1415": 10000.0,
+      "1516": 300.0,
+      "1617": "price unchanged",
+      "1718": 3000.0,
+      "1819": 3000.0,
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 1000.0,
+      "2425": 10000.0,
+      "2526": "price unchanged",
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -3.277650980505096e-05,
+      "next_phase": 1.4454443699351316e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A5 strength of schedule",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 8.885055959721747e-06,
+       "ci95": [
+        -4.8619085468860427e-05,
+        6.66316806524198e-05
+       ],
+       "p": 0.6185953511622094,
+       "direction": [
+        0.0104,
+        0.0059
+       ],
+       "passes": false,
+       "detectable": 0.00046640699122383727
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 2.6997137479723887e-05,
+       "ci95": [
+        -2.733864242345813e-05,
+        8.300079326226329e-05
+       ],
+       "p": 0.8320419895026243,
+       "direction": [
+        0.0369,
+        0.022
+       ],
+       "passes": false,
+       "detectable": 0.0005936613677113386
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 3000.0,
+      "1617": 10000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 10000.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 3000.0,
+      "2425": "price unchanged",
+      "2526": 30.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -3.3865551814300256e-05,
+      "next_phase": -3.993403088627175e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A6 league transition",
+     "columns": 4,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 8.270941264390157e-06,
+       "ci95": [
+        -4.349424927465228e-05,
+        5.924414625481037e-05
+       ],
+       "p": 0.6195951012246939,
+       "direction": [
+        -0.0047,
+        0.0159
+       ],
+       "passes": false,
+       "detectable": 0.00046640699122383727
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -8.451249280708605e-06,
+       "ci95": [
+        -5.2358161304075195e-05,
+        3.5364282821802506e-05
+       ],
+       "p": 0.34991252186953264,
+       "direction": [
+        -0.008,
+        0.0043
+       ],
+       "passes": false,
+       "detectable": 0.0005936613677113386
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 10000.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -7.609733874389226e-05,
+      "next_phase": 9.024799153290064e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "A7 new manager",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 23749,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.362959945339735e-06,
+       "ci95": [
+        -8.832557685978198e-05,
+        9.733352985487392e-05
+       ],
+       "p": 0.5591102224443889,
+       "direction": [
+        0.0076,
+        -0.0394
+       ],
+       "passes": false,
+       "detectable": 0.0010504124103161462
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 5.068503556567499e-05,
+       "ci95": [
+        -2.289583446300574e-05,
+        0.00013242051003878539
+       ],
+       "p": 0.9005248687828042,
+       "direction": [
+        -0.0258,
+        0.0063
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": 10000.0,
+      "2021": 3000.0,
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -0.00018361908957234237,
+      "next_phase": 0.000345713826739503
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A1 attack strength",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.1194957839494356e-05,
+       "ci95": [
+        -2.5752253381169955e-05,
+        6.808167913856898e-05
+       ],
+       "p": 0.8130467383154212,
+       "direction": [
+        -0.0008
+       ],
+       "passes": false,
+       "detectable": 0.00046642443221520753
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -1.609562082148729e-05,
+       "ci95": [
+        -4.742611217964798e-05,
+        1.5300567412930998e-05
+       ],
+       "p": 0.15971007248187952,
+       "direction": [
+        -0.0219
+       ],
+       "passes": false,
+       "detectable": 0.000593675495778157
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 30.0,
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": 30.0,
+      "2526": 30.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -2.925350863465516e-06,
+      "next_phase": 2.8759279843393206e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: A1 attack strength, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 4.5065682462403575e-05,
+       "ci95": [
+        1.32515063513621e-05,
+        7.727975738656648e-05
+       ],
+       "p": 0.9960009997500625,
+       "direction": [
+        0.0008
+       ]
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 1.473731613673109e-05,
+       "ci95": [
+        -7.700500822750185e-06,
+        3.729925567612506e-05
+       ],
+       "p": 0.8985253686578355,
+       "direction": [
+        0.0084
+       ]
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": 30.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -1.0633676809254927e-06,
+      "next_phase": 1.3966516624355032e-05
+     }
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A2 defence strength",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -9.470884634857707e-06,
+       "ci95": [
+        -0.00016203758443129375,
+        0.00014974492959585187
+       ],
+       "p": 0.45638590352411895,
+       "direction": [
+        0.0014
+       ],
+       "passes": false,
+       "detectable": 0.00046642443221520753
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 6.427098082804096e-07,
+       "ci95": [
+        -4.017305351052067e-05,
+        3.948825636030131e-05
+       ],
+       "p": 0.511872031992002,
+       "direction": [
+        0.0118
+       ],
+       "passes": false,
+       "detectable": 0.000593675495778157
+      }
+     },
+     "choice": {
+      "1415": 30.0,
+      "1516": 300.0,
+      "1617": 10000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 30.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.5545735438646367e-07,
+      "next_phase": 2.639166435361194e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A3 team home advantage",
+     "columns": 1,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 1.1496204435171001e-05,
+       "ci95": [
+        -3.3284412010328546e-05,
+        5.633726987460166e-05
+       ],
+       "p": 0.6978255436140964,
+       "direction": [
+        -0.0075
+       ],
+       "passes": false,
+       "detectable": 0.00046642443221520753
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 4.208548125299158e-06,
+       "ci95": [
+        -1.849336997600666e-05,
+        2.6244951104556083e-05
+       ],
+       "p": 0.6460884778805299,
+       "direction": [
+        0.0014
+       ],
+       "passes": false,
+       "detectable": 0.000593675495778157
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": 3000.0,
+      "1819": "price unchanged",
+      "1920": 3000.0,
+      "2021": 10000.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": "price unchanged",
+      "2627": 3000.0
+     },
+     "training_illusion": {
+      "own_data": -6.843347478801113e-06,
+      "next_phase": 1.032264254533918e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A4 opponent-adjusted form",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -1.8271784433566197e-05,
+       "ci95": [
+        -7.028606352986087e-05,
+        3.1719283601884075e-05
+       ],
+       "p": 0.2461884528867783,
+       "direction": [
+        0.0036
+       ],
+       "passes": false,
+       "detectable": 0.00046642443221520753
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -1.809560742586235e-05,
+       "ci95": [
+        -6.148955825582272e-05,
+        2.5967611993946104e-05
+       ],
+       "p": 0.20769807548112973,
+       "direction": [
+        -0.0068
+       ],
+       "passes": false,
+       "detectable": 0.000593675495778157
+      }
+     },
+     "choice": {
+      "1415": 1000.0,
+      "1516": 30.0,
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": 30.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -2.0957143825364725e-06,
+      "next_phase": -2.887514071992356e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A5 strength of schedule",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 3.65194803949839e-05,
+       "ci95": [
+        -3.721558064736062e-05,
+        0.00011195654270305339
+       ],
+       "p": 0.8340414896275931,
+       "direction": [
+        -0.0115
+       ],
+       "passes": false,
+       "detectable": 0.00046642443221520753
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 9.316976382171535e-06,
+       "ci95": [
+        -3.504032058797483e-05,
+        5.563962743923609e-05
+       ],
+       "p": 0.6618345413646588,
+       "direction": [
+        -0.0032
+       ],
+       "passes": false,
+       "detectable": 0.000593675495778157
+      }
+     },
+     "choice": {
+      "1415": 3000.0,
+      "1516": 3000.0,
+      "1617": 10000.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 10000.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 10000.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -1.6349142847192014e-05,
+      "next_phase": 8.402916909977122e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A6 league transition",
+     "columns": 4,
+     "phases": {
+      "discovery": {
+       "n": 53484,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.6904016179919792e-05,
+       "ci95": [
+        -7.750556859383353e-06,
+        6.849382787600718e-05
+       ],
+       "p": 0.9175206198450387,
+       "direction": [
+        0.0083
+       ],
+       "passes": false,
+       "detectable": 0.00046642443221520753
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -2.726348269289762e-06,
+       "ci95": [
+        -5.138853782878417e-05,
+        4.8849973197371214e-05
+       ],
+       "p": 0.4646338415396151,
+       "direction": [
+        0.0185
+       ],
+       "passes": false,
+       "detectable": 0.000593675495778157
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 3000.0,
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 10000.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -2.8023492557363456e-05,
+      "next_phase": -2.191375281331491e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "A7 new manager",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 23747,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.95865945341384e-05,
+       "ci95": [
+        -0.00010954985072316084,
+        0.0002454179877963934
+       ],
+       "p": 0.781054736315921,
+       "direction": [
+        0.011
+       ],
+       "passes": false,
+       "detectable": 0.0010505008772728412
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 7.275794475110632e-05,
+       "ci95": [
+        -6.838615371836714e-05,
+        0.00022292576944096394
+       ],
+       "p": 0.8347913021744564,
+       "direction": [
+        0.0014
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1415": 30.0,
+      "1516": "price unchanged",
+      "1617": 300.0,
+      "1718": 1000.0,
+      "1819": 10000.0,
+      "1920": 10000.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": 10000.0,
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.00010106818143580556,
+      "next_phase": 9.638830968305021e-05
+     },
+     "verdict": "not proven"
+    }
+   ]
+  },
+  "B": {
+   "part": "B",
+   "tests": {
+    "discovery": 10,
+    "confirmation": 10
+   },
+   "candidates": [],
+   "rows": [
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "B1 xG and xGA from shots",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 42766,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 5.811128108114989e-05,
+       "ci95": [
+        -7.822125852314768e-05,
+        0.00019024025603728425
+       ],
+       "p": 0.8055486128467882,
+       "direction": [
+        0.0131,
+        -0.0015
+       ],
+       "passes": false,
+       "detectable": 0.0005461800576941578
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -6.31972563856918e-05,
+       "ci95": [
+        -0.00015184485870256955,
+        2.7744307884034762e-05
+       ],
+       "p": 0.08447888027993002,
+       "direction": [
+        -0.0262,
+        -0.0542
+       ],
+       "passes": false,
+       "detectable": 0.0005558634098985829
+      }
+     },
+     "choice": {
+      "1415": 30.0,
+      "1516": 10000.0,
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": 300.0,
+      "1920": 1000.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": "price unchanged",
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -2.7773228305852552e-05,
+      "next_phase": 2.3085804623378556e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: B1 xG and xGA from shots, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 42766,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 5.38889856012422e-05,
+       "ci95": [
+        -4.439857665502276e-05,
+        0.00015403351484538665
+       ],
+       "p": 0.8610347413146713,
+       "direction": [
+        0.0016,
+        0.0082
+       ]
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 2.1835206617836866e-06,
+       "ci95": [
+        -2.1840221731677413e-05,
+        2.685912571171891e-05
+       ],
+       "p": 0.5728567858035492,
+       "direction": [
+        -0.0207,
+        -0.0269
+       ]
+      }
+     },
+     "choice": {
+      "1415": 1000.0,
+      "1516": "price unchanged",
+      "1617": 10000.0,
+      "1718": 30.0,
+      "1819": 3000.0,
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 10000.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged",
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -4.408550134753604e-05,
+      "next_phase": 0.00010875264062837516
+     }
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "B4 shot quality",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 39174,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 4.517809984549543e-06,
+       "ci95": [
+        -4.729529999227002e-05,
+        5.5953469480466674e-05
+       ],
+       "p": 0.5653586603349162,
+       "direction": [
+        0.0303,
+        0.0301
+       ],
+       "passes": false,
+       "detectable": 0.0005962612025156572
+      },
+      "confirmation": {
+       "n": 38823,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -1.4189374755552527e-05,
+       "ci95": [
+        -7.234029686579977e-05,
+        4.371880339903941e-05
+       ],
+       "p": 0.31842039490127466,
+       "direction": [
+        -0.0033,
+        -0.0081
+       ],
+       "passes": false,
+       "detectable": 0.000601652019353176
+      }
+     },
+     "choice": {
+      "1415": 3000.0,
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 3000.0,
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": 10000.0,
+      "2425": 10000.0,
+      "2526": 10000.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.0001175131458928812,
+      "next_phase": 6.0245203606805064e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "B6 corners",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 42766,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 3.0347126543667983e-05,
+       "ci95": [
+        -0.000122410982859792,
+        0.0001883060703591535
+       ],
+       "p": 0.6445888527868033,
+       "direction": [
+        -0.002,
+        -0.0357
+       ],
+       "passes": false,
+       "detectable": 0.0005461800576941578
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -0.00015477128870671226,
+       "ci95": [
+        -0.0003268177522755225,
+        2.5915840333794498e-05
+       ],
+       "p": 0.04423894026493377,
+       "direction": [
+        -0.0235,
+        -0.0508
+       ],
+       "passes": false,
+       "detectable": 0.0005558634098985829
+      }
+     },
+     "choice": {
+      "1415": 300.0,
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": 3000.0,
+      "1920": 30.0,
+      "2021": 10000.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 300.0,
+      "2425": 30.0,
+      "2526": "price unchanged",
+      "2627": 10000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00013441592988978817,
+      "next_phase": -0.00018493617973104094
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "B7 goalkeeper",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 39175,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -2.8652673243643356e-05,
+       "ci95": [
+        -0.0001525277604585933,
+        8.577497615466335e-05
+       ],
+       "p": 0.31492126968257933,
+       "direction": [
+        0.0014,
+        -0.0213
+       ],
+       "passes": false,
+       "detectable": 0.0005962459820637742
+      },
+      "confirmation": {
+       "n": 38823,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -3.5206053932900565e-06,
+       "ci95": [
+        -9.01356739131448e-05,
+        8.413938402664752e-05
+       ],
+       "p": 0.4771307173206698,
+       "direction": [
+        -0.0052,
+        -0.0124
+       ],
+       "passes": false,
+       "detectable": 0.000601652019353176
+      }
+     },
+     "choice": {
+      "1415": 1000.0,
+      "1516": 30.0,
+      "1617": 300.0,
+      "1718": 3000.0,
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 10000.0,
+      "2324": 3000.0,
+      "2425": 10000.0,
+      "2526": 30.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.696643871448956e-05,
+      "next_phase": -5.551571821157426e-07
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "B8 goals minus xG",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 39175,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -6.497879269830875e-05,
+       "ci95": [
+        -0.00022373224899782678,
+        8.181102825583133e-05
+       ],
+       "p": 0.20094976255936017,
+       "direction": [
+        0.0059,
+        0.0372
+       ],
+       "passes": false,
+       "detectable": 0.0005962459820637742
+      },
+      "confirmation": {
+       "n": 38823,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -0.00011426812578056883,
+       "ci95": [
+        -0.00027186659541472436,
+        4.2912247340121276e-05
+       ],
+       "p": 0.07873031742064483,
+       "direction": [
+        0.0225,
+        0.0323
+       ],
+       "passes": false,
+       "detectable": 0.000601652019353176
+      }
+     },
+     "choice": {
+      "1415": 300.0,
+      "1516": 30.0,
+      "1617": 10000.0,
+      "1718": 3000.0,
+      "1819": "price unchanged",
+      "1920": 10000.0,
+      "2021": 300.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 10000.0,
+      "2425": 30.0,
+      "2526": 30.0,
+      "2627": 3000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00012201260293340504,
+      "next_phase": -0.00010226544054830678
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "B1 xG and xGA from shots",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 42765,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.68496763278154e-05,
+       "ci95": [
+        -5.207561846626196e-05,
+        0.0001883444840492964
+       ],
+       "p": 0.8577855536115971,
+       "direction": [
+        0.0083
+       ],
+       "passes": false,
+       "detectable": 0.0005461928293545739
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -4.4231272802712295e-05,
+       "ci95": [
+        -0.00012534586792529206,
+        3.886944386814557e-05
+       ],
+       "p": 0.14146463384153962,
+       "direction": [
+        -0.0144
+       ],
+       "passes": false,
+       "detectable": 0.0005558766384423691
+      }
+     },
+     "choice": {
+      "1415": 30.0,
+      "1516": "price unchanged",
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 3000.0,
+      "2122": 3000.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": "price unchanged",
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -6.0417118327072446e-05,
+      "next_phase": 3.1474938005378616e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: B1 xG and xGA from shots, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 42765,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.1775644325510258e-05,
+       "ci95": [
+        -1.1835487515941327e-05,
+        5.670021159470181e-05
+       ],
+       "p": 0.8870282429392652,
+       "direction": [
+        0.0057
+       ]
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 4.36338157243832e-06,
+       "ci95": [
+        -1.4873762842121278e-05,
+        2.3404191738651328e-05
+       ],
+       "p": 0.6740814796300925,
+       "direction": [
+        0.0061
+       ]
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": 30.0,
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 30.0,
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -7.630835067614946e-06,
+      "next_phase": -1.684709259762231e-05
+     }
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "B4 shot quality",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 39173,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 1.631453953741743e-05,
+       "ci95": [
+        -5.0929970971849005e-05,
+        8.093452051863162e-05
+       ],
+       "p": 0.6820794801299676,
+       "direction": [
+        0.0128
+       ],
+       "passes": false,
+       "detectable": 0.0005962764237446291
+      },
+      "confirmation": {
+       "n": 38822,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 2.4144478493466005e-05,
+       "ci95": [
+        -2.030732111954338e-05,
+        7.117646740882841e-05
+       ],
+       "p": 0.841539615096226,
+       "direction": [
+        -0.0086
+       ],
+       "passes": false,
+       "detectable": 0.00060166751706116
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 3000.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": 30.0,
+      "2526": 30.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -2.0727521998648865e-05,
+      "next_phase": 4.178731712343212e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "B6 corners",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 42765,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 8.115784105234705e-06,
+       "ci95": [
+        -0.00012943507281191216,
+        0.0001466811080406505
+       ],
+       "p": 0.5471132216945763,
+       "direction": [
+        0.0056
+       ],
+       "passes": false,
+       "detectable": 0.0005461928293545739
+      },
+      "confirmation": {
+       "n": 42020,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -8.534954006064811e-06,
+       "ci95": [
+        -9.669279508557775e-05,
+        7.795492893363473e-05
+       ],
+       "p": 0.41939515121219695,
+       "direction": [
+        -0.0062
+       ],
+       "passes": false,
+       "detectable": 0.0005558766384423691
+      }
+     },
+     "choice": {
+      "1415": 300.0,
+      "1516": 3000.0,
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": 3000.0,
+      "1920": 10000.0,
+      "2021": 3000.0,
+      "2122": 10000.0,
+      "2223": 1000.0,
+      "2324": 10000.0,
+      "2425": "price unchanged",
+      "2526": "price unchanged",
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -0.00018046337367461917,
+      "next_phase": 0.00017224732465572862
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "B7 goalkeeper",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 39174,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 7.210665158582269e-08,
+       "ci95": [
+        -0.000125247401515849,
+        0.00012281093102057097
+       ],
+       "p": 0.493376655836041,
+       "direction": [
+        -0.0081
+       ],
+       "passes": false,
+       "detectable": 0.0005962612025156572
+      },
+      "confirmation": {
+       "n": 38822,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -0.00016363311706286285,
+       "ci95": [
+        -0.0002969318842805155,
+        -2.548316082946302e-05
+       ],
+       "p": 0.008247938015496127,
+       "direction": [
+        0.011
+       ],
+       "passes": false,
+       "detectable": 0.00060166751706116
+      }
+     },
+     "choice": {
+      "1415": 100.0,
+      "1516": 300.0,
+      "1617": 10000.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 3000.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 30.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.00016790689458711934,
+      "next_phase": -0.00016353029040150325
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "B8 goals minus xG",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 39174,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -0.0001038108757174057,
+       "ci95": [
+        -0.0002089286810282694,
+        1.1449138292102763e-06
+       ],
+       "p": 0.02499375156210947,
+       "direction": [
+        0.0178
+       ],
+       "passes": false,
+       "detectable": 0.0005962612025156572
+      },
+      "confirmation": {
+       "n": 38822,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -0.0001232401156204531,
+       "ci95": [
+        -0.00026217956810633587,
+        1.7774135584311864e-05
+       ],
+       "p": 0.045238690327418146,
+       "direction": [
+        -0.0108
+       ],
+       "passes": false,
+       "detectable": 0.00060166751706116
+      }
+     },
+     "choice": {
+      "1415": 300.0,
+      "1516": 30.0,
+      "1617": 10000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 30.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": 30.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.0002739221969842704,
+      "next_phase": -9.683467470673391e-05
+     },
+     "verdict": "not proven"
+    }
+   ],
+   "B2 real xG": {
+    "seasons": [
+     "2627"
+    ],
+    "cut": "2026-11-01",
+    "status": "exploratory: one season, no confirmation possible",
+    "1x2": {
+     "train": 917,
+     "n": 988,
+     "delta": 0.0025350795063732337,
+     "ci95": [
+      -0.00021020231689962643,
+      0.005709689194292412
+     ],
+     "detectable": 0.012515298040525839
+    },
+    "ou25": {
+     "train": 917,
+     "n": 988,
+     "delta": 0.0009205065482687981,
+     "ci95": [
+      -0.0010549265009913717,
+      0.0027234797560115047
+     ],
+     "detectable": 0.012515298040525839
+    }
+   }
+  },
+  "C": {
+   "part": "C",
+   "tests": {
+    "discovery": 10,
+    "confirmation": 14
+   },
+   "candidates": [],
+   "rows": [
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "C2 missing regulars",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19904,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 1.2937671685267862e-06,
+       "ci95": [
+        -0.00010359589366798946,
+        0.00010607143835602918
+       ],
+       "p": 0.5163709072731817,
+       "direction": [
+        0.0424,
+        0.0512
+       ],
+       "passes": false,
+       "detectable": 0.0011735297602164566
+      },
+      "confirmation": {
+       "n": 16398,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -0.00024454121722323303,
+       "ci95": [
+        -0.0004966731804054032,
+        1.1961589023462166e-05
+       ],
+       "p": 0.02699325168707823,
+       "direction": [
+        0.0614,
+        0.0596
+       ],
+       "passes": false,
+       "detectable": 0.0015212979834490889
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 1000.0,
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 300.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.0002425995763529339,
+      "next_phase": -0.0002523957906287301
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: C2 missing regulars, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19904,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.741437310762469e-05,
+       "ci95": [
+        -5.055584332257843e-05,
+        0.00010883193061203465
+       ],
+       "p": 0.7513121719570107,
+       "direction": [
+        -0.0002,
+        -0.0081
+       ]
+      },
+      "confirmation": {
+       "n": 16398,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -3.357471622000594e-05,
+       "ci95": [
+        -0.00012297834207382685,
+        5.217294289709542e-05
+       ],
+       "p": 0.21919520119970007,
+       "direction": [
+        -0.003,
+        -0.0437
+       ]
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 10000.0,
+      "1718": "price unchanged",
+      "1819": 300.0,
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 300.0,
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -1.2672511671857218e-05,
+      "next_phase": -2.681771751035854e-05
+     }
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "C3 suspended",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20189,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 4.92210315688556e-06,
+       "ci95": [
+        -6.013579498179414e-05,
+        6.598997403485529e-05
+       ],
+       "p": 0.5573606598350412,
+       "direction": [
+        -0.0029,
+        -0.0107
+       ],
+       "passes": false,
+       "detectable": 0.0011569635121773418
+      },
+      "confirmation": {
+       "n": 16779,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 6.141567930627729e-05,
+       "ci95": [
+        -2.803248580962126e-05,
+        0.0001537548067063118
+       ],
+       "p": 0.9072731817045738,
+       "direction": [
+        -0.0034,
+        0.0271
+       ],
+       "passes": false,
+       "detectable": 0.0014867539384109995
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": 1000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00016535795275725326,
+      "next_phase": 0.00015311890158178928
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "C7 player importance",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19930,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.4380509893678644e-05,
+       "ci95": [
+        -7.013738086570903e-05,
+        0.00011929120530811215
+       ],
+       "p": 0.6950762309422645,
+       "direction": [
+        0.0463,
+        0.0574
+       ],
+       "passes": false,
+       "detectable": 0.0011719988132136655
+      },
+      "confirmation": {
+       "n": 16410,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -0.0002597153771111267,
+       "ci95": [
+        -0.0005363383529083989,
+        1.0505667661829837e-05
+       ],
+       "p": 0.031492126968257934,
+       "direction": [
+        0.0537,
+        0.0679
+       ],
+       "passes": false,
+       "detectable": 0.0015201855169164021
+      }
+     },
+     "choice": {
+      "1516": 1000.0,
+      "1617": "price unchanged",
+      "1718": 3000.0,
+      "1819": 10000.0,
+      "1920": "price unchanged",
+      "2021": 10000.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 300.0,
+      "2526": 1000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00029559837303904377,
+      "next_phase": -0.0002903250076913141
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "C2 missing regulars",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19902,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 7.52527837139236e-05,
+       "ci95": [
+        -0.0001454357812709865,
+        0.0003069954095672967
+       ],
+       "p": 0.7485628592851787,
+       "direction": [
+        0.0092
+       ],
+       "passes": false,
+       "detectable": 0.0011736476910535801
+      },
+      "confirmation": {
+       "n": 16398,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 3.861554923400722e-05,
+       "ci95": [
+        -1.3136716523470904e-05,
+        9.567672128519513e-05
+       ],
+       "p": 0.9152711822044489,
+       "direction": [
+        0.035
+       ],
+       "passes": false,
+       "detectable": 0.0015212979834490889
+      }
+     },
+     "choice": {
+      "1516": 30.0,
+      "1617": 10000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 300.0,
+      "2021": 10000.0,
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -2.6583039324375478e-05,
+      "next_phase": -1.1326042789217983e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: C2 missing regulars, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19902,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 7.757699398520493e-05,
+       "ci95": [
+        -2.0920350180042505e-05,
+        0.00017656166586975337
+       ],
+       "p": 0.9357660584853786,
+       "direction": [
+        -0.005
+       ]
+      },
+      "confirmation": {
+       "n": 16398,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 1.9898907503992057e-05,
+       "ci95": [
+        -4.593544404128998e-05,
+        8.344053957002785e-05
+       ],
+       "p": 0.7363159210197451,
+       "direction": [
+        -0.0028
+       ]
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": 1000.0,
+      "2223": 3000.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -8.429320939962313e-05,
+      "next_phase": 0.0001697236286974518
+     }
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "C3 suspended",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20187,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.1795245876194915e-06,
+       "ci95": [
+        -4.663940679541542e-05,
+        5.081379593696009e-05
+       ],
+       "p": 0.5373656585853537,
+       "direction": [
+        -0.0041
+       ],
+       "passes": false,
+       "detectable": 0.0011570781367884458
+      },
+      "confirmation": {
+       "n": 16779,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 7.1982653836446265e-06,
+       "ci95": [
+        -3.64705978095122e-05,
+        5.211648854942406e-05
+       ],
+       "p": 0.625343664083979,
+       "direction": [
+        -0.0107
+       ],
+       "passes": false,
+       "detectable": 0.0014867539384109995
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": 3000.0,
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 3000.0,
+      "2425": "price unchanged",
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -1.2126627350353341e-05,
+      "next_phase": 4.597985175988322e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "C7 player importance",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19928,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.356106700719079e-05,
+       "ci95": [
+        -0.000141305753113375,
+        0.00020951237278775265
+       ],
+       "p": 0.6180954761309673,
+       "direction": [
+        0.0097
+       ],
+       "passes": false,
+       "detectable": 0.001172116436538958
+      },
+      "confirmation": {
+       "n": 16410,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 1.4072665194786377e-05,
+       "ci95": [
+        -5.012687699466227e-05,
+        7.877878725020102e-05
+       ],
+       "p": 0.6663334166458386,
+       "direction": [
+        0.0281
+       ],
+       "passes": false,
+       "detectable": 0.0015201855169164021
+      }
+     },
+     "choice": {
+      "1516": 30.0,
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -2.4488450125143037e-05,
+      "next_phase": -2.6277967179650034e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "Pinnacle closing price",
+     "feature": "C1 line-up value",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19823,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.7619895278269313e-05,
+       "ci95": [
+        -0.00014748009252564474,
+        0.00020242314236269048
+       ],
+       "p": 0.6223444138965258,
+       "direction": [
+        -0.0249,
+        -0.0485
+       ],
+       "passes": false,
+       "detectable": 0.0011783249935604274
+      },
+      "confirmation": {
+       "n": 13477,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": -0.00012623251044430864,
+       "ci95": [
+        -0.0003912325435989372,
+        0.0001458756785488985
+       ],
+       "p": 0.18445388652836792,
+       "direction": [
+        -0.0136,
+        -0.043
+       ],
+       "passes": false,
+       "detectable": 0.0018510235462341886
+      }
+     },
+     "choice": {
+      "1516": 300.0,
+      "1617": "price unchanged",
+      "1718": 3000.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 30.0,
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -0.00021088800121670618,
+      "next_phase": -5.72163443509971e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "negative",
+     "against": "Pinnacle closing price",
+     "feature": "control: C1 line-up value, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19823,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 7.405011998720501e-05,
+       "ci95": [
+        -5.042109778393961e-05,
+        0.00020586537820613263
+       ],
+       "p": 0.870532366908273,
+       "direction": [
+        -0.0209,
+        -0.0225
+       ]
+      },
+      "confirmation": {
+       "n": 13477,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": 7.81318762586101e-05,
+       "ci95": [
+        -0.0001480969491807211,
+        0.0003140519132980816
+       ],
+       "p": 0.7503124218945264,
+       "direction": [
+        -0.0126,
+        -0.0335
+       ]
+      }
+     },
+     "choice": {
+      "1516": 3000.0,
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": 30.0,
+      "2223": 3000.0,
+      "2324": 30.0,
+      "2425": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.00011824582182722752,
+      "next_phase": 8.68955809948049e-05
+     }
+    },
+    {
+     "market": "1x2",
+     "against": "Pinnacle closing price",
+     "feature": "C4 first goalkeeper out",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 18871,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.313239864582568e-05,
+       "ci95": [
+        -3.6847327703520686e-05,
+        0.00017205676796158177
+       ],
+       "p": 0.881029742564359,
+       "direction": [
+        -0.006,
+        0.0161
+       ],
+       "passes": false,
+       "detectable": 0.001237768870083639
+      },
+      "confirmation": {
+       "n": 12576,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": -2.372606822206496e-05,
+       "ci95": [
+        -0.00013160109294390525,
+        8.569377324978433e-05
+       ],
+       "p": 0.33491627093226695,
+       "direction": [
+        0.023,
+        0.0582
+       ],
+       "passes": false,
+       "detectable": 0.0019836390213579962
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 300.0,
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 10000.0,
+      "2425": 30.0
+     },
+     "training_illusion": {
+      "own_data": -7.568942155830924e-05,
+      "next_phase": -3.0801587540690666e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "Pinnacle closing price",
+     "feature": "C5 attackers out",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19797,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 1.4451910564525073e-17,
+       "ci95": [
+        1.2871585083212898e-17,
+        1.6050214288815804e-17
+       ],
+       "p": 1.0,
+       "direction": [
+        0.0247,
+        0.0001
+       ],
+       "passes": false,
+       "detectable": 0.0011798725234807472
+      },
+      "confirmation": {
+       "n": 13413,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": -2.4623903822754315e-05,
+       "ci95": [
+        -0.00016110397001032917,
+        0.0001096673011447538
+       ],
+       "p": 0.36240939765058733,
+       "direction": [
+        0.0158,
+        0.019
+       ],
+       "passes": false,
+       "detectable": 0.0018598556872137597
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": 1000.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -5.6420974743576495e-05,
+      "next_phase": -1.7347680406493107e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "Pinnacle closing price",
+     "feature": "C6 rotation",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 19960,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 0.0002682294216339372,
+       "ci95": [
+        6.798197681282758e-05,
+        0.00046571032718301965
+       ],
+       "p": 0.9977505623594102,
+       "direction": [
+        0.0072,
+        0.0165
+       ],
+       "passes": false,
+       "detectable": 0.0011702372919513203
+      },
+      "confirmation": {
+       "n": 13485,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": 6.184185260245562e-05,
+       "ci95": [
+        -3.062001010546034e-05,
+        0.00015711492737151446
+       ],
+       "p": 0.8962759310172457,
+       "direction": [
+        -0.027,
+        -0.0326
+       ],
+       "passes": false,
+       "detectable": 0.0018499254232553326
+      }
+     },
+     "choice": {
+      "1516": 300.0,
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.83833305388594e-05,
+      "next_phase": 0.00010874886649817094
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average closing price",
+     "feature": "C1 line-up value",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 0,
+       "seasons": []
+      },
+      "confirmation": {
+       "n": 16740,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -0.00023407728339606542,
+       "ci95": [
+        -0.00046638201308796956,
+        2.3684847451673554e-06
+       ],
+       "p": 0.02424393901524619,
+       "direction": [
+        -0.0247
+       ],
+       "passes": false,
+       "detectable": 0.0014902177020667956
+      }
+     },
+     "choice": {
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 300.0,
+      "2425": 30.0,
+      "2526": 30.0
+     },
+     "verdict": "one phase only"
+    },
+    {
+     "market": "ou25",
+     "control": "negative",
+     "against": "average closing price",
+     "feature": "control: C1 line-up value, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 0,
+       "seasons": []
+      },
+      "confirmation": {
+       "n": 16740,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 0.0002209769874345882,
+       "ci95": [
+        5.80316091295834e-05,
+        0.00038888277979908317
+       ],
+       "p": 0.9957510622344414,
+       "direction": [
+        -0.0125
+       ]
+      }
+     },
+     "choice": {
+      "2122": 1000.0,
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": 30.0,
+      "2526": "price unchanged"
+     }
+    },
+    {
+     "market": "ou25",
+     "against": "average closing price",
+     "feature": "C4 first goalkeeper out",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 0,
+       "seasons": []
+      },
+      "confirmation": {
+       "n": 15591,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -2.0563854616720087e-05,
+       "ci95": [
+        -0.0001524513697102918,
+        0.00011778881763220439
+       ],
+       "p": 0.38765308672831794,
+       "direction": [
+        -0.0073
+       ],
+       "passes": false,
+       "detectable": 0.0016000413272143005
+      }
+     },
+     "choice": {
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 3000.0,
+      "2425": "price unchanged",
+      "2526": 3000.0
+     },
+     "verdict": "one phase only"
+    },
+    {
+     "market": "ou25",
+     "against": "average closing price",
+     "feature": "C5 attackers out",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 0,
+       "seasons": []
+      },
+      "confirmation": {
+       "n": 16644,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 2.3931597283225322e-05,
+       "ci95": [
+        -2.4961875599709075e-05,
+        7.582743197888846e-05
+       ],
+       "p": 0.83104223944014,
+       "direction": [
+        0.0053
+       ],
+       "passes": false,
+       "detectable": 0.0014988130456980388
+      }
+     },
+     "choice": {
+      "2122": 10000.0,
+      "2223": "price unchanged",
+      "2324": 10000.0,
+      "2425": 3000.0,
+      "2526": "price unchanged"
+     },
+     "verdict": "one phase only"
+    },
+    {
+     "market": "ou25",
+     "against": "average closing price",
+     "feature": "C6 rotation",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 0,
+       "seasons": []
+      },
+      "confirmation": {
+       "n": 16749,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -4.241817122579246e-05,
+       "ci95": [
+        -0.00011972805473461138,
+        2.7977105533041768e-05
+       ],
+       "p": 0.12921769557610596,
+       "direction": [
+        -0.0014
+       ],
+       "passes": false,
+       "detectable": 0.001489416940270951
+      }
+     },
+     "choice": {
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": 30.0,
+      "2526": 30.0
+     },
+     "verdict": "one phase only"
+    }
+   ]
+  },
+  "D": {
+   "part": "D",
+   "tests": {
+    "discovery": 14,
+    "confirmation": 14
+   },
+   "candidates": [],
+   "rows": [
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D1 rest days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 0.00013399513897546412,
+       "ci95": [
+        -0.0001647511251824849,
+        0.00041613593470777606
+       ],
+       "p": 0.8185453636590853,
+       "direction": [
+        0.0181,
+        0.0144
+       ],
+       "passes": false,
+       "detectable": 0.0012280321124642198
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -0.0002675944059195554,
+       "ci95": [
+        -0.0005452052696664414,
+        8.980611914173424e-06
+       ],
+       "p": 0.029242689327668082,
+       "direction": [
+        0.0374,
+        0.0243
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 1000.0
+     },
+     "training_illusion": {
+      "own_data": -0.0005630029007396612,
+      "next_phase": -0.0002468274883782491
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: D1 rest days, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 2.437023729827635e-05,
+       "ci95": [
+        -4.675123784454956e-05,
+        9.058906406165355e-05
+       ],
+       "p": 0.7625593601599601,
+       "direction": [
+        -0.031,
+        -0.0057
+       ]
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 9.57949116132313e-05,
+       "ci95": [
+        2.8661409443992603e-06,
+        0.0001919623161800497
+       ],
+       "p": 0.9750062484378905,
+       "direction": [
+        0.0005,
+        -0.0002
+       ]
+      }
+     },
+     "choice": {
+      "1516": 10000.0,
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": 300.0,
+      "2324": "price unchanged",
+      "2425": 30.0,
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -8.97423989730033e-05,
+      "next_phase": 1.130220256570738e-05
+     }
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D2 matches in 7 days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 7.977353162611888e-06,
+       "ci95": [
+        -0.00026739495311002066,
+        0.000290816612546866
+       ],
+       "p": 0.5301174706323419,
+       "direction": [
+        0.0227,
+        -0.0041
+       ],
+       "passes": false,
+       "detectable": 0.0012280321124642198
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -0.00011036414582175741,
+       "ci95": [
+        -0.00028371139545772806,
+        7.4044589873605e-05
+       ],
+       "p": 0.11647088227943014,
+       "direction": [
+        -0.0025,
+        -0.0268
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": 300.0,
+      "1617": 30.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 1000.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 3000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00012904820740603702,
+      "next_phase": -0.00017419891153598436
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D3 matches in 14 days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 4.2683452102756204e-05,
+       "ci95": [
+        -0.00022442180803010145,
+        0.0003016211602950476
+       ],
+       "p": 0.6265933516620845,
+       "direction": [
+        -0.0034,
+        -0.0035
+       ],
+       "passes": false,
+       "detectable": 0.0012280321124642198
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -0.00012602207296931683,
+       "ci95": [
+        -0.00035384265735137097,
+        0.00010535042272186828
+       ],
+       "p": 0.13571607098225444,
+       "direction": [
+        -0.0077,
+        -0.0231
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": 10000.0,
+      "1920": 30.0,
+      "2021": 1000.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 3000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00042564855759414294,
+      "next_phase": -0.00018960113327790506
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D4 matches in 30 days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -1.2693661894383207e-05,
+       "ci95": [
+        -0.00020024632306409046,
+        0.00018629041073242047
+       ],
+       "p": 0.4416395901024744,
+       "direction": [
+        0.0149,
+        -0.0122
+       ],
+       "passes": false,
+       "detectable": 0.0012280321124642198
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": -6.033154686645781e-05,
+       "ci95": [
+        -0.00023656666509829074,
+        0.00011970912239546395
+       ],
+       "p": 0.2461884528867783,
+       "direction": [
+        0.0149,
+        -0.0313
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 3000.0,
+      "1718": 30.0,
+      "1819": 300.0,
+      "1920": 3000.0,
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": 3000.0,
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -0.0002014066742567289,
+      "next_phase": -8.663126049857055e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D5 European match before",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.170683967961427e-05,
+       "ci95": [
+        -6.603278962181317e-05,
+        0.00019907936196993505
+       ],
+       "p": 0.8187953011747063,
+       "direction": [
+        -0.0045,
+        -0.0241
+       ],
+       "passes": false,
+       "detectable": 0.0012280321124642198
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 7.312350991444264e-05,
+       "ci95": [
+        2.0520983719331885e-07,
+        0.00015347719355806328
+       ],
+       "p": 0.9667583104223944,
+       "direction": [
+        -0.0033,
+        -0.0001
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": 10000.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.716324584804057e-05,
+      "next_phase": 1.7752748132654588e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D7 tight schedule",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20314,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 0.00010268455231848211,
+       "ci95": [
+        -5.2143083052117055e-05,
+        0.0002659049639567425
+       ],
+       "p": 0.8910272431892027,
+       "direction": [
+        0.0137,
+        -0.0183
+       ],
+       "passes": false,
+       "detectable": 0.0012280321124642198
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 3.387144862122159e-05,
+       "ci95": [
+        -5.651464307022677e-05,
+        0.0001316344391728847
+       ],
+       "p": 0.7688077980504874,
+       "direction": [
+        -0.0431,
+        -0.0371
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": 1000.0,
+      "1617": 300.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 30.0,
+      "2122": "price unchanged",
+      "2223": 10000.0,
+      "2324": "price unchanged",
+      "2425": 30.0,
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -9.669212791833478e-05,
+      "next_phase": 5.034751782705255e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "D8 rotation risk",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20189,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 6.187528005005929e-05,
+       "ci95": [
+        -0.00016917571312549104,
+        0.0002864855091757433
+       ],
+       "p": 0.7085728567858035,
+       "direction": [
+        -0.0074,
+        -0.0087
+       ],
+       "passes": false,
+       "detectable": 0.0012356354615185576
+      },
+      "confirmation": {
+       "n": 16779,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 0.00022063135278579339,
+       "ci95": [
+        6.553838847790332e-05,
+        0.00038944423797220923
+       ],
+       "p": 0.9930017495626093,
+       "direction": [
+        -0.0108,
+        -0.0058
+       ],
+       "passes": false,
+       "detectable": 0.0014867539384109995
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": 100.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": 1000.0,
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.00012100798797793707,
+      "next_phase": 0.00012800945826380632
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D1 rest days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 0.00014573677074520807,
+       "ci95": [
+        -5.4402730698379914e-05,
+        0.0003339918881310248
+       ],
+       "p": 0.9322669332666833,
+       "direction": [
+        -0.0042
+       ],
+       "passes": false,
+       "detectable": 0.0012281530293717093
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 2.171682255105096e-17,
+       "ci95": [
+        2.019013431796535e-17,
+        2.313569218595099e-17
+       ],
+       "p": 1.0,
+       "direction": [
+        -0.0004
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.5977791070455104e-05,
+      "next_phase": 6.712468433685937e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: D1 rest days, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -1.9820740819196355e-06,
+       "ci95": [
+        -6.116709901581023e-05,
+        5.918775854124107e-05
+       ],
+       "p": 0.47588102974256435,
+       "direction": [
+        0.0128
+       ]
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 2.94823916819079e-05,
+       "ci95": [
+        -1.4981565972376615e-05,
+        7.460181064642832e-05
+       ],
+       "p": 0.8962759310172457,
+       "direction": [
+        -0.0068
+       ]
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": 30.0,
+      "1920": "price unchanged",
+      "2021": 3000.0,
+      "2122": 10000.0,
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -3.206494444706443e-05,
+      "next_phase": 5.984252555194547e-05
+     }
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D2 matches in 7 days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 0.0001196860623348536,
+       "ci95": [
+        -0.00016196601074915643,
+        0.0003944496240898121
+       ],
+       "p": 0.8027993001749563,
+       "direction": [
+        0.0252
+       ],
+       "passes": false,
+       "detectable": 0.0012281530293717093
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 0.0001059160763080495,
+       "ci95": [
+        -2.149658435976829e-05,
+        0.00023924862586224081
+       ],
+       "p": 0.9375156210947263,
+       "direction": [
+        -0.0069
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": 30.0,
+      "1617": 1000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": 1000.0,
+      "2223": "price unchanged",
+      "2324": 10000.0,
+      "2425": "price unchanged",
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.00011431541147494703,
+      "next_phase": 0.00012338021446916059
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D3 matches in 14 days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 0.00011065559508667037,
+       "ci95": [
+        -7.84013591330804e-05,
+        0.00030312657276114724
+       ],
+       "p": 0.8772806798300425,
+       "direction": [
+        0.0022
+       ],
+       "passes": false,
+       "detectable": 0.0012281530293717093
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 4.026882134054563e-07,
+       "ci95": [
+        -0.00013913756143817162,
+        0.0001454597372741665
+       ],
+       "p": 0.5096225943514121,
+       "direction": [
+        -0.0082
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 30.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 10000.0,
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -8.486598748464048e-05,
+      "next_phase": 2.977924637288592e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D4 matches in 30 days",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 9.963435270115159e-06,
+       "ci95": [
+        -9.629706237537196e-05,
+        0.00012463696794527148
+       ],
+       "p": 0.5783554111472132,
+       "direction": [
+        0.0221
+       ],
+       "passes": false,
+       "detectable": 0.0012281530293717093
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 8.493237021078384e-06,
+       "ci95": [
+        -7.342220605472289e-05,
+        9.110175817448872e-05
+       ],
+       "p": 0.5903524118970257,
+       "direction": [
+        0.0013
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": 30.0,
+      "1920": 1000.0,
+      "2021": "price unchanged",
+      "2122": 3000.0,
+      "2223": 3000.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged",
+      "2526": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -8.170498973992225e-05,
+      "next_phase": 0.00016021713139566484
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D5 European match before",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 7.165969455409359e-05,
+       "ci95": [
+        -7.866185806698668e-06,
+        0.00016290294839240514
+       ],
+       "p": 0.9415146213446638,
+       "direction": [
+        -0.0
+       ],
+       "passes": false,
+       "detectable": 0.0012281530293717093
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 2.1698346431378157e-05,
+       "ci95": [
+        -6.931325609085384e-05,
+        0.00011852336218996447
+       ],
+       "p": 0.680829792551862,
+       "direction": [
+        0.0031
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 3000.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 10000.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -1.155541200864829e-05,
+      "next_phase": -3.5656131685467014e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D7 tight schedule",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20312,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 1.4369214558254472e-05,
+       "ci95": [
+        -4.0681326089198015e-05,
+        6.813713570280366e-05
+       ],
+       "p": 0.6935766058485379,
+       "direction": [
+        0.0214
+       ],
+       "passes": false,
+       "detectable": 0.0012281530293717093
+      },
+      "confirmation": {
+       "n": 16882,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 1.8705716183230215e-05,
+       "ci95": [
+        -3.8781458919294026e-05,
+        7.728607346876972e-05
+       ],
+       "p": 0.7468132966758311,
+       "direction": [
+        -0.0215
+       ],
+       "passes": false,
+       "detectable": 0.0014776829956520648
+      }
+     },
+     "choice": {
+      "1516": "price unchanged",
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": 1000.0,
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": 30.0
+     },
+     "training_illusion": {
+      "own_data": -6.0759642449915314e-05,
+      "next_phase": 0.00015774498541570907
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "ou25",
+     "against": "average price before the match",
+     "feature": "D8 rotation risk",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 20187,
+       "seasons": [
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 8.599085542206266e-05,
+       "ci95": [
+        -5.059958101781737e-05,
+        0.00023715422763437283
+       ],
+       "p": 0.8790302424393901,
+       "direction": [
+        0.0023
+       ],
+       "passes": false,
+       "detectable": 0.0012357578804477218
+      },
+      "confirmation": {
+       "n": 16779,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+       ],
+       "delta": 3.5025142160006203e-06,
+       "ci95": [
+        -8.208483973067064e-05,
+        9.024252890269304e-05
+       ],
+       "p": 0.5406148462884279,
+       "direction": [
+        0.0164
+       ],
+       "passes": false,
+       "detectable": 0.0014867539384109995
+      }
+     },
+     "choice": {
+      "1516": 1000.0,
+      "1617": 10000.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 300.0,
+      "2324": 30.0,
+      "2425": "price unchanged",
+      "2526": 3000.0
+     },
+     "training_illusion": {
+      "own_data": -1.902461813804591e-05,
+      "next_phase": -2.9094691751300853e-05
+     },
+     "verdict": "not proven"
+    }
+   ]
+  },
+  "E": {
+   "part": "E",
+   "tests": {
+    "discovery": 6,
+    "confirmation": 6
+   },
+   "candidates": [],
+   "rows": [
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "E3 consensus against Bet365",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53401,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 8.423828210851517e-06,
+       "ci95": [
+        -7.725866382515579e-05,
+        9.040494481833018e-05
+       ],
+       "p": 0.5748562859285179,
+       "direction": [
+        -0.0105,
+        -0.0075
+       ],
+       "passes": false,
+       "detectable": 0.00039209430712097736
+      },
+      "confirmation": {
+       "n": 41973,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 4.03437997761631e-06,
+       "ci95": [
+        -2.9137446802130066e-05,
+        3.6862950494869824e-05
+       ],
+       "p": 0.5898525368657835,
+       "direction": [
+        0.0052,
+        0.0199
+       ],
+       "passes": false,
+       "detectable": 0.0004988499295872897
+      }
+     },
+     "choice": {
+      "1415": 1000.0,
+      "1516": 30.0,
+      "1617": 3000.0,
+      "1718": "price unchanged",
+      "1819": 10000.0,
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": "price unchanged",
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": "price unchanged",
+      "2627": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.173758935764684e-05,
+      "next_phase": 3.786400509321233e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "negative",
+     "against": "average price before the match",
+     "feature": "control: E3 consensus against Bet365, shuffled",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53401,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -3.9223122324418455e-08,
+       "ci95": [
+        -5.807657425935756e-05,
+        5.6078018772140717e-05
+       ],
+       "p": 0.4931267183204199,
+       "direction": [
+        -0.01,
+        -0.0209
+       ]
+      },
+      "confirmation": {
+       "n": 41973,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": 2.7625344773947748e-05,
+       "ci95": [
+        -3.17794415098966e-05,
+        8.559099702725565e-05
+       ],
+       "p": 0.8167958010497376,
+       "direction": [
+        -0.0002,
+        -0.012
+       ]
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 10000.0,
+      "1617": 3000.0,
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": 10000.0,
+      "2021": "price unchanged",
+      "2122": "price unchanged",
+      "2223": 10000.0,
+      "2324": 30.0,
+      "2425": 10000.0,
+      "2526": "price unchanged",
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -5.104685788867954e-05,
+      "next_phase": -1.8401736790643015e-05
+     }
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "E3 Pinnacle against consensus",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 52708,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -3.495998637739128e-05,
+       "ci95": [
+        -0.00022812417239652684,
+        0.00016826290157795557
+       ],
+       "p": 0.3631592101974506,
+       "direction": [
+        0.0334,
+        -0.0121
+       ],
+       "passes": false,
+       "detectable": 0.00039724952748287375
+      },
+      "confirmation": {
+       "n": 31050,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": -9.418461621715023e-05,
+       "ci95": [
+        -0.00029054634508306665,
+        0.00010575259156528974
+       ],
+       "p": 0.16520869782554362,
+       "direction": [
+        0.0157,
+        0.0052
+       ],
+       "passes": false,
+       "detectable": 0.0006743390690681903
+      }
+     },
+     "choice": {
+      "1415": 1000.0,
+      "1516": 300.0,
+      "1617": 3000.0,
+      "1718": 300.0,
+      "1819": 3000.0,
+      "1920": 30.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": "price unchanged",
+      "2425": 3000.0
+     },
+     "training_illusion": {
+      "own_data": -0.00023975550022133446,
+      "next_phase": -4.881622073209725e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "E4 bookmaker disagreement",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 53393,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -4.190823218355857e-06,
+       "ci95": [
+        -3.4460363120001263e-05,
+        2.783843606451293e-05
+       ],
+       "p": 0.3994001499625094,
+       "direction": [
+        -0.0128,
+        -0.0291
+       ],
+       "passes": false,
+       "detectable": 0.0003921530555422492
+      },
+      "confirmation": {
+       "n": 38460,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -0.00014856395488385853,
+       "ci95": [
+        -0.00023119707897017688,
+        -6.222856949994453e-05
+       ],
+       "p": 0.0004998750312421895,
+       "direction": [
+        -0.0378,
+        -0.0813
+       ],
+       "passes": true,
+       "detectable": 0.0005444157070870336
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": "price unchanged",
+      "1617": 10000.0,
+      "1718": 30.0,
+      "1819": 30.0,
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 30.0,
+      "2526": 30.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -4.850584174680899e-05,
+      "next_phase": -0.00016112125124812147
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "average price before the match",
+     "feature": "E7 best price against average",
+     "columns": 3,
+     "phases": {
+      "discovery": {
+       "n": 53486,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -5.105061106667157e-05,
+       "ci95": [
+        -0.0001809719290972999,
+        7.684658498832089e-05
+       ],
+       "p": 0.23119220194951262,
+       "direction": [
+        -0.0196,
+        -0.0241
+       ],
+       "passes": false,
+       "detectable": 0.0003914711904903584
+      },
+      "confirmation": {
+       "n": 42021,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526",
+        "2627"
+       ],
+       "delta": -4.0214925705941e-05,
+       "ci95": [
+        -0.0001623182400499755,
+        8.164130495262369e-05
+       ],
+       "p": 0.27218195451137217,
+       "direction": [
+        0.006,
+        0.017
+       ],
+       "passes": false,
+       "detectable": 0.0004982801002966924
+      }
+     },
+     "choice": {
+      "1415": 3000.0,
+      "1516": 30.0,
+      "1617": 30.0,
+      "1718": 10000.0,
+      "1819": 30.0,
+      "1920": 10000.0,
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 1000.0,
+      "2324": "price unchanged",
+      "2425": 3000.0,
+      "2526": 3000.0,
+      "2627": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.00018939473099436216,
+      "next_phase": -2.886153365529204e-06
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "Pinnacle closing price",
+     "feature": "E5 price movement",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 52048,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 5.968074904795993e-05,
+       "ci95": [
+        4.526042096969127e-06,
+        0.00011906587952475079
+       ],
+       "p": 0.9767558110472382,
+       "direction": [
+        -0.0137,
+        0.023
+       ],
+       "passes": false,
+       "detectable": 0.00040228689084243987
+      },
+      "confirmation": {
+       "n": 31049,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": 1.4159079468031486e-05,
+       "ci95": [
+        -3.8734416421038235e-05,
+        6.58531386821482e-05
+       ],
+       "p": 0.6968257935516121,
+       "direction": [
+        0.0258,
+        0.0111
+       ],
+       "passes": false,
+       "detectable": 0.0006743607876120748
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 1000.0,
+      "1617": "price unchanged",
+      "1718": 30.0,
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": 30.0,
+      "2223": 10000.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -3.5982229424474036e-05,
+      "next_phase": 4.0502685664896205e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "against": "Pinnacle closing price",
+     "feature": "E6 sudden price change",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 52048,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": 1.8544159094534656e-05,
+       "ci95": [
+        -1.564047075539164e-05,
+        5.657908684187683e-05
+       ],
+       "p": 0.8447888027993001,
+       "direction": [
+        -0.0054,
+        0.0409
+       ],
+       "passes": false,
+       "detectable": 0.00040228689084243987
+      },
+      "confirmation": {
+       "n": 31049,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": 6.620354840885176e-06,
+       "ci95": [
+        -4.4584055705692275e-05,
+        5.6057046073017115e-05
+       ],
+       "p": 0.5986003499125219,
+       "direction": [
+        0.0326,
+        0.026
+       ],
+       "passes": false,
+       "detectable": 0.0006743607876120748
+      }
+     },
+     "choice": {
+      "1415": "price unchanged",
+      "1516": 1000.0,
+      "1617": "price unchanged",
+      "1718": "price unchanged",
+      "1819": "price unchanged",
+      "1920": "price unchanged",
+      "2021": "price unchanged",
+      "2122": 1000.0,
+      "2223": 3000.0,
+      "2324": "price unchanged",
+      "2425": "price unchanged"
+     },
+     "training_illusion": {
+      "own_data": -4.9351591367210486e-05,
+      "next_phase": 2.6920993631427747e-05
+     },
+     "verdict": "not proven"
+    },
+    {
+     "market": "1x2",
+     "control": "positive",
+     "against": "Pinnacle price before the match",
+     "feature": "control: movement against the price before it",
+     "columns": 2,
+     "phases": {
+      "discovery": {
+       "n": 52048,
+       "seasons": [
+        "1415",
+        "1516",
+        "1617",
+        "1718",
+        "1819",
+        "1920",
+        "2021"
+       ],
+       "delta": -0.0028467193170614445,
+       "ci95": [
+        -0.0034900618836334455,
+        -0.0022080965276831785
+       ],
+       "p": 0.00024993751562109475,
+       "direction": [
+        0.1001,
+        0.0233
+       ]
+      },
+      "confirmation": {
+       "n": 31049,
+       "seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425"
+       ],
+       "delta": -0.0035836571099316567,
+       "ci95": [
+        -0.004527335274239059,
+        -0.0026138603925476766
+       ],
+       "p": 0.00024993751562109475,
+       "direction": [
+        0.1523,
+        0.011
+       ]
+      }
+     },
+     "choice": {
+      "1415": 30.0,
+      "1516": 100.0,
+      "1617": 30.0,
+      "1718": 100.0,
+      "1819": 100.0,
+      "1920": 3000.0,
+      "2021": 30.0,
+      "2122": 1000.0,
+      "2223": 30.0,
+      "2324": 30.0,
+      "2425": 30.0
+     },
+     "training_illusion": {
+      "own_data": -0.0030168035029103047,
+      "next_phase": -0.0036331323009154725
+     }
+    }
+   ]
+  }
+ }
+}

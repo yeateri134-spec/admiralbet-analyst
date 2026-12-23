@@ -28,6 +28,13 @@ statistički dokazan.
 | H8 | kretanje do zatvarajuće cene može da se predvidi i to vredi novca | delimično: CLV da, prinos nije dokazan | objašnjeno 1–5% kretanja |
 | H9 | ispravka favorita i autsajdera popravlja tržište | nije potvrđeno | 1X2 −0,0000 / −0,0002 |
 
+### Pojedinačne osobine preko tržišne cene (0.5.2, 23.12.2026)
+
+32 osobine iz pet grupa (snaga tima, xG i šutevi, sastavi i izostanci, raspored, tržište) ispitane su zasebno, na 1X2 i na
+2,5 gola. Protokol je zapisan i objavljen pre pokretanja. **Nijedna nije prošla obe faze i nijedna ne ulazi u predloge.**
+Kontrole su se ponašale kako treba. Ceo protokol, svi rezultati i spisak osobina za koje nema podataka su u
+`QUANT_RESEARCH_A_E.md`.
+
 ### Modeli bez tržišne cene prema tržištu (1X2, potvrda, manji log loss je bolji)
 
 | Model | Log loss | Razlika prema tržištu |
@@ -47,7 +54,7 @@ i Random Forest su ispitani, ostaju samo u istraživanju i nisu zavisnost aplika
 | Tržišta golova iz cena 1X2 i O/U 2,5 (`market_goals.py`) | da, za prikaz i proveru kombinacija | H5; koristi se samo kad postoje obe cene, i kaže se da potiče od tržišta, a ne od modela |
 | Očekivana zatvarajuća cena (`closing_model.py`, closing-1) | da, za prikaz i treću **papirnu** strategiju | log loss 0,99750 → 0,99727 na 41.972 meča; objašnjava oko 0,5% kretanja. Premalo za preporuku |
 | Dinamički Dixon-Coles, napredni Elo, ansambl | ne | bolji od starog modela, ali lošiji od tržišta. Ostaju CANDIDATE |
-| Kontekst (postave, vrednost ekipe, umor) | ne | H6 i H7 nisu potvrđeni |
+| Kontekst (postave, izostanci, vrednost ekipe, umor) | ne | H6 i H7 nisu potvrđeni, ni osobine C i D u 0.5.2 |
 | Vremenska prognoza | ne | direktiva traži statistički dokaz; nije ispitano u 0.5.0, pa dokaza nema i ne uvodi se |
 
 ### Papirna pravila na istorijskim cenama (nije novac, nisu AdmiralBet cene)
