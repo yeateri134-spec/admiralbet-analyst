@@ -249,5 +249,18 @@ Redosled prati direktivu. Posle svake faze idu testovi i kratak izveštaj.
 | Novo: migracija v13 | poreklo starih referentnih cena se posle nadogradnje nije prepoznavalo zbog pogrešnog imena izvora | `backend/tests/test_odds_quality.py` |
 | D2 | tekst o Pinnacle kvotama ispravljen prema merenju | `documentation/RISKS_AND_LIMITATIONS.md` |
 
+### Stanje posle faze 9
+
+Pregledani su svi nalazi V1–V23 i D1–D5. Svaki ima ispravku i test.
+
+| Nalaz | Šta je urađeno | Provera |
+|---|---|---|
+| V20, V21 | ispravke iz faze 2 su dobile svoj test: cene iz The Odds API se arhiviraju sa svojim vremenom, cena iz fajla nikad nije mlađa od fajla | `backend/tests/test_odds_quality.py`, `backend/tests/test_quant_feed.py` |
+| Novo: restore i budući test | vraćanje starijeg backupa je brisalo ocenu budućeg testa, pa je druga ocena bila moguća. Rezultat sada ostaje | `backend/tests/test_negative_cases.py` |
+| Novo: restore i papirna evidencija | opklade koje backup nema se imenuju. Dok nedostaju, evidencija ne može da prođe proveru; vraća ih sigurnosna kopija | isti fajl |
+| Novo: dupliran meč u evidenciji učinka | selekcija istog meča sa dva zapisa broji se jednom | isti fajl |
+| Novo: potvrdni podaci i izbor modela | drugačiji rezultati u potvrdi ne menjaju nijedan izbor ni prognozu pre nje | isti fajl |
+| Novo: tvrdnja bez merenja | pisalo je da je AdmiralBet marža „obično veća“, a nije izmerena | `documentation/RISKS_AND_LIMITATIONS.md` |
+
 **Pravila izmena:** postojeća baza i rezultati se ne brišu; nijedan prag se ne spušta; svaka izmena ima test; nema novih zavisnosti; nema plaćenih izvora bez
 odobrenja vlasnika.

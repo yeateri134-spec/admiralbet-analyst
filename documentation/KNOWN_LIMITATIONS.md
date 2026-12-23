@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 22.12.2026, verzija 0.5.1)
+# Poznata ograničenja (stanje 23.12.2026, verzija 0.5.2)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -12,8 +12,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    * Walk-forward backtest sa podrazumevanim filterom zato **ne postavlja nijednu opkladu**.
    * U 29 manje efikasnih liga posle Holm korekcije nema nijedne lige sa prednošću.
    * Zato je očekivani rezultat analize **NO BET**.
-2. **Nema istorijskih AdmiralBet kvota.** Backtest koristi Bet365 i Pinnacle cene kao zamenu. AdmiralBet marža je
-   obično veća, pa je backtest optimističan za AdmiralBet.
+2. **Nema istorijskih AdmiralBet kvota.** Backtest koristi Bet365 i Pinnacle cene kao zamenu. AdmiralBet marža
+   **nije izmerena**, jer nijedna njihova cena nije sačuvana. Ako je veća, stvarno stanje je lošije od backtesta.
 3. **Paper trading tek treba da skupi uzorak.** Status je „NOT VALIDATED“ dok ne važi sve: ≥ 500 rešenih opklada,
    pozitivan CLV (pokriven na ≥ 80% opklada), yield sa 95% CI iznad nule, bez koncentracije u jednoj ligi, stabilno
    kroz vreme i bolje od tržišnog benchmarka. Ispod 30 stavki aplikacija prikazuje „Insufficient Data“. Do tada je
@@ -260,3 +260,7 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
       test mečeva.
     * „Kvalifikovana, još važi“ se proverava pri svakom otvaranju table prema poslednjoj sačuvanoj ceni. Ako cenu niste osvežili, aplikacija
       ne zna da je na sajtu već promenjena.
+    * Ako je isti meč upisan dvaput, a opklada je vezana za jedan zapis dok nove cene stižu na drugi, zatvarajuća cena te opklade može da
+      izostane. Tada nema CLV-a; nikad se ne izmišlja.
+28. **Vraćanje backupa (0.5.2).** Vraća celu bazu na staro stanje. Ostaju samo rezultati budućeg testa i spisak papirnih opklada kojih u
+    backupu nema. Ko ručno obriše ili izmeni samu datoteku baze, može da zaobiđe i to.

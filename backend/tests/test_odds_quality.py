@@ -378,6 +378,28 @@ def test_reference_age_is_the_time_the_service_gives(db):                       
     assert the_odds_api.as_of(the_odds_api.normalize_event(raw), iso(NOW)) == iso(NOW)
 
 
+def test_prices_of_the_odds_api_are_archived_with_their_own_time(db, monkeypatch):                     # V20
+    eid = add_event(db)
+    snap(db, eid)
+    at = {b: NOW - timedelta(hours=h) for b, h in (("bet365", 2), ("Unibet", 3), ("AdmiralBet", 1))}
+    raw = {"id": "r1", "home_team": "Arsenal", "away_team": "Chelsea", "commence_time": iso(START), "bookmakers": [
+        {"key": b, "title": b, "last_update": iso(t), "markets": [{"key": "h2h", "last_update": iso(t), "outcomes": [
+            {"name": "Arsenal", "price": 2.0}, {"name": "Chelsea", "price": 3.9}, {"name": "Draw", "price": 3.5}]}]} for b, t in at.items()]}
+    monkeypatch.setattr(P.secrets_mod, "get_secret", lambda name: "simulated")
+    monkeypatch.setattr(the_odds_api.TheOddsAPI, "odds", lambda self, sk, regions, markets: {
+        "events": [the_odds_api.normalize_event(raw)], "discarded": 0, "quota": None})
+    settings = {**db.get_settings(), "providers.the_odds_api.enabled": True, "providers.the_odds_api.sport_keys": ["soccer_epl"]}
+    ctx = NS(db=db, settings=settings, get=lambda k: [NS(event_id=eid)], check=lambda: None, meter=NS(child=lambda n: None))
+    _, _, info = P._live_reference(ctx, [ev(db, eid)])
+    rows = db.query("SELECT bookmaker, last_seen_at, response_id, origin FROM market_odds WHERE provider='the_odds_api'")
+    assert info["archived_prices"] == len(rows) == 6
+    assert {(r["bookmaker"], r["last_seen_at"]) for r in rows} == {("bet365", iso(at["bet365"])), ("unibet", iso(at["Unibet"]))}
+    assert {r["response_id"] for r in rows} == {"r1"} and {r["origin"] for r in rows} == {"feed"}
+    assert db.one("SELECT COUNT(*) n FROM odds_snapshots WHERE event_id=?", (eid,))["n"] == 3   # and never as an AdmiralBet price
+    P._live_reference(ctx, [ev(db, eid)])                                                       # the stored answer is used again, nothing twice
+    assert db.one("SELECT COUNT(*) n FROM market_odds WHERE provider='the_odds_api'")["n"] == 6
+
+
 def test_research_mode_refuses_a_reference_of_unknown_age():                                         # V16
     def pool(age):
         gates = {g: {"status": "fail" if g == "ev_threshold" else "pass", "detail": []} for g in GATES}

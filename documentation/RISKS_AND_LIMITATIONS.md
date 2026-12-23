@@ -7,7 +7,8 @@
 3. **Nedostajuće informacije** (povrede, sastavi, motivacija, xG). Delimično ublaženo pravilom „velika razlika
    model↔tržište = odbaci“ i nižim data quality. Korisnik treba ručno da proveri vesti pre igranja.
 4. **Mapiranje imena.** Pogrešno mapiranje = pogrešna statistika. Prihvata se samo jednoznačno poklapanje.
-5. **Marža AdmiralBet-a** je obično veća od Bet365/Pinnacle; backtest sa Bet365 kvotama je zato optimističan.
+5. **Marža AdmiralBet-a nije izmerena** (nijedna njihova cena nije sačuvana). Ako je veća od Bet365/Pinnacle, backtest sa
+   Bet365 kvotama je previše optimističan.
 6. **Mali uzorci.** Live statistika se ne prikazuje ispod 30 rešenih predikcija, a tvrdnje o profitabilnosti ne
    ispod 500 opklada i bez 95% CI iznad nule.
 7. **Model drift.** Retrening samo kroz kontrolisani walk-forward + registry gate; nikad automatski posle par tiketa.

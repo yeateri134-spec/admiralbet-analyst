@@ -425,6 +425,8 @@ def test_the_same_match_from_two_sources_is_one_event(db, svc):
     svc.start = start = start.replace(second=0, minute=0)
     d = discovery.discover_football(db, ["E0"], fd=_FD(_csv(start)), now=NOW, log=lambda m: None)
     assert d["new_events"] == 1 and d["new_prices"] == 12
+    # a price from the file is never younger than the file: its time is the time of publication, not of the download (V21)
+    assert db.query("SELECT DISTINCT last_seen_at, origin FROM market_odds") == [{"last_seen_at": archive.iso(NOW - timedelta(hours=1)), "origin": "file"}]
     again = discovery.discover_football(db, ["E0"], fd=_FD(_csv(start)), now=NOW, log=lambda m: None)
     assert again["new_events"] == 0 and again["new_prices"] == 0
     connect(db)
