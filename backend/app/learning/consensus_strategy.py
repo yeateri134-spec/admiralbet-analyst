@@ -23,6 +23,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+from ..data_collection import odds_quality
 from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, dt
 from ..db import Database
 from ..probability_engine.football import closing_model
@@ -88,17 +89,20 @@ def evaluate(db: Database, event: dict, now: datetime | None = None, reference: 
              strategy: str = CONSENSUS_PRICE, extra: dict | None = None) -> dict:
     """{"bet": row or None, "reason": why not, "best": the closest selection}. Reads only stored prices."""
     now = now or datetime.now(timezone.utc)
-    rows = {r["selection"]: r for r in db.query(
-        "SELECT o.selection, o.odds, COALESCE(o.last_seen_at, o.captured_at) seen, o.source, o.id FROM odds_snapshots o "
-        "WHERE o.event_id=? AND o.market='1X2' AND o.withdrawn_at IS NULL AND o.id = (SELECT i.id FROM odds_snapshots i "
-        "WHERE i.event_id=o.event_id AND i.market='1X2' AND i.selection=o.selection ORDER BY i.captured_at DESC, i.id "
-        "DESC LIMIT 1)", (event["id"],))}
+    ref = reference or consensus(db, event["id"], now=now)
+    q = odds_quality.assess(db, event, now=now, max_age_h=rule["max_price_age_hours"], reference=ref)
+    rows = {p.selection: {"odds": p.odds, "seen": p.seen_at, "source": p.source, "id": p.snapshot_id, "status": p.status, "why": p.reasons}
+            for p in q.prices.values() if p.market == "1X2" and p.availability != "withdrawn"}
     if set(rows) != {"1", "X", "2"}:
         return {"bet": None, "best": None, "reason": "no complete AdmiralBet 1X2 price"}
     seen = min(dt(r["seen"]) for r in rows.values())
     if now - seen > timedelta(hours=rule["max_price_age_hours"]):
         return {"bet": None, "best": None, "reason": "AdmiralBet price older than the rule allows"}
-    ref = reference or consensus(db, event["id"], now=now)
+    bad = next((r for r in rows.values() if r["status"] not in odds_quality.USABLE), None)
+    if bad:
+        return {"bet": None, "best": None, "reason": f"AdmiralBet price {bad['status']}: {'; '.join(bad['why'])}"}
+    if not q.markets[("1X2", None)].comparable:
+        return {"bet": None, "best": None, "reason": "AdmiralBet 1X2 prices were not seen together or contradict each other"}
     probs = {s: ((ref or {}).get("consensus") or {}).get(("1X2", s, None)) for s in ("1", "X", "2")}
     if not all(probs.values()) or min(p["n_books"] for p in probs.values()) < rule["min_books"]:
         return {"bet": None, "best": None, "reason": f"fewer than {rule['min_books']} other bookmakers"}
@@ -126,6 +130,7 @@ def evaluate(db: Database, event: dict, now: datetime | None = None, reference: 
            "context_json": json.dumps({**(extra or {}), "rule": rule, "books": ref["books"], "consensus_as_of": ref["as_of"],
                                        "consensus_source": ref.get("source"), "spread": round(probs[s]["spread"], 5),
                                        "admiralbet_seen": seen.isoformat(), "admiralbet_source": rows[s]["source"],
+                                       "admiralbet_status": rows[s]["status"], "snapshot_ids": {k: r["id"] for k, r in rows.items()},
                                        "admiralbet_1x2": {k: r["odds"] for k, r in rows.items()}}, sort_keys=True)}
     return {"bet": row, "best": best, "reason": None}
 

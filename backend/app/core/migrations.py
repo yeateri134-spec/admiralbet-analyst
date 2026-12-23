@@ -531,8 +531,61 @@ def _m12(conn: sqlite3.Connection) -> None:
                  "BEGIN SELECT RAISE(ABORT, 'the name of a source cannot be changed'); END")
 
 
+def _m13(conn: sqlite3.Connection) -> None:
+    """0.5.2 odds data quality (data_collection/odds_quality.py). Only additions; no stored price or result changes.
+
+    * origin: how a price got here: feed (answer of an API), file (published data file), manual (typed or pasted by the
+      user), simulated (test data), unknown. Set once at insert; existing rows get it from the source they already name;
+    * response_id: the provider's own id of the record the price came from, or the import it belongs to;
+    * events.duplicate_of: the same real match stored twice. The row stays, but only one of them is analysed and counted;
+    * event_start_history: every change of a kick-off time, written by a trigger;
+    * price_checks: what the user really saw at AdmiralBet for a stored price (published against available)."""
+    for t in ("odds_snapshots", "market_odds"):
+        _add_column(conn, t, "origin", "TEXT NOT NULL DEFAULT 'unknown' CHECK (origin IN "
+                                       "('feed','file','manual','simulated','unknown'))")
+        _add_column(conn, t, "response_id", "TEXT")
+    _add_column(conn, "events", "duplicate_of", "INTEGER REFERENCES events(id)")
+    _add_column(conn, "import_log", "simulated", "INTEGER NOT NULL DEFAULT 0")
+    conn.execute("UPDATE odds_snapshots SET origin='manual', response_id=CASE WHEN import_id IS NULL THEN NULL ELSE 'import:' || "
+                 "import_id END WHERE source='admiralbet_manual' OR import_id IS NOT NULL")
+    conn.execute("UPDATE odds_snapshots SET origin='feed' WHERE origin='unknown' AND provider='oddspapi'")
+    conn.execute("UPDATE market_odds SET origin='feed' WHERE provider IN ('oddspapi','the_odds_api')")
+    conn.execute("UPDATE market_odds SET origin='file' WHERE provider='football-data.co.uk'")
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS event_start_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        changed_at TEXT NOT NULL,
+        old_start TEXT NOT NULL,
+        new_start TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS price_checks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        snapshot_id INTEGER NOT NULL REFERENCES odds_snapshots(id),
+        event_id INTEGER NOT NULL REFERENCES events(id),
+        checked_at TEXT NOT NULL,
+        published_odds REAL NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('same','changed','not_available')),
+        actual_odds REAL,                     -- NULL when the selection was not on offer
+        note TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ix_price_checks ON price_checks(snapshot_id, id);
+    CREATE INDEX IF NOT EXISTS ix_events_duplicate ON events(duplicate_of)
+    """)
+    conn.execute("CREATE TRIGGER IF NOT EXISTS events_start_history AFTER UPDATE OF start_time ON events "
+                 "WHEN OLD.start_time <> NEW.start_time BEGIN INSERT INTO event_start_history(event_id, changed_at, old_start, "
+                 "new_start) VALUES (OLD.id, strftime('%Y-%m-%dT%H:%M:%S+00:00','now'), OLD.start_time, NEW.start_time); END")
+    for t in ("odds_snapshots", "market_odds"):
+        conn.execute(f"CREATE TRIGGER IF NOT EXISTS {t}_quality_immutable BEFORE UPDATE OF origin, response_id ON {t} "
+                     f"BEGIN SELECT RAISE(ABORT, 'the origin of a price cannot be changed'); END")
+    for t in ("price_checks", "event_start_history"):
+        for op in ("UPDATE", "DELETE"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
+                         f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END")
+
+
 MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10),
-              (11, _m11), (12, _m12)]
+              (11, _m11), (12, _m12), (13, _m13)]
 LATEST = MIGRATIONS[-1][0]
 
 

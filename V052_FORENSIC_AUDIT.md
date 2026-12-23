@@ -172,6 +172,7 @@ mogle da naprave *lažnu* prednost. Zato se rešavaju prve.
 | V20 | `backend/app/agents/pipeline.py`, `_live_reference` | cene iz The Odds API ne ulaze u arhivu kvota | nema istorije ni kretanja iz tog izvora | arhivirati uz broj odgovora i pravo vreme | odgovor završava u arhivi | iz koda |
 | V21 | `backend/app/data_collection/discovery.py`, `discover_football` | vreme cene je vreme objave fajla; izvor kaže da su cene skupljene ranije | stvarna starost je veća od prikazane | označiti kao „najviše toliko sveže“, status UNVERIFIED za vreme | status referentnih cena iz fajla | iz koda |
 | V22 | `backend/app/research/quant/context.py`, `club_context` | `europe_after` koristi sledeći odigran meč iz istorije | odložen meč se tada nije znao; mali rizik curenja | u budući skup ne ulazi osobina koja zavisi od budućeg rasporeda | test curenja: promena budućih redova ne menja osobine | iz koda |
+| V23 | `backend/app/odds_monitor/monitor.py`, `check_value_changes` | poslednja kvota se čita i kad je povučena iz ponude | povučena kvota se vodi kao sadašnja, a obaveštenje izostane | povučena kvota znači da vrednosti više nema | obaveštenje „Selection withdrawn from the offer“ | iz koda, nađeno tokom faze 2 |
 
 ## 5. Dokumentacija prema kodu
 

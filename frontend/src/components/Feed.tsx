@@ -16,9 +16,22 @@ export function FeedBanner({ feed, link }: { feed: any; link?: boolean }) {
     </div>);
 }
 
+/** The six data statuses of a price (backend: odds_quality). The last three keys are stored in older analyses. */
+export const PRICE_STATUS: Record<string, { kind: "good" | "warn" | "bad" | "info"; text: string }> = {
+  VERIFIED: { kind: "good", text: "AdmiralBet price, verified" },
+  MANUAL: { kind: "good", text: "AdmiralBet price, entered by you" },
+  UNVERIFIED: { kind: "warn", text: "price not verified" },
+  STALE: { kind: "warn", text: "price is old" },
+  SIMULATED: { kind: "bad", text: "SIMULATED, not a real price" },
+  MISSING: { kind: "warn", text: "AdmiralBet price missing" },
+  PRICED: { kind: "good", text: "AdmiralBet price" },
+  "ADMIRALBET PRICE STALE": { kind: "warn", text: "price is old" },
+  "ADMIRALBET PRICE MISSING": { kind: "warn", text: "AdmiralBet price missing" },
+};
+
 export function PriceBadge({ status }: { status: string }) {
-  return status === "PRICED" ? <Badge kind="good">AdmiralBet price</Badge>
-    : <Badge kind="warn">{status === "ADMIRALBET PRICE STALE" ? "price is old" : "AdmiralBet price missing"}</Badge>;
+  const s = PRICE_STATUS[status] ?? PRICE_STATUS.MISSING;
+  return <Badge kind={s.kind}>{s.text}</Badge>;
 }
 
 /** Model next to the other bookmakers' consensus. Information, never a recommendation. */

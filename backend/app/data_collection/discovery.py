@@ -13,6 +13,7 @@ import pandas as pd
 
 from ..db import Database
 from .archive import iso, resolve_event, store_market
+from .odds_quality import mark_duplicates
 from .sports_data.football_data_uk import BASE, FootballDataUK, current_season_start, read_raw, season_code
 from .sports_data.names import LEAGUES, league_name
 
@@ -104,9 +105,10 @@ def discover_football(db: Database, leagues: list[str], *, fd: FootballDataUK | 
             out["moved"].append({"event_id": r["event_id"], "match": f"{f['home']} - {f['away']}", **r["moved"]})
         for book, prices in f["prices"].items():
             s = store_market(db, r["event_id"], provider=SOURCE, bookmaker=book, prices=prices, seen_at=seen_at,
-                             source_ts=published)
+                             source_ts=published, origin="file")
             out["new_prices"] += s["new"]
             out["unchanged_prices"] += s["unchanged"]
+    out["duplicates"] = mark_duplicates(db, now)
     log(f"fixtures: {out['fixtures']} upcoming in the chosen leagues ({out['new_events']} new), "
         f"{out['new_prices']} new reference prices; file published {published or 'at an unknown time'}")
     return out

@@ -53,8 +53,11 @@ def _leg(db: Database, s: dict) -> dict:
         raise CheckError("only lines ending in .5 can be checked")
     src = "entered by you"
     if odds is None:
-        odds = next((o.odds for o in latest_odds(db, eid) if o.market == market and o.selection == sel and o.line == line), None)
-        src = "AdmiralBet, last stored price"
+        o = next((o for o in latest_odds(db, eid) if (o.market, o.selection, o.line) == (market, sel, line)), None)
+        if o and o.status == "SIMULATED":
+            raise CheckError(f"the stored price for {ev['home']} - {ev['away']} is simulated test data, not an AdmiralBet price: enter the odds")
+        odds = o and o.odds
+        src = "AdmiralBet, last stored price" + ("" if not o or o.status in ("VERIFIED", "MANUAL") else f" ({o.status}: {o.reason})")
     if odds is None:
         raise CheckError(f"no AdmiralBet price is stored for {ev['home']} - {ev['away']}, {selection_label(market, sel, line)}: enter the odds")
     if not 1 < odds <= 1000:

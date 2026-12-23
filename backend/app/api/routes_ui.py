@@ -16,6 +16,7 @@ from ..agents import llm_explainer
 from ..config import CONFIG
 from ..core.pdf import Report
 from ..data_collection.admiralbet.providers import MODELLED_SPORTS, OTHER_SPORTS
+from ..data_collection import odds_quality
 from ..data_collection.archive import consensus
 from ..data_collection.store import upcoming_events
 from ..db import get_db, utcnow
@@ -174,7 +175,7 @@ def odds_intel(hours: int = 72):
     db = get_db()
     out, margins, with_ref, with_ab = [], [], 0, 0
     for e in upcoming_events(db, hours, sport="football"):
-        snaps = db.query("SELECT market, selection, line, odds, captured_at FROM odds_snapshots WHERE event_id=? "
+        snaps = db.query("SELECT market, selection, line, odds, captured_at FROM odds_snapshots WHERE event_id=? AND origin<>'simulated' "
                          "ORDER BY captured_at, id", (e["id"],))
         sel: dict[tuple, dict] = {}
         for s in snaps:
@@ -183,6 +184,13 @@ def odds_intel(hours: int = 72):
                                    "first_seen": s["captured_at"], "n": 0})
             d.update(current=s["odds"], last_seen=s["captured_at"])
             d["n"] += 1
+        q = odds_quality.assess(db, e, reference=consensus(db, e["id"]))
+        for k, p in q.prices.items():
+            if k not in sel:                       # simulated prices have no history here, but they are shown as what they are
+                sel[k] = {"market": k[0], "selection": k[1], "line": k[2], "opening": p.odds, "current": p.odds,
+                          "first_seen": p.captured_at, "last_seen": p.seen_at, "n": 1}
+            sel[k].update(status=p.status, origin=p.origin, age_hours=round(p.age_hours, 1), availability=p.availability,
+                          reasons=p.reasons, snapshot_id=p.snapshot_id, last_seen=p.seen_at)
         ref = for_event(db, e["id"], "reference_odds")
         cons = {}
         if ref:
@@ -193,7 +201,7 @@ def odds_intel(hours: int = 72):
             c = consensus(db, e["id"])
             with_ref += bool(c)
             cons = {k: (v["prob"], v["n_books"]) for k, v in (c or {}).get("consensus", {}).items()}
-        with_ab += bool(sel)
+        with_ab += q.status in odds_quality.USABLE
         mk: dict[tuple, list] = {}
         for d in sel.values():
             d["movement_pct"] = round((d["current"] / d["opening"] - 1) * 100, 2)
@@ -207,18 +215,51 @@ def odds_intel(hours: int = 72):
         for (m, ln), ds in mk.items():
             need = MARKETS.get(m, {}).get("selections", [])
             complete = m in COMPLETE_MARKETS and {d["selection"] for d in ds} >= set(need) and len(need) > 0
+            mq = q.markets.get((m, ln))
+            complete = complete and bool(mq and mq.comparable)     # prices seen apart or contradicting each other have no margin
             margin = (sum(1 / d["current"] for d in ds if d["selection"] in need) - 1) if complete else None
             if margin is not None:
                 margins.append(margin)
-            markets.append({"market": m, "line": ln, "margin": margin, "selections": ds})
+            markets.append({"market": m, "line": ln, "margin": margin, "selections": ds, "problems": mq.problems if mq else []})
         out.append({"id": e["id"], "label": e["label"], "sport": e["sport"], "league": e["league"],
-                    "start_time": e["start_time"], "markets": markets,
+                    "start_time": e["start_time"], "markets": markets, "price_status": q.status, "issues": q.issues,
                     "reference": ref[0]["payload"]["books"] if ref else None,
                     "reference_collected_at": ref[0]["collected_at"] if ref else None,
                     "market_move": market_moves(db, e["id"]), "expected_close": expected_close(db, e["id"])})
     return {"events": out, "summary": {"events": len(out), "with_admiralbet": with_ab, "with_reference": with_ref,
                                        "avg_margin": float(np.mean(margins)) if margins else None,
                                        "markets_with_margin": len(margins)}}
+
+
+@router.get("/api/odds/quality")
+def odds_quality_overview(hours: int = 72):
+    """ODDS_DATA_QUALITY: how many matches have a real, manual, simulated, stale or no AdmiralBet price, and every problem."""
+    return odds_quality.overview(get_db(), max(1, min(int(hours), 24 * 30)))
+
+
+@router.get("/api/odds/quality/{event_id}")
+def odds_quality_event(event_id: int):
+    db = get_db()
+    e = db.one("SELECT * FROM events WHERE id=?", (event_id,))
+    if not e:
+        raise HTTPException(404, "event not found")
+    return {**odds_quality.assess(db, e, reference=consensus(db, event_id)).to_dict(), "definitions": odds_quality.DEFINITIONS,
+            "checks": db.query("SELECT * FROM price_checks WHERE event_id=? ORDER BY id DESC", (event_id,)),
+            "start_changes": db.query("SELECT changed_at, old_start, new_start FROM event_start_history WHERE event_id=? ORDER BY id",
+                                      (event_id,))}
+
+
+@router.post("/api/odds/price-check")
+def odds_price_check(body: dict = Body(...)):
+    """What the user really saw at AdmiralBet for a stored price: the same, another price, or nothing."""
+    try:
+        actual = body.get("actual_odds")
+        return odds_quality.record_check(get_db(), int(body.get("snapshot_id") or 0), str(body.get("outcome") or ""),
+                                         None if actual in (None, "") else float(str(actual).replace(",", ".")), str(body.get("note") or ""))
+    except KeyError:
+        raise HTTPException(404, "price not found")
+    except (TypeError, ValueError) as e:
+        raise HTTPException(400, str(e))
 
 
 # ------------------------------------------------------------------------------------------- value views

@@ -35,7 +35,7 @@ import pandas as pd
 
 from ..backtesting.metrics import MIN_BETS_FOR_CLAIMS, block_bootstrap_ci, bootstrap_ci, max_drawdown
 from ..db import Database, utcnow
-from .closing import DEFAULT_MAX_GAP_MINUTES, closing_line
+from .closing import DEFAULT_MAX_GAP_MINUTES, closing_line, kickoff_for_closing
 
 GENESIS = "0" * 64
 FROZEN = ("created_at", "event_id", "sport", "league", "event_label", "start_time", "market", "selection",
@@ -93,13 +93,20 @@ def _dt(s: str) -> datetime:
 
 def insert_bet(db: Database, row: dict, now: datetime) -> int | None:
     """Appends one frozen, hash-chained paper bet. None when this strategy already has a bet on the match or the
-    ledger refuses it (too close to the start). `row` has every frozen field except the chain fields."""
+    ledger refuses it (too close to the start). `row` has every frozen field except the chain fields. The same real match
+    stored under two ids counts as one match, and a price that exists only as test data is never a paper bet."""
+    from ..data_collection.odds_quality import same_match
     if (_dt(row["start_time"]) - now).total_seconds() < MIN_START_MINUTES * 60:
+        return None
+    ids = sorted(same_match(db, row["event_id"]))
+    own = db.one("SELECT COUNT(*) n, SUM(origin='simulated') sim FROM odds_snapshots WHERE event_id=? AND market=? AND selection=? AND "
+                 "IFNULL(line,-999)=IFNULL(?,-999)", (row["event_id"], row["market"], row["selection"], row["line"]))
+    if own["n"] and own["n"] == own["sim"]:
         return None
     try:
         with db.tx() as conn:
-            if conn.execute("SELECT 1 FROM paper_bets WHERE event_id=? AND strategy=?",
-                            (row["event_id"], row["strategy"])).fetchone():
+            if conn.execute(f"SELECT 1 FROM paper_bets WHERE strategy=? AND event_id IN ({','.join('?' for _ in ids)})",
+                            (row["strategy"], *ids)).fetchone():
                 return None
             last = conn.execute("SELECT hash FROM paper_bets ORDER BY id DESC LIMIT 1").fetchone()
             row = {**row, "created_at": now.replace(microsecond=0).isoformat(), "stake_flat": 1.0,
@@ -120,6 +127,7 @@ def record_qualified(db: Database, candidates, settings: dict, now: datetime | N
     frac = float(settings.get("risk.kelly_fraction", 0.25))
     cap = float(settings.get("risk.max_stake_pct", 2.0)) / 100.0
     for c in best_per_event([c for c in candidates if c.qualified]):
+        price = (getattr(c, "details", None) or {}).get("price")            # data status, time and origin of the price taken
         p_stake = c.conservative_prob if c.conservative_prob is not None else None
         row = {"event_id": c.event_id, "sport": c.sport, "league": c.league,
                "event_label": c.event_label, "start_time": c.start_time, "market": c.market,
@@ -131,7 +139,7 @@ def record_qualified(db: Database, candidates, settings: dict, now: datetime | N
                "kelly_fraction": kelly_fraction(p_stake, c.odds, frac, cap), "source": "auto_qualified",
                "conservative_prob": None if p_stake is None else float(p_stake), "devig_method": c.devig_method,
                "fair_odds": None if c.fair_odds is None else float(c.fair_odds), "strategy": MODEL_VALUE,
-               "context_json": None}
+               "context_json": json.dumps({"price": price}, sort_keys=True) if price else None}
         new += insert_bet(db, row, now) is not None
     return new
 
@@ -191,6 +199,7 @@ def settle_paper(db: Database, settings: dict | None = None) -> int:
         p = db.one("SELECT result FROM predictions WHERE event_id=? AND market=? AND selection=? AND "
                    "IFNULL(line,-999)=IFNULL(?,-999) AND result IS NOT NULL ORDER BY id DESC LIMIT 1",
                    (b["event_id"], b["market"], b["selection"], b["line"]))
+        origin = "predictions (real result via event mapping)"
         if not p:
             # a strategy without a model has no tracked prediction: the same real result, from the match itself
             e = db.one("SELECT home_score, away_score FROM events WHERE id=? AND status='finished' AND home_score "
@@ -199,15 +208,19 @@ def settle_paper(db: Database, settings: dict | None = None) -> int:
                 continue
             won = outcome_won(b["market"], b["selection"], b["line"], e["home_score"], e["away_score"])
             p = {"result": "push" if won is None else "won" if won else "lost"}
+            origin = "events (final score of the match)"
         status = {"won": "won", "lost": "lost"}.get(p["result"], "void")
-        cl = closing_line(db, b["event_id"], b["market"], b["selection"], b["line"], b["start_time"], gap, method)
+        ev = db.one("SELECT start_time FROM events WHERE id=?", (b["event_id"],))
+        kick = kickoff_for_closing(b["start_time"], ev and ev["start_time"], gap)
+        cl = closing_line(db, b["event_id"], b["market"], b["selection"], b["line"], kick, gap, method) if kick else \
+            {"odds": None, "fair_prob": None, "captured_at": None, "source": None, "valid": False}
         clv = None if cl["fair_prob"] is None else b["odds_taken"] * cl["fair_prob"] - 1.0
         pnl = (b["odds_taken"] - 1) if status == "won" else (-1.0 if status == "lost" else 0.0)
         now = utcnow()
         with db.tx() as conn:
             last = conn.execute("SELECT hash FROM paper_settlements ORDER BY id DESC LIMIT 1").fetchone()
             srow = {"paper_bet_id": b["id"], "settled_at": now, "status": status,
-                    "result_source": "predictions (real result via event mapping)",
+                    "result_source": origin,
                     "closing_odds": cl["odds"] if cl["valid"] else None,
                     "closing_fair_prob": cl["fair_prob"], "closing_captured_at": cl["captured_at"] if cl["valid"] else None,
                     "closing_source": cl["source"] if cl["valid"] else None, "clv": clv, "pnl_flat": pnl,

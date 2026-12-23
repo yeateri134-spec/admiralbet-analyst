@@ -57,6 +57,43 @@ Kvote možete uneti ručno (*Market Movement → Import AdmiralBet odds*).
 
 Pregled po meču: *Today's Matches → meč → Odds archive* (početna, sadašnja i closing kvota, marža, verovatnoće bez marže).
 
+## ODDS_DATA_QUALITY: status svake cene
+
+Modul `backend/app/data_collection/odds_quality.py` svakoj AdmiralBet ceni daje tačno jedan status. Status se računa pri svakom
+čitanju: cena koja je juče bila sveža danas je zastarela, a u bazi se ništa ne prepravlja.
+
+| Status | Značenje | Sme u preporuku, tiket i papirnu opkladu |
+|---|---|---|
+| VERIFIED | iz API-ja čiji je najnoviji test ugovora prošao sa vašim ključem; sveža, bez uočenog problema | da |
+| MANUAL | uneli ste je vi; sveža, bez uočenog problema | da |
+| UNVERIFIED | izvor nije potvrđen, ili je cena u sukobu sa ostatkom ponude | ne |
+| STALE | starija od granice, povučena, demantovana vašom proverom, ili je meč počeo | ne |
+| SIMULATED | probni podatak; zauvek ostaje tako označen, baza odbija izmenu | ne |
+| MISSING | nema cene | ne |
+
+Status je jedan od uslova, ne dozvola: i cena sa oznakom VERIFIED ili MANUAL mora da prođe sve ostale provere.
+
+Uz cenu se čuvaju: meč, takmičenje, timovi, tržište, ishod, kvota, kladionica, izvor, poreklo (`origin`), oznaka odgovora izvora
+(`response_id`), vreme prve i poslednje potvrde, vreme izvora, početak meča i dostupnost.
+
+Uočeni problemi:
+
+* **zastarela cena**: starost se gleda za svaki ishod posebno, ne za ceo meč;
+* **cene iz različitog vremena**: ishodi jednog tržišta viđeni sa više od 30 minuta razmaka nemaju fer verovatnoću;
+* **nemoguće kvote**: zbir recipročnih kvota ispod 1, ili sukob između tržišta;
+* **nepotpuno tržište**;
+* **zamenjene strane**: cene odgovaraju tržištu samo kad se domaćin i gost zamene;
+* **isti meč više puta**: analizira se jedan red, drugi ostaje u bazi sa oznakom `duplicate_of`;
+* **mogući isti meč pod sličnim imenima**: ne spaja se sam, ali dva takva para nikad ne idu na isti tiket;
+* **cena viđena posle početka** i **pomeren početak meča**;
+* **objavljena prema stvarno dostupnoj ceni**: upišete šta ste zaista videli na sajtu (`POST /api/odds/price-check`).
+
+Uvoz ne menja početak meča koji je poznat iz automatskog izvora. Uvoz može da se označi kao probni (`simulated`); jedan tako
+označen red čini ceo uvoz probnim. Pregled: `GET /api/odds/quality`, po meču `GET /api/odds/quality/{event_id}`.
+
+**Šta je dokazano.** Ceo put od unosa do tiketa pokriven je testovima sa simuliranim cenama. Status VERIFIED još nijednom nije
+dodeljen pravoj ceni, jer nijedan izvor nije proveren pravim ključem.
+
 ## Istorijske AdmiralBet kvote
 
 OddsPapi navodi istoriju završenih mečeva od januara 2026, bez trošenja kvote. Dok se to ne potvrdi pravim ključem,

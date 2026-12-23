@@ -20,8 +20,15 @@ What is checked, and what happens:
   under slightly different names, home/away swapped.
 
 Event identity: the same sport, the same teams after normalisation (case, diacritics, punctuation, "FC" ...) and a
-start within +-2 h is the same event: new prices are attached to it instead of creating a duplicate. Similar but
-different names are never merged automatically: they produce a warning.
+start within +-2 h is the same event: new prices are attached to it instead of creating a duplicate. For a fixture known
+from an automatic source the same two teams within 3 days are enough, also when the names are equal only after the mapping
+to the results data. Similar but different names are never merged automatically: they produce a warning.
+
+Kick-off time: an import never changes the time of a fixture that an automatic source knows, and a price seen after that
+official time is refused. Otherwise a wrongly typed time could let an in-play price become the closing line.
+
+Test data: an import marked as simulated (the option, or a column `simulated`) is stored with that origin for good. It is
+never counted or used as a real price.
 
 Provenance: every stored price points to its import (`odds_snapshots.import_id`); `captured_at` is when the price was
 seen on the site (`seen_at` column, default: import time), `collected_at` when it was imported. `import_log` holds the
@@ -42,6 +49,7 @@ from ...db import Database, utcnow
 from ...domain import COMPLETE_MARKETS, MARKETS
 from ..sports_data.names import canonical_team, load_user_aliases
 from ..sports_data.names import normalize as _normalize
+from ..odds_quality import DUPLICATE_DAYS, SIM_SOURCE, look_alike, mark_duplicates
 from .markets import canonical_market, canonical_selection
 from .providers import MODELLED_SPORTS, OTHER_SPORTS, parse_time
 
@@ -85,6 +93,7 @@ class Row:
     odds: float
     seen_at: datetime
     extra: dict = field(default_factory=dict)
+    simulated: bool = False
 
     @property
     def event_key(self) -> tuple:
@@ -175,8 +184,9 @@ def _parse_row(i: int, r: dict, now: datetime) -> Row:
     if seen >= start:
         raise ValueError("price seen at or after the start: only pre-match prices are stored")
     extra = {k: r[k] for k in ("surface", "best_of") if r.get(k)}
+    sim = str(r.get("simulated") or "").strip().lower() in ("1", "true", "yes", "da", "simulated")
     return Row(i, sport, (str(r.get("league") or "").strip() or None), start, home, away, cs[0], cs[1], cs[2],
-               odds, seen, extra)
+               odds, seen, extra, sim)
 
 
 def _market_checks(ev_label: str, sels: dict[tuple, dict[str, float]]) -> tuple[set, list[Issue]]:
@@ -238,11 +248,39 @@ def _similar(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
-def _match_existing(db: Database, sport: str, home: str, away: str, start: datetime) -> tuple[dict | None, list[str]]:
+def _official(db: Database, event_id: int, source: str) -> bool:
+    """Is the kick-off of this event known from an automatic source?"""
+    return source not in (SOURCE, SIM_SOURCE) or bool(db.one(
+        "SELECT 1 FROM event_links WHERE event_id=? AND provider NOT IN (?,?)", (event_id, SOURCE, SIM_SOURCE)))
+
+
+def _known_fixture(db: Database, sport: str, league: str | None, home: str, away: str, start: datetime, mapper) -> dict | None:
+    """The fixture of an automatic source with the same two teams within DUPLICATE_DAYS, by name or by their identity in the
+    results data."""
+    lo, hi = (_to_utc_iso(start + timedelta(days=s * DUPLICATE_DAYS)) for s in (-1, 1))
+    rows = db.query("SELECT e.id, e.sport, e.home, e.away, e.start_time, e.status, e.source, m.league d_league, m.home d_home, "
+                    "m.away d_away FROM events e LEFT JOIN event_mapping m ON m.event_id=e.id WHERE e.sport=? AND e.status="
+                    "'scheduled' AND e.duplicate_of IS NULL AND e.start_time BETWEEN ? AND ?", (sport, lo, hi))
+    aliases = load_user_aliases().get("teams", {})
+    me = (canonical_team(home, aliases), canonical_team(away, aliases))
+    mapped = mapper.football({"league": league, "home": home, "away": away})[0] if mapper and sport == "football" else None
+    hit = [r for r in rows if (canonical_team(r["home"], aliases), canonical_team(r["away"], aliases)) == me
+           or (mapped and (r["d_league"], r["d_home"], r["d_away"]) == (mapped["league"], mapped["home"], mapped["away"]))]
+    hit = [r for r in hit if _official(db, r["id"], r["source"])]
+    return min(hit, key=lambda r: abs(datetime.fromisoformat(r["start_time"]) - start)) if hit else None
+
+
+def _match_existing(db: Database, sport: str, home: str, away: str, start: datetime, league: str | None = None,
+                    mapper=None) -> tuple[dict | None, list[str]]:
     """Existing event that is the same match, plus warnings about probable duplicates (never merged)."""
+    known = _known_fixture(db, sport, league, home, away, start, mapper)
+    if known:
+        same_names = normalize(known["home"]) == normalize(home) and normalize(known["away"]) == normalize(away)
+        return known, [] if same_names else [f"recognised as fixture #{known['id']} {known['home']} - {known['away']}: check that it is "
+                                             "the same match"]
     lo = _to_utc_iso(start - timedelta(hours=SIMILAR_EVENT_WINDOW_H))
     hi = _to_utc_iso(start + timedelta(hours=SIMILAR_EVENT_WINDOW_H))
-    cands = db.query("SELECT id, sport, home, away, start_time, status FROM events WHERE sport=? AND start_time "
+    cands = db.query("SELECT id, sport, home, away, start_time, status, source FROM events WHERE sport=? AND start_time "
                      "BETWEEN ? AND ?", (sport, lo, hi))
     aliases = load_user_aliases().get("teams", {})
     nh, na = canonical_team(home, aliases), canonical_team(away, aliases)      # "Man United" = "Manchester United"
@@ -255,11 +293,12 @@ def _match_existing(db: Database, sport: str, home: str, away: str, start: datet
                 same.append((dt_h, c))
             else:
                 notes.append(f"the same teams were imported for {c['start_time'][:16]} UTC (event #{c['id']}): treated "
-                             "as a different event, check the start time")
+                             "as a different event, check the start time. Only one of the two is analysed")
         elif (ch, ca) == (na, nh) and dt_h <= SAME_EVENT_WINDOW_H:
             notes.append(f"home and away are swapped compared with event #{c['id']} ({c['home']} - {c['away']}): "
                          "imported as a separate event")
-        elif dt_h <= SAME_EVENT_WINDOW_H and _similar(f"{nh}|{na}", f"{ch}|{ca}") >= NAME_SIMILARITY_WARN:
+        elif dt_h <= SAME_EVENT_WINDOW_H and (_similar(f"{nh}|{na}", f"{ch}|{ca}") >= NAME_SIMILARITY_WARN or look_alike(
+                {"home": home, "away": away, "start_time": _to_utc_iso(start)}, c)):
             notes.append(f"probable duplicate of event #{c['id']} ({c['home']} - {c['away']}) under different names: "
                          "imported as a separate event. If it is the same match, use the same names")
     same.sort(key=lambda t: t[0])
@@ -269,8 +308,10 @@ def _match_existing(db: Database, sport: str, home: str, away: str, start: datet
     return (same[0][1] if same else None), notes
 
 
-def analyse(db: Database, text: str, fmt: str = "csv", now: datetime | None = None) -> dict:
-    """Parse and check an import without writing anything. Returns the plan used by commit()."""
+def analyse(db: Database, text: str, fmt: str = "csv", now: datetime | None = None, mapper=None,
+            simulated: bool = False) -> dict:
+    """Parse and check an import without writing anything. Returns the plan used by commit(). `mapper` (pipeline.daily.Mapper)
+    recognises a known fixture under another spelling of the team names."""
     now = now or datetime.now(timezone.utc)
     if not text or not text.strip():
         raise ImportError_("nothing to import")
@@ -285,6 +326,10 @@ def analyse(db: Database, text: str, fmt: str = "csv", now: datetime | None = No
         except (KeyError, ValueError) as e:
             issues.append(Issue("error", str(e), row=i))
 
+    if any(r.simulated for r in rows) and not simulated:
+        simulated = True
+        issues.append(Issue("warning", "the text is marked as simulated: the whole import is stored as test data and never used as "
+                                       "a real price"))
     by_event: dict[tuple, list[Row]] = defaultdict(list)
     for r in rows:
         by_event[r.event_key].append(r)
@@ -351,9 +396,22 @@ def analyse(db: Database, text: str, fmt: str = "csv", now: datetime | None = No
             if r.odds > LONG_ODDS_WARN:
                 ev_issues.append(Issue("warning", f"very long odds {r.odds:g}: check", row=r.row, event=label))
                 break
-        existing, notes = _match_existing(db, first.sport, first.home, first.away, first.start)
+        existing, notes = _match_existing(db, first.sport, first.home, first.away, first.start, first.league, mapper)
         ev_issues.extend(Issue("warning", n, event=label) for n in notes)
-        if existing and existing["start_time"] != _to_utc_iso(first.start):
+        official = bool(existing) and _official(db, existing["id"], existing["source"])
+        if official:
+            off = datetime.fromisoformat(existing["start_time"])
+            if off <= now:
+                ev_issues.append(Issue("error", f"the match started at {existing['start_time'][:16]} UTC according to {existing['source']}: "
+                                                "prices can only be imported before the start", event=label))
+                issues.extend(ev_issues)
+                events.append({"key": list(key), "label": label, "start_time": _to_utc_iso(first.start), "sport": first.sport,
+                               "rejected": True, "snapshots": [], "existing_event_id": existing["id"]})
+                continue
+            if abs(off - first.start) > timedelta(minutes=1):
+                ev_issues.append(Issue("warning", f"kick-off of fixture #{existing['id']} stays {existing['start_time'][:16]} UTC (from "
+                                                  f"{existing['source']}); the imported {_to_utc_iso(first.start)[:16]} is not used", event=label))
+        elif existing and existing["start_time"] != _to_utc_iso(first.start):
             ev_issues.append(Issue("warning", f"start time of event #{existing['id']} changes from "
                                               f"{existing['start_time'][:16]} to {_to_utc_iso(first.start)[:16]} UTC",
                                    event=label))
@@ -371,14 +429,14 @@ def analyse(db: Database, text: str, fmt: str = "csv", now: datetime | None = No
         events.append({"key": list(key), "label": label, "sport": first.sport, "league": first.league,
                        "start_time": _to_utc_iso(first.start), "home": first.home, "away": first.away,
                        "extra": first.extra, "rejected": False, "snapshots": snaps, "rejected_odds": n_rejected,
-                       "existing_event_id": existing["id"] if existing else None})
+                       "existing_event_id": existing["id"] if existing else None, "keep_start": official})
 
     accepted = sum(len(e["snapshots"]) for e in events)
     errors = [asdict(i) for i in issues if i.level == "error"]
     warnings = [asdict(i) for i in issues if i.level == "warning"]
     return {"format": fmt, "content_hash": content_hash, "rows": len(raw), "events": events,
             "odds_accepted": accepted, "odds_rejected": len(raw) - accepted - _duplicates(events, rows),
-            "errors": errors, "warnings": warnings, "checked_at": _to_utc_iso(now)}
+            "errors": errors, "warnings": warnings, "checked_at": _to_utc_iso(now), "simulated": bool(simulated)}
 
 
 def _duplicates(events: list[dict], rows: list[Row]) -> int:
@@ -396,8 +454,9 @@ def _duplicates(events: list[dict], rows: list[Row]) -> int:
     return n
 
 
-def preview(db: Database, text: str, fmt: str = "csv", now: datetime | None = None) -> dict:
-    plan = analyse(db, text, fmt, now)
+def preview(db: Database, text: str, fmt: str = "csv", now: datetime | None = None, mapper=None,
+            simulated: bool = False) -> dict:
+    plan = analyse(db, text, fmt, now, mapper, simulated)
     plan["committed"] = False
     for e in plan["events"]:
         e["action"] = ("rejected" if e["rejected"] else
@@ -406,9 +465,12 @@ def preview(db: Database, text: str, fmt: str = "csv", now: datetime | None = No
     return plan
 
 
-def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = None) -> dict:
+def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = None, mapper=None,
+           simulated: bool = False) -> dict:
     """Check, then write every accepted price and one append-only import_log record in a single transaction."""
-    plan = analyse(db, text, fmt, now)
+    plan = analyse(db, text, fmt, now, mapper, simulated)
+    sim = plan["simulated"]
+    origin, ev_source = ("simulated", SIM_SOURCE) if sim else ("manual", SOURCE)
     collected = utcnow()
     new_events = new_snaps = seen_only = 0
     with db.tx():
@@ -416,22 +478,23 @@ def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = Non
             created_at=collected, source=SOURCE, format=fmt, content_hash=plan["content_hash"], rows=plan["rows"],
             odds_accepted=plan["odds_accepted"], odds_rejected=plan["odds_rejected"],
             errors_json=json.dumps(plan["errors"]), warnings_json=json.dumps(plan["warnings"]),
-            status="committed" if plan["odds_accepted"] else "rejected"))
+            simulated=int(sim), status="committed" if plan["odds_accepted"] else "rejected"))
         for e in plan["events"]:
             if e["rejected"] or not e["snapshots"]:
                 continue
             if e["existing_event_id"]:
                 eid = int(e["existing_event_id"])
-                db.execute("UPDATE events SET start_time=?, league=COALESCE(?, league) WHERE id=?",
-                           (e["start_time"], e["league"], eid))
+                if not e["keep_start"] and not sim:
+                    db.execute("UPDATE events SET start_time=?, league=COALESCE(?, league) WHERE id=?",
+                               (e["start_time"], e["league"], eid))
             else:
                 sid = "|".join((e["sport"], e["home"].lower(), e["away"].lower(), e["start_time"]))
-                row = db.one("SELECT id FROM events WHERE source=? AND source_event_id=?", (SOURCE, sid))
+                row = db.one("SELECT id FROM events WHERE source=? AND source_event_id=?", (ev_source, sid))
                 if row:
                     eid = int(row["id"])
                 else:
                     eid = db.insert("events", dict(sport=e["sport"], league=e["league"], start_time=e["start_time"],
-                                                   home=e["home"], away=e["away"], source=SOURCE, source_event_id=sid,
+                                                   home=e["home"], away=e["away"], source=ev_source, source_event_id=sid,
                                                    created_at=collected))
                     new_events += 1
             e["event_id"] = eid
@@ -439,9 +502,9 @@ def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = Non
                 db.execute("INSERT OR REPLACE INTO event_extra(event_id, key, value) VALUES (?,?,?)", (eid, k, str(v)))
             for s in e["snapshots"]:
                 prev = db.one("SELECT id, odds, captured_at, last_seen_at, withdrawn_at FROM odds_snapshots WHERE event_id=? AND "
-                              "market=? AND selection=? AND IFNULL(line,-999)=IFNULL(?,-999) AND captured_at<=? "
-                              "ORDER BY captured_at DESC, id DESC LIMIT 1",
-                              (eid, s["market"], s["selection"], s["line"], s["seen_at"]))
+                              "market=? AND selection=? AND IFNULL(line,-999)=IFNULL(?,-999) AND captured_at<=? AND "
+                              "(origin='simulated')=? ORDER BY captured_at DESC, id DESC LIMIT 1",
+                              (eid, s["market"], s["selection"], s["line"], s["seen_at"], sim))
                 if prev and not prev["withdrawn_at"] and abs(prev["odds"] - s["odds"]) < 1e-9:
                     if s["seen_at"] > (prev["last_seen_at"] or prev["captured_at"]):
                         db.execute("UPDATE odds_snapshots SET last_seen_at=? WHERE id=?", (s["seen_at"], prev["id"]))
@@ -450,8 +513,10 @@ def commit(db: Database, text: str, fmt: str = "csv", now: datetime | None = Non
                 db.insert("odds_snapshots", dict(event_id=eid, source=SOURCE, market=s["market"],
                                                  selection=s["selection"], line=s["line"], odds=float(s["odds"]),
                                                  captured_at=s["seen_at"], collected_at=collected,
-                                                 last_seen_at=s["seen_at"], import_id=import_id, provider=SOURCE))
+                                                 last_seen_at=s["seen_at"], import_id=import_id, provider=SOURCE,
+                                                 origin=origin, response_id=f"import:{import_id}"))
                 new_snaps += 1
+    plan["duplicates"] = mark_duplicates(db, now)
     plan.update(committed=True, import_id=import_id,
                 stored={"events": sum(1 for e in plan["events"] if e.get("event_id")), "new_events": new_events,
                         "new_odds_snapshots": new_snaps, "unchanged_prices_seen": seen_only, "captured_at": collected})

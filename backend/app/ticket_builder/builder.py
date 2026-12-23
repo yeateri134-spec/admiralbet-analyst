@@ -50,6 +50,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ..data_collection.odds_quality import look_alike
 from ..data_collection.sports_data.names import normalize as _normalize_name
 from ..probability_engine.monte_carlo import latent_correlation, ticket_win_probability
 from ..research.correlation_study import selection_type
@@ -203,6 +204,10 @@ def pair_dependence(a: BetCandidate, b: BetCandidate, studies: dict | None) -> d
     if _teams(a) & _teams(b):
         return {"ok": False, "relation": "shared_team", "basis": "rule",
                 "note": "Two legs involve the same team/player: their outcomes share form, injuries and rotation."}
+    if a.home and a.away and b.home and b.away and look_alike(
+            {"home": a.home, "away": a.away, "start_time": a.start_time}, {"home": b.home, "away": b.away, "start_time": b.start_time}):
+        return {"ok": False, "relation": "possible_same_event", "basis": "rule",
+                "note": "The two matches start together and have similar names: they may be one match stored twice."}
     study = (studies or {}).get(a.sport) if a.sport == b.sport else None
     ta, tb = selection_type(a.market, a.selection, a.line), selection_type(b.market, b.selection, b.line)
 
@@ -567,7 +572,7 @@ def research_pool(cands: list[BetCandidate], exclude=lambda c: False) -> list[Be
         m = (c.details or {}).get("market") or {}
         ev_ref, age = m.get("ev_vs_reference"), m.get("reference_age_hours")
         if ev_ref is not None and RULE["min_ev"] <= ev_ref <= RULE["max_ev"] and m["reference_books"] >= RULE["min_books"] \
-                and (age is None or age <= RULE["max_price_age_hours"]) and failed <= {*EVIDENCE_GATES, "ev_threshold"}:
+                and age is not None and age <= RULE["max_price_age_hours"] and failed <= {*EVIDENCE_GATES, "ev_threshold"}:
             basis, p, ev = "price", m["reference_prob"], ev_ref
         elif failed <= set(EVIDENCE_GATES) and c.ev > 0:
             basis, p, ev = "model", c.adjusted_prob, c.ev

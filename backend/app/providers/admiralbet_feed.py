@@ -16,6 +16,7 @@ from typing import Callable
 
 from ..config import APP_VERSION
 from ..core import secrets as secrets_mod
+from ..data_collection.odds_quality import mark_duplicates
 from ..data_collection.archive import dt, iso, resolve_event, set_mapping, store_admiralbet, store_market
 from ..data_collection.sports_data.names import league_name, load_user_aliases
 from ..db import Database, utcnow
@@ -337,7 +338,7 @@ def _refresh(db, s, purpose, mapper, client, now, log) -> dict:
                          "source_ts": p.changed_at} for p in o.prices]
                 if book == ADMIRALBET:
                     r = store_admiralbet(db, eid, label, rows, provider=SOURCE, bookmaker=ADMIRALBET,
-                                         captured_at=at_call, start=start)
+                                         captured_at=at_call, start=start, response_id=o.fixture_id)
                     out["matches"] += 1
                     out["new_prices"] += r["new"]
                     out["unchanged_prices"] += r["unchanged"]
@@ -346,8 +347,9 @@ def _refresh(db, s, purpose, mapper, client, now, log) -> dict:
                     out["issues"] += [f"{label}: {x}" for x in r["issues"]]
                 else:
                     out["reference_prices"] += store_market(db, eid, provider=SOURCE, bookmaker=book, prices=rows,
-                                                            seen_at=at_call)["new"]
+                                                            seen_at=at_call, response_id=o.fixture_id)["new"]
     out["requests"] = meter.used
+    out["duplicates"] = mark_duplicates(db, now)
     out["issues"] = out["issues"][:30]
     log(f"AdmiralBet feed: {out['matches']} matches, {out['new_prices']} new prices, {out['unchanged_prices']} unchanged, "
         f"{out['withdrawn']} withdrawn, {out['rejected']} rejected; {out['requests']} request(s)")

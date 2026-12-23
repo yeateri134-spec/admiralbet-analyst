@@ -13,9 +13,10 @@ import pandas as pd
 
 from ..core import secrets as secrets_mod
 from ..data_collection.admiralbet.providers import ACTIVE_SPORTS
-from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, consensus_json, goal_prices
+from ..data_collection.archive import MIN_CONSENSUS_BOOKS, consensus, consensus_json, goal_prices, store_market
+from ..data_collection import odds_quality
 from ..data_collection.sports_data.names import NameMatcher, load_user_aliases, normalize
-from ..data_collection.store import latest_odds, upcoming_events
+from ..data_collection.store import upcoming_events
 from ..db import utcnow
 from ..intelligence import players as player_reports
 from ..learning import consensus_strategy
@@ -80,15 +81,23 @@ def odds_ingestion(ctx: AgentContext) -> StepResult:
     w: list[str] = []
     events = upcoming_events(ctx.db, int(ctx.get("hours_ahead")))
     priced = {r["event_id"] for r in ctx.db.query("SELECT DISTINCT event_id FROM odds_snapshots WHERE withdrawn_at IS NULL")}
+    max_h = float(ctx.settings["decision.max_odds_age_hours"])
     for e in events:
+        ctx.check()
         e["priced"] = e["id"] in priced
-    n_priced = sum(e["priced"] for e in events)
+        # one status per match (odds_quality): an old, simulated or unconfirmed price is not an AdmiralBet price to act on
+        e["price_status"] = odds_quality.assess(ctx.db, e, max_age_h=max_h).status if e["priced"] else odds_quality.MISSING
+    by_status = Counter(e["price_status"] for e in events)
+    n_priced = sum(by_status[s] for s in odds_quality.USABLE)
     if not events:
         w.append("No upcoming matches in the window: no fixtures found yet and no AdmiralBet offer imported.")
-    elif not n_priced:
+    elif not n_priced and not any(e["priced"] for e in events):
         w.append(f"{PRICE_MISSING} for all {len(events)} upcoming match(es): reference analysis only, NO BET.")
+    elif not n_priced:
+        w.append(f"No usable AdmiralBet price for any of {len(events)} upcoming match(es) ("
+                 + ", ".join(f"{s}: {n}" for s, n in by_status.items()) + "): NO BET.")
     return StepResult("warning" if w else "ok", output={"events": events}, warnings=w,
-                      summary={"events": len(events), "with_admiralbet_price": n_priced,
+                      summary={"events": len(events), "with_admiralbet_price": n_priced, "price_status": dict(by_status),
                                "by_sport": dict(Counter(e["sport"] for e in events)), "window_hours": int(ctx.get("hours_ahead"))})
 
 
@@ -148,6 +157,10 @@ def model_loader(ctx: AgentContext) -> StepResult:
 
 
 # ------------------------------------------------------------------------------------------- 4 data quality
+def price_key(market: str, selection: str, line) -> str:
+    return f"{market}|{selection}|{'' if line is None else format(float(line), 'g')}"
+
+
 @agent(name="data_quality", title="Data Quality",
        role="Checks how old each AdmiralBet price and each statistical dataset is, and flags stale inputs.",
        requires=("events", "datasets_status"), provides=("quality",), timeout_s=60)
@@ -155,15 +168,19 @@ def data_quality(ctx: AgentContext) -> StepResult:
     now = datetime.now(timezone.utc)
     max_h = float(ctx.settings["decision.max_odds_age_hours"])
     max_d = int(ctx.settings["decision.max_dataset_age_days"])
-    per_event = {}
+    per_event, issues = {}, []
     for e in ctx.get("events"):
-        # age from when a price was last SEEN on offer (an unchanged price is still a current price)
-        r = ctx.db.one("SELECT MAX(COALESCE(last_seen_at, captured_at)) t, COUNT(*) n FROM odds_snapshots "
-                       "WHERE event_id=?", (e["id"],))
-        age = (now - _utc(r["t"])).total_seconds() / 3600 if r and r["t"] else None
-        per_event[e["id"]] = {"odds_age_hours": None if age is None else round(age, 1),
-                              "stale_odds": age is None or age > max_h, "n_odds": r["n"] if r else 0,
-                              "missing": not e["priced"]}
+        ctx.check()
+        # Per selection, from when that price was last SEEN on offer (an unchanged price is still a current price). A fresh
+        # price of one market says nothing about the age of another.
+        q = odds_quality.assess(ctx.db, e, now=now, max_age_h=max_h, reference=consensus(ctx.db, e["id"], now=now)) if e["priced"] else None
+        issues += q.issues if q else []
+        per_event[e["id"]] = {"odds_age_hours": q.age_hours if q else None, "status": q.status if q else odds_quality.MISSING,
+                              "stale_odds": q is None or not any(p.age_hours <= max_h and p.availability != "withdrawn" for p in q.prices.values()),
+                              "n_odds": len(q.prices) if q else 0, "missing": not e["priced"],
+                              "selections": {price_key(*k): {"age_hours": round(p.age_hours, 1), "stale": p.age_hours > max_h, "status": p.status}
+                                             for k, p in (q.prices if q else {}).items()},
+                              "issues": [f"{i['title']}: {i['detail']}" for i in q.issues if i["level"] != "info"] if q else []}
     datasets = {}
     for sport, st in ctx.get("datasets_status").items():
         age_d = (date.today() - date.fromisoformat(st["last_date"])).days if st["last_date"] else None
@@ -171,6 +188,9 @@ def data_quality(ctx: AgentContext) -> StepResult:
     w = []
     n_stale = sum(v["stale_odds"] and not v["missing"] for v in per_event.values())
     n_missing = sum(v["missing"] for v in per_event.values())
+    codes = Counter(i["code"] for i in issues if i["level"] == "error")
+    if codes:
+        w.append("Problems found in AdmiralBet prices: " + ", ".join(f"{odds_quality.ISSUES[c].lower()} ({n})" for c, n in codes.items()))
     if n_stale:
         w.append(f"{n_stale} event(s) have AdmiralBet prices older than {max_h:g}h")
     for sport, d in datasets.items():
@@ -183,7 +203,8 @@ def data_quality(ctx: AgentContext) -> StepResult:
     return StepResult("warning" if w else "ok", warnings=w,
                       output={"quality": {"events": per_event, "datasets": datasets}},
                       summary={"events_checked": len(per_event), "stale_prices": n_stale,
-                               "missing_prices": n_missing,
+                               "missing_prices": n_missing, "price_issues": dict(Counter(i["code"] for i in issues)),
+                               "price_issue_list": issues[:50],
                                "stale_datasets": [k for k, d in datasets.items() if d["stale"]]})
 
 
@@ -202,6 +223,7 @@ def _sport_agent(sport: str):
             return StepResult("skipped", output={out_p: [], out_s: sk},
                               summary={"reason": f"no {sport} dataset/model", "events": len(events)})
         preds, skipped = [], []
+        max_h = float(ctx.settings["decision.max_odds_age_hours"])
         for ev in events:
             ctx.check()
             mapping, why = getattr(mapper, sport)(ev)
@@ -213,7 +235,7 @@ def _sport_agent(sport: str):
                            (ev["id"], mapping["dataset"], mapping.get("league"), mapping["home"], mapping["away"],
                             json.dumps(mapping)))
             kickoff = pd.Timestamp(_utc(ev["start_time"])).tz_convert(None)
-            offered = latest_odds(ctx.db, ev["id"])
+            offered = odds_quality.assess(ctx.db, ev, max_age_h=max_h, reference=consensus(ctx.db, ev["id"])).offered()
             if sport == "football":
                 pred = model.predict(mapping["league"], mapping["home"], mapping["away"], kickoff)
                 evidence = model.artifact.evidence
@@ -331,8 +353,10 @@ def reference_odds(ctx: AgentContext) -> StepResult:
         live, w, extra = _live_reference(ctx, events)
     except AgentSkip as e:
         w, extra, why = [], {}, str(e)
-    for eid, r in live.items():                 # prices read now replace older archived ones
-        reference[eid] = {**r, "as_of": utcnow(), "age_hours": 0.0, "source": "The Odds API"}
+    for eid, r in live.items():                 # newer prices replace older archived ones; the age is the real one
+        if eid not in reference or _utc(r["as_of"]) >= _utc(reference[eid]["as_of"]):
+            reference[eid] = {**r, "source": "The Odds API",
+                              "age_hours": round((datetime.now(timezone.utc) - _utc(r["as_of"])).total_seconds() / 3600, 1)}
     if not reference and why:
         raise AgentSkip(f"no archived prices of at least {MIN_CONSENSUS_BOOKS} other bookmakers; {why}")
     return StepResult("warning" if w else "ok", warnings=w, output={"reference": reference},
@@ -361,7 +385,7 @@ def _live_reference(ctx: AgentContext, events: list[dict]) -> tuple[dict, list[s
         ctx.check()
         cached = latest(ctx.db, "reference_odds_batch", the_odds_api.SOURCE, sk)
         if cached and _utc(cached["collected_at"]) >= cutoff:
-            batch = cached["payload"]
+            batch, read_at = cached["payload"], cached["collected_at"]
         else:
             try:
                 batch = api.odds(sk, s["providers.the_odds_api.regions"], s["providers.the_odds_api.markets"])
@@ -372,13 +396,14 @@ def _live_reference(ctx: AgentContext, events: list[dict]) -> tuple[dict, list[s
                 w.append(f"{sk}: {e}")
                 continue
             fetched += 1
+            read_at = utcnow()
             quota = batch["quota"]
             record(ctx.db, "reference_odds_batch", the_odds_api.SOURCE, batch, source_ref=sk, source_ts=utcnow())
             if batch["discarded"]:
                 w.append(f"{sk}: {batch['discarded']} record(s) failed validation and were discarded")
-        ref_events += batch["events"]
+        ref_events += [{**e, "read_at": read_at} for e in batch["events"]]
     aliases = load_user_aliases().get("teams", {})
-    reference = {}
+    reference, archived = {}, 0
     for ev in events:
         if ev["id"] not in target:
             continue
@@ -396,12 +421,20 @@ def _live_reference(ctx: AgentContext, events: list[dict]) -> tuple[dict, list[s
         if not cons:
             continue
         payload = {"ref_event": r["id"], "home": r["home"], "away": r["away"], "start": r["start"],
-                   "books": [b["book"] for b in r["books"]],
+                   "books": [b["book"] for b in r["books"]], "as_of": the_odds_api.as_of(r, r["read_at"]),
                    "consensus": [[m, sel, ln, v["prob"], v["n_books"], v["spread"]] for (m, sel, ln), v in cons.items()]}
         record(ctx.db, "reference_odds", the_odds_api.SOURCE, payload, event_id=ev["id"], source_ref=r["id"],
                source_ts=r["start"])
-        reference[ev["id"]] = {"consensus": cons, "books": payload["books"], "ref_event": r["id"]}
-    return reference, w, {"sport_keys": sport_keys, "requests_made": fetched, "reference_events": len(ref_events),
+        for b in r["books"]:                    # history for movement, consensus and closing prices
+            if "admiral" in b["book"].lower():
+                continue                        # a reference source is never the source of an AdmiralBet price
+            s_ = store_market(ctx.db, ev["id"], provider=the_odds_api.SOURCE, bookmaker=the_odds_api.book_key(b["book"]),
+                              prices=the_odds_api.archive_rows(b, ev["sport"]), seen_at=the_odds_api.seen_at(b, r["read_at"]),
+                              source_ts=b.get("updated"), response_id=r["id"])
+            archived += s_["new"]
+            w += [f"{ev['label']}: {x}" for x in s_["issues"]]
+        reference[ev["id"]] = {"consensus": cons, "books": payload["books"], "ref_event": r["id"], "as_of": payload["as_of"]}
+    return reference, w, {"sport_keys": sport_keys, "requests_made": fetched, "reference_events": len(ref_events), "archived_prices": archived,
                           "matched_events": len(reference), "priced_events": len(target), "quota": quota}
 
 
@@ -591,10 +624,19 @@ TEAM_OF = {("1X2", "1"): "home", ("1X2", "2"): "away", ("DC", "1X"): "home", ("D
 REFERENCE_MAX_AGE_H = 24.0
 
 
+def _price_age(c, quality: dict) -> dict | None:
+    """Age of the price of THIS selection. The age of the match is used only when nothing is known per selection."""
+    q = (quality.get("events") or {}).get(c.event_id)
+    if not q or "selections" not in q:
+        return q
+    s = q["selections"].get(price_key(c.market, c.selection, c.line))
+    return {"odds_age_hours": s["age_hours"] if s else None, "stale_odds": s is None or s["stale"]}
+
+
 def contradiction_items(c, settings: dict, quality: dict, injuries: dict) -> list[tuple[str, str]]:
     """(gate, reason) pairs for which a qualified selection must NOT be recommended automatically. Pure function."""
     why: list[tuple[str, str]] = []
-    q = (quality.get("events") or {}).get(c.event_id)
+    q = _price_age(c, quality)
     if q and q["stale_odds"]:
         age = "unknown" if q["odds_age_hours"] is None else f"{q['odds_age_hours']}h"
         why.append(("freshness", f"AdmiralBet price age {age} exceeds {settings['decision.max_odds_age_hours']}h: "
@@ -645,7 +687,7 @@ def contradictions(c, settings: dict, quality: dict, injuries: dict) -> list[str
 
 def _final_checks(c, settings: dict, quality: dict) -> tuple[bool, bool]:
     """Notes on the gates for the checks that passed; returns (price age checked and fresh, consensus agrees)."""
-    q = (quality.get("events") or {}).get(c.event_id)
+    q = _price_age(c, quality)
     price_ok = bool(q) and q.get("odds_age_hours") is not None and not q["stale_odds"]
     if price_ok:
         note_gate(c, "freshness", f"AdmiralBet price seen {q['odds_age_hours']}h ago (limit "
@@ -691,7 +733,8 @@ def final_decision(ctx: AgentContext) -> StepResult:
         if not c.qualified:
             # an old price or old data is a reason of its own, also when something else already failed
             for gate, text in contradiction_items(c, s, quality, {}):
-                if gate == "freshness":
+                if gate == "freshness" and not (text.startswith("AdmiralBet price age") and
+                                                (c.details.get("price") or {}).get("status") == odds_quality.STALE):
                     c.reasons.append(text)
                     fail_gate(c, gate, text)
             grades[c.evidence_grade] += 1

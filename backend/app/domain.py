@@ -51,6 +51,11 @@ class OfferedOdd:
     selection: str
     line: float | None
     odds: float
+    status: str | None = None          # data_collection.odds_quality; None = not assessed (engine unit tests, studies)
+    seen_at: str | None = None         # last time the price was seen on offer
+    origin: str | None = None
+    reason: str | None = None          # why the status is not VERIFIED or MANUAL
+    snapshot_id: int | None = None
 
 
 @dataclass

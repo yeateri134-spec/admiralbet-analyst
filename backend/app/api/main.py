@@ -24,7 +24,8 @@ from ..data_collection.sports_data.tennis_data_uk import TennisDataUK
 from ..data_collection.admiralbet import importer
 from ..data_collection.archive import complete_market, consensus
 from ..data_collection.coverage import closing_coverage, source_comparison
-from ..data_collection.store import latest_odds, upcoming_events
+from ..data_collection import odds_quality
+from ..data_collection.store import upcoming_events
 from ..db import get_db
 from ..domain import MARKETS, selection_label
 from ..learning.registry import promote
@@ -401,13 +402,14 @@ def matches(hours: int = 72):
         best = max(preds, key=lambda p: (p["qualified"], p["ev"]), default=None)
         ref = db.one("SELECT at, price_status, payload_json FROM event_analyses WHERE event_id=? ORDER BY id DESC LIMIT 1",
                      (e["id"],))
-        n_odds = len(latest_odds(db, e["id"]))
         cons = consensus(db, e["id"])
+        q = odds_quality.assess(db, e, reference=cons)
+        n_odds = len(q.offered())
         rel = {r["reliability"]: r["n"] for r in db.query("SELECT reliability, COUNT(*) n FROM player_reports WHERE event_id=? "
                                                           "GROUP BY reliability", (e["id"],))}
         out.append({**e, "n_odds": n_odds, "analysed": bool(preds), "complete_market": complete_market(db, e["id"], cons),
                     "reference_books": len(cons["books"]) if cons else 0, "player_reports": rel,
-                    "price_status": "PRICED" if n_odds else "ADMIRALBET PRICE MISSING",
+                    "price_status": q.status, "price_age_hours": q.age_hours,
                     "reference": {**_j(ref["payload_json"], {}), "at": ref["at"]} if ref else None,
                     "mapped": bool(mapping), "n_qualified": sum(p["qualified"] for p in preds),
                     "best": None if not best else {**best, "label": selection_label(best["market"], best["selection"],
@@ -867,6 +869,19 @@ def probe():
 class ImportBody(BaseModel):
     text: str
     format: str = "csv"
+    simulated: bool = False            # test data: stored as SIMULATED for good
+
+
+def _import_mapper():
+    """Team names of the results data, to recognise a fixture under another spelling. None when no results are downloaded."""
+    from ..pipeline import context as data_ctx
+    from ..pipeline.daily import Mapper
+    try:
+        data = data_ctx.load_datasets()
+        return None if data["football"].empty else Mapper(data)
+    except Exception as e:                       # the import must work without the results data
+        get_logger("import").warning("import without name mapping: %s", type(e).__name__)
+        return None
 
 
 def _import_response(plan: dict) -> dict:
@@ -879,7 +894,8 @@ def _import_response(plan: dict) -> dict:
 def import_odds_preview(body: ImportBody):
     """Check an import without writing anything."""
     try:
-        return _import_response(importer.preview(get_db(), body.text, body.format))
+        return _import_response(importer.preview(get_db(), body.text, body.format, mapper=_import_mapper(),
+                                                 simulated=body.simulated))
     except importer.ImportError_ as e:
         raise HTTPException(400, f"Could not read input: {e}")
 
@@ -888,7 +904,8 @@ def import_odds_preview(body: ImportBody):
 def import_odds(body: ImportBody):
     """Check and store: invalid rows/markets are dropped, the rest is stored with an import_log record."""
     try:
-        return _import_response(importer.commit(get_db(), body.text, body.format))
+        return _import_response(importer.commit(get_db(), body.text, body.format, mapper=_import_mapper(),
+                                                simulated=body.simulated))
     except importer.ImportError_ as e:
         raise HTTPException(400, f"Could not read input: {e}")
 

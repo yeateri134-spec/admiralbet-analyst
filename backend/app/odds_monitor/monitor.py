@@ -14,7 +14,7 @@ SIGNIFICANT_MOVE_PCT = 5.0
 
 def odds_history(db: Database, event_id: int) -> list[dict]:
     rows = db.query("SELECT market, selection, line, odds, captured_at, source FROM odds_snapshots "
-                    "WHERE event_id=? ORDER BY captured_at", (event_id,))
+                    "WHERE event_id=? AND origin<>'simulated' ORDER BY captured_at, id", (event_id,))
     series: dict[tuple, dict] = {}
     for r in rows:
         k = (r["market"], r["selection"], r["line"])
@@ -32,8 +32,8 @@ def odds_history(db: Database, event_id: int) -> list[dict]:
 
 
 def first_seen_map(db: Database, event_id: int) -> dict[tuple, float]:
-    rows = db.query("SELECT market, selection, line, odds FROM odds_snapshots o WHERE event_id=? AND captured_at = "
-                    "(SELECT MIN(captured_at) FROM odds_snapshots WHERE event_id=o.event_id AND market=o.market "
+    rows = db.query("SELECT market, selection, line, odds FROM odds_snapshots o WHERE event_id=? AND origin<>'simulated' AND captured_at = "
+                    "(SELECT MIN(captured_at) FROM odds_snapshots WHERE origin<>'simulated' AND event_id=o.event_id AND market=o.market "
                     "AND selection=o.selection AND IFNULL(line,-999)=IFNULL(o.line,-999))", (event_id,))
     return {(r["market"], r["selection"], r["line"]): r["odds"] for r in rows}
 
@@ -57,6 +57,17 @@ def detect_moves(db: Database, threshold_pct: float = SIGNIFICANT_MOVE_PCT) -> l
     return moves
 
 
+def _withdrawn(db: Database, p: dict) -> dict:
+    """A price that is no longer on offer has no value, whatever it was."""
+    from ..notifications import notify
+    msg = (f"{p['event_label']} {p['market']} {p['selection']}{'' if p['line'] is None else ' ' + str(p['line'])}: no longer on offer at "
+           f"AdmiralBet (was {p['odds']}).")
+    notify(db, "value_gone", "warning", "Selection withdrawn from the offer", msg, dedup_key=f"withdrawn:{p['id']}",
+           event_id=p["event_id"], link="/value-bets")
+    return {"prediction_id": p["id"], "event_id": p["event_id"], "status": "value_gone", "message": msg, "old_odds": p["odds"],
+            "new_odds": None, "old_ev": p["ev"], "new_ev": None}
+
+
 def check_value_changes(db: Database, min_ev: float) -> list[dict]:
     """Re-price the latest qualified predictions with current odds and alert if value vanished/changed."""
     preds = db.query(
@@ -65,9 +76,12 @@ def check_value_changes(db: Database, min_ev: float) -> list[dict]:
         "WHERE p.result IS NULL AND p.start_time >= strftime('%Y-%m-%dT%H:%M:%S','now')")
     changes = []
     for p in preds:
-        cur = db.one("SELECT odds FROM odds_snapshots WHERE event_id=? AND market=? AND selection=? AND "
-                     "IFNULL(line,-999)=IFNULL(?,-999) ORDER BY captured_at DESC LIMIT 1",
+        cur = db.one("SELECT odds, withdrawn_at FROM odds_snapshots WHERE event_id=? AND market=? AND selection=? AND "
+                     "IFNULL(line,-999)=IFNULL(?,-999) AND origin<>'simulated' ORDER BY captured_at DESC, id DESC LIMIT 1",
                      (p["event_id"], p["market"], p["selection"], p["line"]))
+        if cur and cur["withdrawn_at"]:
+            changes.append(_withdrawn(db, p))
+            continue
         if not cur or abs(cur["odds"] - p["odds"]) < 1e-9:
             continue
         new_ev = p["adjusted_prob"] * cur["odds"] - 1

@@ -6,6 +6,8 @@ One place decides which selections have a fair probability, so the value filter,
 * a market is de-vigged only when every selection of it is offered (mutually exclusive and exhaustive);
 * double chance (DC) is not exhaustive on its own (its selections overlap), so its fair probability is
   derived from the de-vigged 1X2 of the same event and the same moment: P(1X) = P(1) + P(X), etc.;
+* a market whose inverse odds add up to less than 1 implies a sure profit: the prices are wrong or belong to different
+  moments, so there is no margin to remove and no fair probability;
 * anything else has NO fair probability. There is no assumed margin: a selection without a fair
   probability cannot be evaluated against the market and is never recommended.
 """
@@ -33,6 +35,8 @@ def devig_selection_map(odds_by_sel: dict[str, float], market: str, method: str 
         return None
     sels = list(MARKETS[market]["selections"])
     odds = [odds_by_sel[s] for s in sels]
+    if min(odds) <= 1.0 or sum(1.0 / o for o in odds) < 1.0 - 1e-9:
+        return None
     try:
         probs, used = fair_probabilities_ex(odds, method)
     except ValueError:

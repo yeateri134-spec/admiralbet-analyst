@@ -19,7 +19,7 @@ def store_offers(db: Database, offers: list[EventOffer], captured_at: str | None
         n_events += 1
         for o in ev.odds:
             last = db.one("SELECT id, odds, last_seen_at, captured_at, withdrawn_at FROM odds_snapshots WHERE event_id=? AND "
-                          "market=? AND selection=? AND IFNULL(line,-999)=IFNULL(?,-999) "
+                          "market=? AND selection=? AND IFNULL(line,-999)=IFNULL(?,-999) AND origin<>'simulated' "
                           "ORDER BY captured_at DESC, id DESC LIMIT 1", (eid, o.market, o.selection, o.line))
             if last and not last["withdrawn_at"] and abs(last["odds"] - o.odds) < 1e-9:
                 # unchanged price: no new snapshot, but record that the price was still on offer at this time
@@ -36,8 +36,9 @@ def store_offers(db: Database, offers: list[EventOffer], captured_at: str | None
 
 
 def upcoming_events(db: Database, hours_ahead: int = 72, sport: str | None = None) -> list[dict]:
+    """Matches that have not started. A match stored twice appears once (odds_quality.mark_duplicates)."""
     now = datetime.now(timezone.utc).isoformat()
-    sql = ("SELECT * FROM events WHERE status='scheduled' AND start_time > ? AND "
+    sql = ("SELECT * FROM events WHERE status='scheduled' AND duplicate_of IS NULL AND start_time > ? AND "
            "start_time <= strftime('%Y-%m-%dT%H:%M:%S', 'now', ?)")
     params: list = [now, f"+{int(hours_ahead)} hours"]
     if sport:
@@ -52,11 +53,8 @@ def upcoming_events(db: Database, hours_ahead: int = 72, sport: str | None = Non
 
 
 def latest_odds(db: Database, event_id: int) -> list[OfferedOdd]:
-    """The last known AdmiralBet price of every selection. A selection the provider reported as withdrawn from the
-    offer has no current price."""
-    rows = db.query(
-        "SELECT o.market, o.selection, o.line, o.odds FROM odds_snapshots o WHERE o.event_id=? AND "
-        "o.withdrawn_at IS NULL AND o.id = ("
-        "SELECT id FROM odds_snapshots WHERE event_id=o.event_id AND market=o.market AND selection=o.selection "
-        "AND IFNULL(line,-999)=IFNULL(o.line,-999) ORDER BY captured_at DESC, id DESC LIMIT 1)", (event_id,))
-    return [OfferedOdd(r["market"], r["selection"], r["line"], r["odds"]) for r in rows]
+    """The last known AdmiralBet price of every selection, each with its data status (odds_quality). A selection reported as
+    withdrawn from the offer has no current price."""
+    from .odds_quality import assess
+    ev = db.one("SELECT * FROM events WHERE id=?", (event_id,))
+    return assess(db, ev).offered() if ev else []

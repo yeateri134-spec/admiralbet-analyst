@@ -16,7 +16,7 @@ from ..db import Database
 from ..domain import MARKETS, selection_label
 from ..providers.provenance import for_event
 from ..value_detection.fair import fair_prices
-from . import archive
+from . import archive, odds_quality
 
 CONFLICT_PP = 0.05          # |AdmiralBet fair - reference consensus| above 5 percentage points -> conflict
 
@@ -33,7 +33,8 @@ def closing_coverage(db: Database, gap_minutes: float, hours_ahead: float = 48, 
         "SELECT e.id, e.sport, e.league, e.home, e.away, e.start_time, "
         " EXISTS(SELECT 1 FROM paper_bets p WHERE p.event_id=e.id AND p.status='open') AS has_paper, "
         " (SELECT COUNT(*) FROM predictions q WHERE q.event_id=e.id AND q.qualified=1 AND q.result IS NULL) AS n_qual, "
-        " (SELECT MAX(COALESCE(o.last_seen_at, o.captured_at)) FROM odds_snapshots o WHERE o.event_id=e.id) AS last_seen "
+        " (SELECT MAX(COALESCE(o.last_seen_at, o.captured_at)) FROM odds_snapshots o WHERE o.event_id=e.id AND o.origin<>'simulated') "
+        "AS last_seen "
         "FROM events e WHERE e.status='scheduled' AND e.start_time > ? AND e.start_time <= ? ORDER BY e.start_time",
         (now.isoformat(), hi))
     items = []
@@ -65,15 +66,17 @@ def closing_coverage(db: Database, gap_minutes: float, hours_ahead: float = 48, 
 
 
 def source_comparison(db: Database, event_id: int, method: str = "power", conflict_pp: float = CONFLICT_PP) -> dict:
-    snaps = db.query(
-        "SELECT o.market, o.selection, o.line, o.odds, o.source, o.captured_at, "
-        "COALESCE(o.last_seen_at, o.captured_at) last_seen, o.import_id FROM odds_snapshots o WHERE o.event_id=? AND "
-        "o.id = (SELECT i.id FROM odds_snapshots i WHERE i.event_id=o.event_id AND i.market=o.market AND "
-        "i.selection=o.selection AND IFNULL(i.line,-999)=IFNULL(o.line,-999) ORDER BY i.captured_at DESC, i.id DESC "
-        "LIMIT 1)", (event_id,))
+    ev = db.one("SELECT * FROM events WHERE id=?", (event_id,))
+    q = odds_quality.assess(db, ev) if ev else None
+    imports = {r["id"]: r["import_id"] for r in db.query("SELECT id, import_id FROM odds_snapshots WHERE event_id=?", (event_id,))}
+    snaps = [{"market": p.market, "selection": p.selection, "line": p.line, "odds": p.odds, "source": p.source, "captured_at": p.captured_at,
+              "last_seen": p.seen_at, "import_id": imports.get(p.snapshot_id), "price_status": p.status}
+             for p in (q.prices.values() if q else [])]
     groups: dict[tuple, dict[str, float]] = {}
-    for s in snaps:
-        groups.setdefault((s["market"], s["line"]), {})[s["selection"]] = s["odds"]
+    for s in snaps:                                          # only prices that belong together have a margin to remove
+        mq = q.markets[(s["market"], s["line"])]
+        if mq.comparable or s["market"] == "DC":
+            groups.setdefault((s["market"], s["line"]), {})[s["selection"]] = s["odds"]
     fair = fair_prices(groups, method)
     ref_rows = for_event(db, event_id, kind="reference_odds")
     ref = ref_rows[0] if ref_rows else None
@@ -103,7 +106,7 @@ def source_comparison(db: Database, event_id: int, method: str = "power", confli
                   "conflict" if abs(diff) > conflict_pp else "agree")
         rows.append({"market": s["market"], "selection": s["selection"], "line": s["line"],
                      "label": selection_label(*k), "admiralbet_odds": s["odds"], "source": s["source"],
-                     "captured_at": s["captured_at"], "last_seen_at": s["last_seen"], "import_id": s["import_id"],
+                     "captured_at": s["captured_at"], "last_seen_at": s["last_seen"], "import_id": s["import_id"], "price_status": s["price_status"],
                      "admiralbet_fair_prob": fp.prob if fp else None, "devig_method": fp.method if fp else None,
                      "reference_prob": c["prob"] if c else None, "reference_books": c["n_books"] if c else None, "reference_basis": (c.get("basis") or "bookmakers") if c else None,
                      "difference_pp": diff, "status": status})

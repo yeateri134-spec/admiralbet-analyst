@@ -239,3 +239,11 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 26. **Nepromenljivost u bazi.** Okidači štite paper ledger, rešenja, audit log, import log, istoriju predikcija i
     zabeležene kvote od izmene i brisanja kroz aplikaciju. Ko može direktno da menja fajl baze može ih zaobići
     (npr. brisanjem okidača); to se otkriva samo za paper ledger, preko hash lanca.
+27. **Kvalitet kvota (0.5.2).**
+    * Referentne cene sa football-data.co.uk nemaju vreme po ceni. Zna se samo kad je fajl objavljen, a cene su skupljene ranije.
+      Prikazana starost je zato najmanja moguća, ne tačna.
+    * Isti meč pod sasvim različitim imenima („Crvena zvezda“ i „Red Star Belgrade“) prepoznaje se samo preko spiska alijasa ili
+      preko povezivanja sa istorijom rezultata. Prag sličnosti 0,70 izmeren je na 530.920 parova različitih stvarnih mečeva istog
+      dana i pogrešno je spojio jedan par.
+    * Zamenjene strane i cena daleko od tržišta mogu da se uoče samo kad za meč postoje cene najmanje tri druge kladionice.
+    * Status MANUAL znači da ste cenu uneli vi. Aplikacija ne može da proveri da li je dobro prepisana, osim preko navedenih provera.

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 import statistics
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ..db import Database
 from ..value_detection.devig import fair_probabilities
@@ -81,10 +81,37 @@ def normalize_event(e: dict) -> dict | None:
                         continue
                     prices.setdefault("totals", []).append(["O" if nm == "Over" else "U", float(pt), float(price)])
         if prices:
-            out_books.append({"book": name, "prices": prices})
+            # the API names the time of its prices per bookmaker and per market; the oldest one counts, and a time that cannot
+            # be read stays unknown
+            stamps = [_parse_time(x.get("last_update")) for x in [b, *(m for m in b["markets"] if isinstance(m, dict))] if x.get("last_update")]
+            stamps = [t for t in stamps if t and t.tzinfo]
+            out_books.append({"book": name, "prices": prices, "updated": min(stamps).isoformat() if stamps else None})
     if not out_books:
         return None
     return {"id": str(e.get("id") or ""), "home": home, "away": away, "start": start.isoformat(), "books": out_books}
+
+
+def seen_at(book: dict, read_at: str) -> str:
+    """When the price is known to have been on offer: the API's own time when it gives one, never later than the answer."""
+    t, r = _parse_time(book.get("updated")), _parse_time(read_at)
+    return min(t, r).astimezone(timezone.utc).isoformat() if t else r.astimezone(timezone.utc).isoformat()
+
+
+def as_of(ref: dict, read_at: str) -> str:
+    """The oldest price of a match in this answer."""
+    return min((seen_at(b, read_at) for b in ref["books"]), key=lambda s: _parse_time(s))
+
+
+def book_key(title: str) -> str:
+    """'William Hill' -> 'william_hill', the spelling of the odds archive."""
+    return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") or "unknown"
+
+
+def archive_rows(book: dict, sport: str) -> list[dict]:
+    h2h, tot = ("1X2", "OU") if sport == "football" else ("ML", "TOTAL")
+    rows = [{"market": h2h, "selection": s, "line": None, "odds": p} for s, _, p in book["prices"].get("h2h", [])
+            if h2h == "1X2" or s != "X"]
+    return rows + [{"market": tot, "selection": s, "line": ln, "odds": p} for s, ln, p in book["prices"].get("totals", [])]
 
 
 def consensus(ref: dict, sport: str) -> dict[tuple, dict]:

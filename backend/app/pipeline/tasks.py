@@ -37,16 +37,19 @@ def _now() -> datetime:
 
 
 def upcoming_priced_events(db, hours: int = 72) -> int:
+    """Upcoming matches with an AdmiralBet price on offer. Simulated and withdrawn prices do not count; age is judged later,
+    price by price (odds_quality)."""
     lo = (_now() + timedelta(minutes=10)).isoformat()
     hi = (_now() + timedelta(hours=hours)).isoformat()
-    return db.one("SELECT COUNT(*) n FROM events e WHERE e.status='scheduled' AND e.sport='football' AND e.start_time > ? AND "
-                  "e.start_time <= ? AND EXISTS (SELECT 1 FROM odds_snapshots o WHERE o.event_id=e.id)",
-                  (lo, hi))["n"]
+    return db.one("SELECT COUNT(*) n FROM events e WHERE e.status='scheduled' AND e.sport='football' AND e.duplicate_of IS NULL AND "
+                  "e.start_time > ? AND e.start_time <= ? AND EXISTS (SELECT 1 FROM odds_snapshots o WHERE o.event_id=e.id AND "
+                  "o.withdrawn_at IS NULL AND o.origin<>'simulated')", (lo, hi))["n"]
 
 
 def upcoming_events_n(db, hours: int = 72) -> int:
     lo, hi = (_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()
-    return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND sport='football' AND start_time > ? AND start_time <= ?",
+    return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND sport='football' AND duplicate_of IS NULL AND "
+                  "start_time > ? AND start_time <= ?",
                   (lo, hi))["n"]
 
 

@@ -38,6 +38,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
+from ..data_collection.odds_quality import USABLE
 from ..domain import MARKETS, ModelPrediction, OfferedOdd, selection_label
 from .fair import FairPrice, fair_prices
 
@@ -219,7 +220,10 @@ def evaluate_event(event: dict, offered: list[OfferedOdd], pred: ModelPrediction
                    now: datetime | None = None, sport_backtested: bool = True,
                    unpriced: list | None = None) -> list[BetCandidate]:
     """Evaluates every offered selection the model prices. Selections without a fair market probability
-    are not evaluated; they are appended to `unpriced` (when given) with the reason."""
+    are not evaluated; they are appended to `unpriced` (when given) with the reason.
+
+    When the offer carries times and data statuses (odds_quality), prices of one market seen too far apart have no fair
+    probability, and only a VERIFIED or MANUAL price can qualify."""
     now = now or datetime.now(timezone.utc)
     first_seen_odds = first_seen_odds or {}
     groups: dict[tuple, dict[str, OfferedOdd]] = {}
@@ -227,7 +231,8 @@ def evaluate_event(event: dict, offered: list[OfferedOdd], pred: ModelPrediction
         if o.market in MARKETS:
             groups.setdefault(_group_key(o), {})[o.selection] = o
     method = settings.get("filter.devig_method", "power")
-    odds_groups = {k: {s: o.odds for s, o in v.items()} for k, v in groups.items()}
+    apart = _seen_apart(groups)
+    odds_groups = {k: {s: o.odds for s, o in v.items()} for k, v in groups.items() if k not in apart}
     fair = fair_prices(odds_groups, method)
     # the other defensible de-vig methods: their spread widens the probability interval
     by_method = {m: (fair if m == method else fair_prices(odds_groups, m)) for m in PRODUCTION_DEVIG}
@@ -246,13 +251,30 @@ def evaluate_event(event: dict, offered: list[OfferedOdd], pred: ModelPrediction
                 if unpriced is not None:
                     unpriced.append({"event": event["label"], "event_id": event["id"], "market": market,
                                      "selection": o.selection, "line": line, "odds": o.odds,
-                                     "reason": "market incomplete or invalid in the offer: no fair probability "
-                                               "(no assumed margin is used), not evaluated"})
+                                     "reason": apart.get((market, line)) or "market incomplete or invalid in the offer: no fair "
+                                               "probability (no assumed margin is used), not evaluated"})
                 continue
             alts = [fm[key].prob for fm in by_method.values() if key in fm] + [fp.prob]
             c = _evaluate_selection(event, o, market, line, fp, pred, settings, evidence,
                                     first_seen_odds, start, now, sport_backtested, (min(alts), max(alts)))
             out.append(c)
+    return out
+
+
+def _seen_apart(groups: dict) -> dict[tuple, str]:
+    """Markets whose prices were not seen together: a margin computed from them belongs to an offer that never existed.
+    Double chance is priced from 1X2, so the two must have been seen together as well."""
+    from ..data_collection.odds_quality import ALIGN_MINUTES
+
+    def span(offers) -> float:
+        t = [datetime.fromisoformat(o.seen_at.replace("Z", "+00:00")) for o in offers if o.seen_at]
+        return (max(t) - min(t)).total_seconds() / 60 if t else 0.0
+    out = {}
+    for k, v in groups.items():
+        both = list(v.values()) + (list(groups.get(("1X2", None), {}).values()) if k[0] == "DC" else [])
+        if span(both) > ALIGN_MINUTES:
+            out[k] = (f"prices of this market were seen {span(both):.0f} minutes apart (limit {ALIGN_MINUTES:g}): they cannot be compared, "
+                      "enter or refresh the whole market")
     return out
 
 
@@ -329,7 +351,13 @@ def _evaluate_selection(event, o: OfferedOdd, market, line, fp: FairPrice, pred:
         notes.append(f"{UNVALIDATED_TAG}: the model weight is not a measured edge.")
     if not sport_backtested:
         G.fail("model_validation", f"{pred.sport} model has not been backtested - recommendations disabled.")
-    # data quality
+    # data quality: the price itself, then the statistics
+    if o.status is not None:
+        if o.status in USABLE:
+            G.ok("data_quality", f"price status {o.status}" + (f", seen {o.seen_at[:16]} UTC" if o.seen_at else ""))
+        else:
+            G.fail("freshness" if o.status == "STALE" else "data_quality",
+                   f"Price status {o.status}: {o.reason or 'not a usable price'}.")
     if pred.data_quality < settings["filter.min_data_quality"]:
         G.fail("data_quality", f"Data quality {pred.data_quality:.0f} < {settings['filter.min_data_quality']}.")
     else:
@@ -397,7 +425,9 @@ def _evaluate_selection(event, o: OfferedOdd, market, line, fp: FairPrice, pred:
         value_score=round(value_score, 1), risk_score=round(risk_score, 1), rank_score=round(rank, 3),
         odds_movement_pct=None if move is None else round(move, 2), model_version=pred.model_version,
         qualified=not reasons, reasons=reasons, notes=notes + [f"Model weight source: {wi.source}."] + list(pred.warnings),
-        details={**pred.details, "evidence_n": ((evidence or {}).get(ek) or {}).get("n")},   # own copy: later agents add facts about THIS selection
+        details={**pred.details, "evidence_n": ((evidence or {}).get(ek) or {}).get("n"),
+                 **({"price": {"status": o.status, "origin": o.origin, "seen_at": o.seen_at, "reason": o.reason,
+                               "snapshot_id": o.snapshot_id}} if o.status else {})},   # own copy: later agents add facts about THIS selection
         fair_odds=1.0 / p_fair if p_fair > 0 else None, devig_method=fp.method,
         fair_source=fp.source, model_weight_lo=wi.w_lo, conservative_prob=p_cons, ev_conservative=ev_cons,
         validation_status=wi.status, home=event.get("home"), away=event.get("away"),

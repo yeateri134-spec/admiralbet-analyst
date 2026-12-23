@@ -291,12 +291,19 @@ class Database:
                                           created_at=utcnow()))
 
     def add_odds_snapshot(self, event_id: int, source: str, market: str, selection: str,
-                          line: float | None, odds: float, captured_at: str | None = None) -> None:
+                          line: float | None, odds: float, captured_at: str | None = None, origin: str | None = None) -> None:
+        """Low-level writer used by tests and the file provider. Production prices go through the checked import or the feed."""
+        from .domain import MARKETS
+        if market not in MARKETS or selection not in MARKETS[market]["selections"]:
+            raise ValueError(f"unknown selection {market} {selection}")
+        if not 1.0 < float(odds) <= 1000:
+            raise ValueError(f"impossible odds {odds}")
         now = utcnow()
         self.insert("odds_snapshots", dict(event_id=event_id, source=source, market=market,
                                            selection=selection, line=line, odds=float(odds),
                                            captured_at=captured_at or now, collected_at=now,
-                                           last_seen_at=captured_at or now))
+                                           last_seen_at=captured_at or now,
+                                           origin=origin or ("manual" if source == "admiralbet_manual" else "unknown")))
 
     def add_alert(self, level: str, kind: str, message: str, event_id: int | None = None) -> None:
         self.insert("alerts", dict(created_at=utcnow(), level=level, kind=kind, message=message,

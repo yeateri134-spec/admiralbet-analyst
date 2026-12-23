@@ -104,7 +104,7 @@ def make_cands(n, prob=0.6, odds=1.95, conf=80, dq=85):
         e = dict(EVENT, id=i + 1, label=f"T{i} - U{i}", league=f"L{i}")
         p = {("1X2", "1", None): prob, ("1X2", "X", None): (1 - prob) / 2, ("1X2", "2", None): (1 - prob) / 2}
         offered = [OfferedOdd("1X2", "1", None, odds), OfferedOdd("1X2", "X", None, 3.8),
-                   OfferedOdd("1X2", "2", None, 4.5)]
+                   OfferedOdd("1X2", "2", None, 4.2)]            # inverse odds above 1: below 1 there is no fair price
         out += evaluate_event(e, offered, pred(p, conf, dq), dict(DEFAULT_SETTINGS), evidence=EVIDENCE)
     return best_per_event(out)
 

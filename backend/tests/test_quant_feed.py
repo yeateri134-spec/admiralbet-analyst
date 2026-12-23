@@ -472,7 +472,15 @@ def _market_event(db, books: dict, start=None, seen=None) -> int:
     return eid
 
 
+def confirmed(db):
+    """A passed contract test (SIMULATED): without it the prices of the feed are UNVERIFIED and never used."""
+    if not db.one("SELECT 1 FROM provider_contracts WHERE provider='oddspapi' AND ok=1"):
+        db.insert("provider_contracts", dict(at=archive.iso(NOW), provider="oddspapi", kind="contract", ok=1, app_version="sim",
+                                             report_json="{}"))
+
+
 def _admiral(db, eid, odds, at=None):
+    confirmed(db)
     archive.store_admiralbet(db, eid, "A - B", [{"market": "1X2", "selection": s, "line": None, "odds": x}
                                                for s, x in zip(("1", "X", "2"), odds)],
                              provider="oddspapi", bookmaker="admiralbet.rs", captured_at=archive.iso(at or NOW),
@@ -569,7 +577,7 @@ def test_feed_endpoints(db, svc):
         assert c.get(f"/api/odds/archive/{eid}").json()["bookmaker"] == "admiralbet.rs"
         assert c.get("/api/odds/archive/99999").status_code == 404
         m = c.get("/api/matches").json()[0]
-        assert m["price_status"] == "PRICED" and m["n_odds"] == 5
+        assert m["price_status"] == "VERIFIED" and m["n_odds"] == 5
         o = c.get("/api/overview").json()
         assert o["feed"]["state"] == "CONFIRMED" and o["upcoming_priced_72h"] == 1
         actions = [a["action"] for a in c.get("/api/audit-log").json()]
