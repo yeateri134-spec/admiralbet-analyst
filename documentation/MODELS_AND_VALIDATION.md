@@ -73,6 +73,10 @@ Pravilo je zapisano pre pokretanja (`FOOTBALL_QUANT_AUDIT.md`, sekcija 9). Svaka
 **Nije dokazano da ovo donosi novac.** Rezultat iz ranijih sezona nije se ponovio. Kvote preko 7 su gubile u obe faze, pa papirna pravila od 0.5.1 ne
 uzimaju kvote preko 5,00. Ta granica je izabrana posle rezultata i zato je mera opreza, a ne dokaz.
 
+Uzroci su izmereni u `H10_FORENSIC_ANALYSIS.md` (0.5.2): cene su velikim delom bile neusklađene ili zakasnele, oko polovine CLV-a u
+potvrdi dolazi iz cena iznad najviše cene na tržištu u istom fajlu, a rezultat otkrivanja je bio precenjen. Pravilo nije menjano i ostaje
+NOT VALIDATED.
+
 ### Registar i provere
 
 * Stanja: ACTIVE, CANDIDATE, RETIRED, i odvojeno NOT MARKET-VALIDATED / MARKET-VALIDATED. Od 0.5.2 MARKET-VALIDATED daje samo

@@ -54,7 +54,7 @@ def collect(d: pd.DataFrame, threshold: float, max_odds: float = np.inf) -> dict
             i, k = picks(O, R, threshold, max_odds)
             out[v].append(pd.DataFrame({"odds": O[i, k], "won": y[i] == k, "p": R[i, k], "clv": O[i, k] * pin[i, k] - 1,
                                         "clv_avg": O[i, k] * avg[i, k] - 1, "wk": wk[i], "season": seas[i], "date": date[i],
-                                        "league": d["league"].to_numpy()[i], "book": b, "match": i}))
+                                        "league": d["league"].to_numpy()[i], "book": b, "match": i, "sel": k}))
     return {v: pd.concat(x).sort_values(["date", "match"], kind="stable").reset_index(drop=True) for v, x in out.items()}
 
 
