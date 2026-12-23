@@ -145,9 +145,11 @@ oko 3%, a do treće (2029) oko 48%. Detalji: `FUTURE_HOLDOUT_PROTOCOL.md`.
 | Provera | Rezultat |
 |---|---|
 | Backend testovi, Linux | **625 prošlo, 0 palo** (23 dela paralelno); u 0.5.1 ih je bilo 478 |
-| Backend testovi, Windows | u toku: run [51339416787](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51339416787), commit `d5a10e2` |
-| Instaler i nadogradnja 0.5.1 → 0.5.2 na Windows-u | u toku, isti run |
-| Klik-provera instalirane aplikacije | u toku, isti run |
+| Backend testovi, Windows | **625 prošlo, 0 palo** (run [51339416787](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51339416787), commit `d5a10e2`) |
+| Instaler na Windows-u | **45 od 45 provera**; nadogradnja 0.5.1 → 0.5.2 čuva podatke (baza v12 → v15) |
+| Klik-provera instalirane aplikacije | **39 prošlo, 0 palo, 1 nije izvršena** (obaveštenje na ekranu: ta virtuelna mašina ga ne crta) |
+| Autopilot u instaliranoj aplikaciji, stvarna preuzimanja | prvi krug za 3,7 minuta, rezultat NO BET |
+| Instaler | `AdmiralBet Analyst_0.5.2_x64-setup.exe`, SHA-256 `d5355af57d5b7126c9302daedb41f8eb8915ca7174507efe45f4cd105d3a77e8`, nije potpisan |
 | `pyflakes`, `tsc`, build frontenda | bez grešaka |
 | Samoprovera aplikacije | prolazi; zaključani modeli daju ista predviđanja kao na dan zaključavanja |
 | Pravi OddsPapi, API-Football i The Odds API | **nije testirano**, nema ključeva |

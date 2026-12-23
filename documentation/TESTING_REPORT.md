@@ -1,9 +1,42 @@
-# Testing report — AdmiralBet Analyst 0.5.1
+# Testing report — AdmiralBet Analyst 0.5.2
 
-Date: 2026-12-22 · branch `claude/football-quant-1797941961` (section 0i). Section 0h was written on
+Date: 2026-12-23 · branch `claude/quant-052-1798024611` (section 0j). Section 0i was written on
+`claude/football-quant-1797941961`, section 0h on
 `claude/quant-engine-1797921914`. Older sections were written on
 `claude/elite-desktop-1797775683` and `claude/quant-audit-1797775683` and are kept as they were. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0j. Version 0.5.2, 2026-12-23
+
+| Check | Result |
+|---|---|
+| Backend tests on Linux (parallel parts, every test file) | **625 passed, 0 failed**. 0.5.1 had 478 |
+| Backend tests on Windows | **625 passed, 0 failed** (run [51339416787](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51339416787), commit `d5a10e2`) |
+| Installer QA on Windows | **45 of 45 passed, 0 not run**, with the upgrade 0.5.1 → 0.5.2 and database v12 → v15; the test row written before the upgrade is still there |
+| Click-through on a clean Windows machine | **39 passed, 0 failed, 1 not run** (notification drawn on the screen: that machine draws none). Two steps are new: the dashboard keeps the origins apart, and *Price quality* and the locked future test open |
+| Installer | `AdmiralBet Analyst_0.5.2_x64-setup.exe`, SHA-256 `d5355af57d5b7126c9302daedb41f8eb8915ca7174507efe45f4cd105d3a77e8`, not signed |
+| `pyflakes`, `tsc`, frontend build | clean |
+| Self-test of the running app | passed; it also proves that the locked models still give the predictions of the day they were locked |
+| 7 pages of the interface in a browser, simulated data | no `undefined`, no overflow, no console error; screenshots looked at |
+
+**What the directive asked to test, and where it is.**
+
+| Topic | Test file |
+|---|---|
+| odds timestamp alignment, data provenance, de-vig, EV | `backend/tests/test_odds_quality.py`, `backend/tests/test_value_tickets_risk.py` |
+| H10 | `backend/tests/test_h10_forensics.py` |
+| future holdout protection, model registry | `backend/tests/test_future_holdout.py`, `backend/tests/test_negative_cases.py` |
+| leakage prevention | `backend/tests/test_quant_experiments.py`, `backend/tests/test_future_holdout.py`, `backend/tests/test_negative_cases.py` |
+| ticket correlation, joint probability, Monte Carlo | `backend/tests/test_ticket_dependence.py`, `backend/tests/test_ticket_intelligence.py` |
+| paper trading, settlement, backup and restore | `backend/tests/test_negative_cases.py`, `backend/tests/test_odds_quality.py`, `backend/tests/test_phase6_hardening.py` |
+| the whole path from a price to a ticket | `backend/tests/test_football_end_to_end.py` |
+
+**Faults the new tests found in 0.5.1.** The full list is in `V052_FORENSIC_AUDIT.md`. The last ones were found while the negative cases were written: a
+match stored twice could enter the tracked record twice, and restoring an older backup removed the result of the locked future test and paper bets
+without a word.
+
+**Simulated, not proof that the real service works:** every answer of OddsPapi, API-Football and The Odds API, and every AdmiralBet price in the
+tests. No AdmiralBet price has been received from a real source.
 
 ## 0i. Versions 0.5.0 and 0.5.1, 2026-12-22
 
