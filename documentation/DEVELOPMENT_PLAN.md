@@ -25,7 +25,8 @@ Legenda: ✅ radi i testirano · 🟡 radi uz navedeno ograničenje · ⛔ nije 
 | AdmiralBet: ručni uvoz CSV/JSON | ✅ | Srpske oznake tržišta podržane |
 | AdmiralBet: automatsko čitanje sajta | ⛔ | Ponuda je u iframe-u eksternog provajdera; vidi ADMIRALBET_INTEGRATION.md |
 | Postavljanje opklada, uplate, isplate | ⛔ | Namerno: sistem je read-only |
-| xG, povrede, sastavi, suspenzije | ⛔ | Nema pouzdanog besplatnog izvora |
+| Povrede, sastavi, suspenzije | 🟡 | Ručno ili API-Football uz ključ (nije proveren pravim ključem) |
+| xG | 🟡 | Samo prikaz, od sezone 2026/27 u 18 od 22 lige; ne ulazi u model |
 | Docker | ✅ | `docker compose up --build`, port samo na 127.0.0.1 |
 
 ## Stvarni rezultat (17.12.2026)

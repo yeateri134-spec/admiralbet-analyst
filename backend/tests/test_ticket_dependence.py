@@ -46,8 +46,9 @@ def test_a_dependence_that_lasts_for_weeks_is_found_between_different_days():
     d = _correlated_matches(0.0, n_days=420, leagues=2, per_league=6)
     rng = np.random.default_rng(3)
     block = (d["date"] - d["date"].min()).dt.days // 28                       # one hidden factor per league and four weeks
-    shock = {k: rng.random() < 0.5 for k in {(x, y) for x, y in zip(d["league"], block)}}
-    up, flip = np.array([shock[k] for k in zip(d["league"], block)]), rng.random(len(d)) < 0.35
+    first = (d["league"] == sorted(d["league"].unique())[0]).to_numpy()       # patterns of the two leagues cancel out: ++--, +--+
+    up = np.where(first, block % 4 < 2, (block + 1) % 4 < 2)
+    flip = rng.random(len(d)) < 0.35
     d.loc[flip & up, ["hg", "ag"]] = [2, 0]                                   # more home wins in one period, fewer in the other
     d.loc[flip & ~up, ["hg", "ag"]] = [0, 2]
     res = C.run(d, log=lambda *_: None)

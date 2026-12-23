@@ -204,7 +204,7 @@ class FootballModel:
         conf, conf_comp = confidence_from(tw_min, feats["elo_h"], feats["elo_a"], dc_1x2,
                                           min(feats.get("form_matches_h", 0), feats.get("form_matches_a", 0)))
         if not dq_comp["xg"]:
-            warnings.append("xG not available from configured sources - not modelled.")
+            warnings.append("xG is not used by the model: the source has it only since 2026/27, too short for a test.")
         if not dq_comp["lineups_injuries"]:
             warnings.append("Line-ups/injuries/suspensions not available - not modelled; check manually.")
         lam, mu = dc.expected_goals(home, away)

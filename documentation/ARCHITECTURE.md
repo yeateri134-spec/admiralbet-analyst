@@ -20,7 +20,7 @@
                                                │ /api (FastAPI: api/main.py, routes_agents.py, routes_ui.py,
                                                │       routes_automation.py)
  core/  LocalOnlyMiddleware (Host allow-list, cross-site zabrana, token) · SecurityHeadersMiddleware (CSP i
-        ostala zaglavlja) · migracije šeme (v14) · JSON logovi bez tajni · backup sa SHA-256 manifestom ·
+        ostala zaglavlja) · migracije šeme (v15) · JSON logovi bez tajni · backup sa SHA-256 manifestom ·
         ključevi u OS keyring-u · PDF
  agents/ Orchestrator: fiksni redosled, jednom po run-u (nema petlji), svaki korak u niti sa rokom,
          budžet API poziva (CallMeter) + vremenski budžet run-a, Stop korisnika i kill switch usred run-a,
@@ -40,11 +40,13 @@
 | Očekivana zatvarajuća cena | `probability_engine/football/closing_model.py` | prognoza cene na početku meča | da kvalifikuje selekciju; služi za prikaz i papirnu strategiju |
 | Informacije o igračima | `intelligence/players.py`, `schedule.py` | povrede, suspenzije, postave sa nivoom pouzdanosti; raspored i umor | da podigne verovatnoću. Može samo da pošalje selekciju na ručnu proveru |
 | Zajednice | `intelligence/sources.py` | ručno uneti tipovi, evidencija i kvalitet izvora | da čita sajtove, da proizvede preporuku |
-| Signali | `intelligence/signals.py` | šest delova slike o meču jedan pored drugog | da utiče na provere |
+| Vesti o timu | `intelligence/team_news.py` | promena trenera, meč van lige, vest, uz izvor i nivo pouzdanosti | da promeni verovatnoću ili kvalifikuje selekciju |
+| Pokrivenost informacija | `intelligence/coverage.py` | za svaku vrstu informacije: izvor, stanje, broj mečeva, nalaz studije | da prikaže izvor kao povezan bez uspelog zahteva |
+| Signali | `intelligence/signals.py` | delovi slike o meču jedan pored drugog | da utiče na provere |
 | Tiketi | `ticket_builder/` (`builder`, `quality`, `check`) | tri režima, razlozi za i protiv, simulacija, ocena kvaliteta, provera korisnikove kombinacije | da spoji dve selekcije istog meča u predlogu |
 | Trag podataka | `pipeline/trail.py`, `/api/matches/{id}/trail` | deset koraka meča sa stanjem, izvorom i redovima u bazi | da korak bez reda u bazi prikaže kao završen |
 
-Baza je v14. Nova u 0.5.2: poreklo svake kvote, `events.duplicate_of`, `event_start_history`, `price_checks` i `holdout_runs` (rezultati zaključanog budućeg testa, samo dodavanje). Iz v12: `intel_sources`, `intel_tips`, `intel_tip_results`, `player_reports` i nova stanja papirnih strategija. Migracija samo
+Baza je v15. Nova u 0.5.2: `team_reports` (treneri, mečevi van lige, vesti), `intel_source_counts` (broj tipova koji izvor sam prikazuje), poreklo svake kvote, `events.duplicate_of`, `event_start_history`, `price_checks` i `holdout_runs` (rezultati zaključanog budućeg testa, samo dodavanje). Iz v12: `intel_sources`, `intel_tips`, `intel_tip_results`, `player_reports` i nova stanja papirnih strategija. Migracija samo
 dodaje tabele i kolone; pre nje se pravi kopija baze.
 
 Drugi sportovi: kod i sačuvani podaci tenisa i košarke ostaju, ali analiza, predlozi i zakazani poslovi rade samo za fudbal

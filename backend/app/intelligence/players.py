@@ -49,6 +49,22 @@ def importance(position: str | None, minutes_share: float | None, goals_share: f
     return {"level": "high" if score >= 0.6 else "medium" if score >= 0.35 else "low", "score": round(score, 2), "why": ", ".join(why)}
 
 
+def judge(source_type: str, source: str | None, reliability: str | None) -> tuple[str, str, str]:
+    """(kind of source, its name, reliability). Who said it sets the highest level; the user can only lower it."""
+    if source_type not in MAX_LEVEL:
+        raise PlayerReportError("unknown type of source")
+    source = " ".join(str(source or "").split())
+    if not source:
+        source_type, source = "none", "not stated"
+    top = MAX_LEVEL[source_type]
+    level = reliability or top
+    if level not in LEVELS:
+        raise PlayerReportError("unknown reliability")
+    if LEVELS.index(level) > LEVELS.index(top):
+        raise PlayerReportError(f"a report from this type of source can be at most '{top}'")
+    return source_type, source, level
+
+
 def add_report(db: Database, event_id: int, side: str, player: str, availability: str, cause: str, source_type: str, source: str,
                reliability: str | None = None, position: str | None = None, minutes_share: float | None = None,
                goals_share: float | None = None, source_url: str | None = None, published_at: str | None = None,
@@ -61,22 +77,14 @@ def add_report(db: Database, event_id: int, side: str, player: str, availability
     player = " ".join(str(player or "").split())
     if side not in ("home", "away") or not 2 <= len(player) <= 100:
         raise PlayerReportError("the team or the name of the player is missing")
-    if availability not in AVAILABILITY or cause not in CAUSES or source_type not in MAX_LEVEL:
-        raise PlayerReportError("unknown availability, cause or type of source")
+    if availability not in AVAILABILITY or cause not in CAUSES:
+        raise PlayerReportError("unknown availability or cause")
     if position is not None and position not in POSITIONS:
         raise PlayerReportError("unknown position")
     for v in (minutes_share, goals_share):
         if v is not None and not 0 <= float(v) <= 1:
             raise PlayerReportError("a share must be between 0 and 1")
-    source = " ".join(str(source or "").split())
-    if not source:
-        source_type, source = "none", "not stated"
-    top = MAX_LEVEL[source_type]
-    level = reliability or top
-    if level not in LEVELS:
-        raise PlayerReportError("unknown reliability")
-    if LEVELS.index(level) > LEVELS.index(top):
-        raise PlayerReportError(f"a report from this type of source can be at most '{top}'")
+    source_type, source, level = judge(source_type, source, reliability)
     try:
         url = _http_url(source_url)
         pub = dt(published_at).isoformat() if published_at else None

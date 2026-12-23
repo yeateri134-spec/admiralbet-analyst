@@ -14,23 +14,32 @@ function Groups({ title, g }: { title: string; g: Record<string, any> }) {
     <tbody>{rows.map(([k, x]) => (<tr key={k}><td>{k}</td><td className="num">{x.tips}</td><td className="num">{x.settled}</td><td className="num">{x.won} / {x.lost}</td><td className="num">{signedPct(x.roi)}</td><td className="num">{signedPct(x.clv)}</td></tr>))}</tbody></table></>) : null;
 }
 
+const OK = (v: boolean | null) => (v === null ? <Badge>not known</Badge> : v ? <Badge kind="good">yes</Badge> : <Badge kind="warn">no</Badge>);
+
 function SourceDetail({ s, all, onDone }: { s: any; all: any[]; onDone: () => void }) {
   const [err, setErr] = useState<string | null>(null);
-  const save = async (b: any) => { setErr(null); try { await post(`/intel/sources/${s.id}`, b); onDone(); } catch (e: any) { setErr(e.message); } };
+  const [total, setTotal] = useState("");
+  const send = async (path: string, b: any) => { setErr(null); try { await post(path, b); setTotal(""); onDone(); } catch (e: any) { setErr(e.message); } };
+  const save = (b: any) => send(`/intel/sources/${s.id}`, b);
   return (<>
     <div><Badge kind={ST[s.status]}>{s.status}</Badge> {s.type_label}{s.url && <> · <a href={s.url} target="_blank" rel="noreferrer">{s.url}</a></>}</div>
     {s.missing_for_verification.length > 0 && <div className="banner warn" style={{ marginTop: 10 }}><div>Not verified, because:<ul className="plain">{s.missing_for_verification.map((x: string) => <li key={x}>{x}</li>)}</ul></div></div>}
     <div className="grid g4" style={{ marginTop: 10 }}>
-      <Tile label="Tips stored in time" value={s.tips} hint={`${s.entered_after_kickoff} entered after kick-off do not count`} />
+      <Tile label="Own tips that count" value={s.tips} hint={`of ${s.stored} stored; not counted: ${s.repeated_tips} repeated, ${s.copied_tips} copied, ${s.entered_after_kickoff} entered after kick-off`} />
       <Tile label="Settled" value={s.settled} hint={`${s.won} won · ${s.lost} lost`} />
       <Tile label="ROI at a checked price" value={signedPct(s.roi)} hint={s.roi_ci95 ? `95% CI ${signedPct(s.roi_ci95[0])} … ${signedPct(s.roi_ci95[1])}` : `${s.with_checked_odds} tips with a checked price`} />
       <Tile label="CLV" value={signedPct(s.clv)} hint={`${s.clv_n} tips with a closing price`} />
     </div>
+    <h3 style={{ marginTop: 12 }}>How reliable is the record</h3>
+    <table><tbody>{s.reliability.map((r: any) => (<tr key={r.key}><td>{r.title}</td><td>{OK(r.ok)}</td><td className="tiny">{r.text}</td></tr>))}</tbody></table>
     <Groups title="By market" g={s.by_market} /><Groups title="By league" g={s.by_league} />
     <div className="row" style={{ marginTop: 12 }}>
       <label className="row tiny"><input type="checkbox" checked={s.history_complete} onChange={(e) => save({ history_complete: e.target.checked })} /> I record every tip of this source, also the lost ones</label>
       <label className="row tiny">Repeats the tips of <select value={s.copies_of ?? ""} onChange={(e) => save(e.target.value ? { copies_of: +e.target.value } : { clear_copy: true })}><option value="">nobody</option>
         {all.filter((x) => x.id !== s.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
+    <div className="row" style={{ marginTop: 12 }}><label className="row tiny">Number of football tips the source itself shows now <input value={total} onChange={(e) => setTotal(e.target.value)} style={{ width: 90 }} /></label>
+      <button className="btn small" disabled={!/^\d+$/.test(total)} onClick={() => send(`/intel/sources/${s.id}/count`, { published_total: +total })}>Store number</button>
+      <span className="tiny muted">Two such numbers show whether every tip in between is stored here.</span></div>
     <ErrorBox error={err} />
   </>);
 }
@@ -109,19 +118,19 @@ export default function BettingSources() {
       <ErrorBox error={error} />
       <Tabs value={tab} onChange={setTab} tabs={[["sources", `Sources (${list.length})`], ["tips", `Tips (${tips?.tips.length ?? 0})`], ["add", "Add"], ["catalogue", "All data sources"]]} />
       {!data ? <Loading /> : tab === "catalogue" ? <Section title="Every source that was examined"><Catalogue /></Section> : tab === "add" ? (<>
-        <div className="banner info">ℹ The app does not read these sites by itself: most forbid automated reading or need a permission. Enter only what is public. Never enter content of private groups or private messages.</div>
+        <div className="banner info">ℹ The app does not read these sites by itself: most forbid automated reading or need a permission. Enter only what is public. Private groups, private messages and pictures of tickets are refused. Enter every tip before the match, also the ones that will lose.</div>
         <Section title="New source"><AddSource types={data.types} onDone={done} /></Section>
         <Section title="New tip">{list.length ? <AddTip sources={list} onDone={done} /> : <Empty>Add a source first.</Empty>}</Section></>)
         : tab === "tips" ? (<Section title="Stored tips">{!tips?.tips.length ? <Empty>No tip is stored.</Empty> : (
           <div className="table-wrap"><table><thead><tr><th>Published</th><th>Source</th><th>Match</th><th>Tip</th><th className="num">Odds given</th><th className="num">Checked price</th><th>Result</th></tr></thead>
-            <tbody>{tips.tips.map((t: any) => (<tr key={t.id}><td className="tiny">{when(t.published_at)}</td><td>{t.source}{t.copy_of && <div className="tiny muted">repeats an earlier tip</div>}</td>
+            <tbody>{tips.tips.map((t: any) => (<tr key={t.id}><td className="tiny">{when(t.published_at)}</td><td>{t.source}{t.same_as && <div className="tiny muted">{t.same_as === "repeat" ? "already published by this source" : "another source published it first"}: not counted</div>}{!t.in_time && <div className="tiny neg">entered after kick-off: not counted</div>}</td>
               <td><Link to={`/research/${t.event_id}`}>{t.home} – {t.away}</Link></td><td>{t.market} {t.selection}{t.line != null ? ` ${t.line}` : ""}</td><td className="num">{num(t.odds)}</td><td className="num">{num(t.reference_odds)}</td>
               <td>{t.result ? <Badge kind={t.result === "won" ? "good" : t.result === "lost" ? "bad" : ""}>{t.result}</Badge> : <span className="tiny muted">open</span>}</td></tr>))}</tbody></table></div>)}</Section>)
         : (<Section title="Sources you follow">{!list.length ? <Empty>No source is stored, so there is no record to judge. Every new source starts as UNVERIFIED. <button className="btn link" onClick={() => setTab("add")}>Add a source</button></Empty> : (
-          <div className="table-wrap"><table><thead><tr><th>Source</th><th>Status</th><th className="num">Tips</th><th className="num">Settled</th><th className="num">Won / lost</th><th className="num">ROI (95% CI)</th><th className="num">CLV</th><th className="num">Copied</th><th>Observed</th></tr></thead>
+          <div className="table-wrap"><table><thead><tr><th>Source</th><th>Status</th><th className="num">Own tips</th><th className="num">Settled</th><th className="num">Won / lost</th><th className="num">ROI (95% CI)</th><th className="num">CLV</th><th className="num">Not counted</th><th>Observed</th></tr></thead>
             <tbody>{list.map((s) => (<tr key={s.id} className="clickable" onClick={() => setOpen(s.id)}><td><b>{s.name}</b><div className="tiny muted">{s.type_label}</div></td><td><Badge kind={ST[s.status]}>{s.status}</Badge></td>
-              <td className="num">{s.tips}</td><td className="num">{s.settled}</td><td className="num">{s.won} / {s.lost}</td><td className="num">{signedPct(s.roi)}{range(s.roi_ci95)}</td><td className="num">{signedPct(s.clv)}</td><td className="num">{s.copied_tips}</td><td className="tiny">{s.days} days</td></tr>))}</tbody></table></div>)}
-          <div className="tiny muted" style={{ marginTop: 8 }}>A source leaves UNVERIFIED only with at least {data.rules.min_tips} settled tips stored before kick-off, {data.rules.min_days} days, a confirmed complete history and checked prices. ROI uses the lower of the given and the observed price. Copied tips are not independent opinions.</div></Section>)}
+              <td className="num">{s.tips}</td><td className="num">{s.settled}</td><td className="num">{s.won} / {s.lost}</td><td className="num">{signedPct(s.roi)}{range(s.roi_ci95)}</td><td className="num">{signedPct(s.clv)}</td><td className="num">{s.stored - s.tips}</td><td className="tiny">{s.days} days</td></tr>))}</tbody></table></div>)}
+          <div className="tiny muted" style={{ marginTop: 8 }}>A source leaves UNVERIFIED only with at least {data.rules.min_tips} settled own tips stored before kick-off, {data.rules.min_days} days, a complete history and checked prices. ROI uses the lower of the given and the observed price. A repeated or copied tip does not count. Sources are listed by name; the number of followers plays no part.</div></Section>)}
       {sel && <Modal wide title={sel.name} onClose={() => setOpen(null)}><SourceDetail s={sel} all={list} onDone={done} /></Modal>}
     </Page>);
 }

@@ -37,7 +37,7 @@ function AddReport({ data, onDone }: { data: any; onDone: () => void }) {
       <label>State<select value={f.availability} onChange={on("availability")}>{opt(data.availability)}</select></label>
       <label>Reason<select value={f.cause} onChange={on("cause")}>{opt(data.causes)}</select></label>
       <label>Position<select value={f.position} onChange={on("position")}><option value="">not known</option>{opt(data.positions)}</select></label>
-      <label>Kind of source<select value={f.source_type} onChange={on("source_type")}>{Object.entries(data.source_types).filter(([k]) => k !== "lineup" && k !== "data_provider").map(([k, v]: any) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <label>Kind of source<select value={f.source_type} onChange={on("source_type")}>{NEWS_SOURCES(data).map(([k, v]: any) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label>Source (name)<input value={f.source} onChange={on("source")} /></label>
       <label>Link<input value={f.source_url} onChange={on("source_url")} placeholder="https://" /></label>
       <label>Published<input type="datetime-local" value={f.published_at} onChange={on("published_at")} /></label>
@@ -48,6 +48,38 @@ function AddReport({ data, onDone }: { data: any; onDone: () => void }) {
   </>);
 }
 
+const NEWS_SOURCES = (data: any) => Object.entries(data.source_types).filter(([k]) => k !== "lineup" && k !== "data_provider");
+
+function News({ e }: { e: any }) {
+  const rows = [...e.news.home.map((r: any) => [e.home, r]), ...e.news.away.map((r: any) => [e.away, r])];
+  return rows.length ? (<table><tbody>{rows.map(([t, r]: any, i) => (<tr key={i}><td><b>{t}</b><div className="tiny muted">{r.label.toLowerCase()} · {r.happened_on}</div></td><td>{r.text || "—"}</td>
+    <td><Badge kind={REL[r.reliability]}>{r.reliability}</Badge></td><td className="tiny">{r.source_url ? <a href={r.source_url} target="_blank" rel="noreferrer">{r.source}</a> : r.source}</td></tr>))}</tbody></table>) : null;
+}
+
+function AddNews({ data, onDone }: { data: any; onDone: () => void }) {
+  const empty = { event_id: "", side: "home", kind: "manager_change", happened_on: "", text: "", source_type: "news", source: "", source_url: "" };
+  const [f, setF] = useState<any>(empty);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const on = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    setErr(null); setMsg(null);
+    try { await post("/intel/teams", { ...f, event_id: +f.event_id }); setMsg("Stored."); setF({ ...empty, event_id: f.event_id, side: f.side }); onDone(); } catch (e: any) { setErr(e.message); }
+  };
+  return (<><div className="form-grid">
+    <label>Match<select value={f.event_id} onChange={on("event_id")}><option value="">choose…</option>{data.events.map((e: any) => <option key={e.id} value={e.id}>{e.home} – {e.away}</option>)}</select></label>
+    <label>Team<select value={f.side} onChange={on("side")}><option value="home">home</option><option value="away">away</option></select></label>
+    <label>What<select value={f.kind} onChange={on("kind")}>{Object.entries(data.news_kinds).map(([k, v]: any) => <option key={k} value={k}>{v}</option>)}</select></label>
+    <label>Date<input type="date" value={f.happened_on} onChange={on("happened_on")} /></label>
+    <label>Details<input value={f.text} onChange={on("text")} /></label>
+    <label>Kind of source<select value={f.source_type} onChange={on("source_type")}>{NEWS_SOURCES(data).map(([k, v]: any) => <option key={k} value={k}>{v}</option>)}</select></label>
+    <label>Source (name)<input value={f.source} onChange={on("source")} /></label>
+    <label>Link<input value={f.source_url} onChange={on("source_url")} placeholder="https://" /></label></div>
+    <div className="row" style={{ marginTop: 10 }}><button className="btn" disabled={!f.event_id || !f.happened_on || !f.source} onClick={save}>Store news</button>
+      <span className="tiny muted">A match outside the league shortens the shown rest of the team, unless it is only a rumour.</span>{msg && <span className="tiny pos">{msg}</span>}</div>
+    <ErrorBox error={err} /></>);
+}
+
 export default function Injuries() {
   const [days, setDays] = useState(4);
   const [all, setAll] = useState(false);
@@ -55,10 +87,10 @@ export default function Injuries() {
   const { data: prov } = useApi<any[]>("/providers");
   const ev = data?.events || [];
   const sum = (k: string) => ev.reduce((a: number, e: any) => a + e.state.by_reliability[k], 0);
-  const shown = ev.filter((e: any) => all || e.state.reports > 0);
+  const shown = ev.filter((e: any) => all || e.state.reports > 0 || e.news.home.length + e.news.away.length > 0);
   const auto = prov?.find((x: any) => x.key === "api_football");
   return (
-    <Page title="Injury & Lineup Intelligence" sub="Injuries, suspensions and line-ups with their source and how certain they are. A rumour is never shown as confirmed."
+    <Page title="Injury & Lineup Intelligence" sub="Injuries, suspensions, line-ups, managers and team news with their source and how certain they are. A rumour is never shown as confirmed."
       actions={<select aria-label="Days ahead" value={days} onChange={(e) => setDays(+e.target.value)}><option value={1}>Next 24 h</option><option value={4}>Next 4 days</option><option value={7}>Next 7 days</option></select>}>
       <ErrorBox error={error} />
       {!data ? <Loading /> : (<>
@@ -73,10 +105,11 @@ export default function Injuries() {
           {!shown.length ? <Empty>No report is stored for the coming matches.</Empty> : shown.map((e: any) => (
             <div key={e.id} style={{ marginBottom: 14 }}><div><Link to={`/research/${e.id}`}><b>{e.home} – {e.away}</b></Link> <span className="tiny muted">· {e.league || "—"} · {when(e.start_time)}</span>{" "}
               {e.state.lineup.home && e.state.lineup.away && <Badge kind="good">both line-ups announced</Badge>}</div>
-              {e.state.reports > 0 ? <div className="grid g2"><Players list={e.state.home} side={e.home} /><Players list={e.state.away} side={e.away} /></div> : <div className="tiny muted">no report</div>}</div>))}
+              {e.state.reports > 0 ? <div className="grid g2"><Players list={e.state.home} side={e.home} /><Players list={e.state.away} side={e.away} /></div> : <div className="tiny muted">no report about players</div>}<News e={e} /></div>))}
           <div className="tiny muted">In the study neither absences nor line-ups improved the closing price of the market. The app uses them as a warning, not as a reason to change a probability.</div>
         </Section>
-        <Section title="Add a report"><AddReport data={data} onDone={reload} /></Section>
+        <Section title="Add a report about a player"><AddReport data={data} onDone={reload} /></Section>
+        <Section title="Add news about a team"><AddNews data={data} onDone={reload} /></Section>
       </>)}
     </Page>);
 }

@@ -101,14 +101,16 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
 
 ### Information
 * **Football Intelligence**: ista poređenja kao na strani meča, za sve mečeve. Služe da se vidi ima li razlika između modela i
-  tržišta razlog koji može da se proveri. Mišljenje zajednice nikad ne podiže ocenu.
+  tržišta razlog koji može da se proveri. Mišljenje zajednice nikad ne podiže ocenu. Tabela **What the app knows** kaže za svaku
+  vrstu informacije odakle stiže, za koliko mečeva postoji i da li je u studiji popravila cenu tržišta.
 * **Injury & Lineup Intelligence**: povrede, suspenzije i postave. Pouzdanost zavisi od izvora, ne od toga koliko sigurno zvuči:
   klub, liga i objavljena postava = *confirmed*; agencija ili novine = *probable*; forum i društvene mreže = *rumour*; bez
   izvora = *unknown*. Glasina ne može da postane potvrđena, ni kad je ponovi više ljudi. Izveštaj unosite sami ili stiže
   preko API-Football uz vaš ključ. Meč bez izveštaja znači da niko ništa nije javio, a ne da su svi zdravi.
 * **Betting Sources**: javne zajednice i tipsteri. Aplikacija ih **ne čita sama** (vidi [DATA_SOURCES.md](DATA_SOURCES.md)):
   tipove unosite ručno ili kao CSV. Svaki izvor je na početku **UNVERIFIED**. Meri se po svim svojim tipovima (prinos, CLV,
-  interval), a tipovi upisani posle početka meča i prepisani od drugog izvora se ne računaju. *All data sources* je spisak svih
+  interval), a tipovi upisani posle početka meča, ponovljeni i prepisani od drugog izvora se ne računaju. Klik na izvor pokazuje
+  koliko je evidencija pouzdana; tu upisujete i broj tipova koji izvor sam prikazuje. *All data sources* je spisak svih
   ispitanih izvora sa cenom, pokrivenošću i licencom.
 * **Market Movement** (ranije *Odds Intelligence*): cene drugih kladionica i očekivana zatvarajuća cena, AdmiralBet marže, pomaci
   i upozorenja, **Closing capture** i uvoz AdmiralBet kvota.

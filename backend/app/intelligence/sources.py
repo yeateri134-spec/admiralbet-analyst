@@ -4,11 +4,14 @@ Tips are entered by the user (form or CSV). The app does not read forums, Telegr
 their rules do not allow it (see catalogue.json).
 
 Rules that keep the record honest:
-  * a tip counts for the quality of a source only if the app stored it BEFORE kick-off
+  * a tip counts for the quality of a source only if the app stored it BEFORE kick-off, so a picture of a winning ticket
+    can never improve a record; an address that shows only a picture or leads to a private group is refused
   * the return uses the lower of the claimed price and the highest price other bookmakers showed at that time
-  * a repeated tip (same match and selection, similar text, or a source declared as a copy) is linked to the first one and
-    is not an independent confirmation
+  * one match and selection counts once per source, however often it is repeated. A tip that another source published
+    earlier (similar text, or a source declared as a copy) is not an independent confirmation and earns the copier nothing.
+    What counts is the time of publication, not the order in which the tips were entered
   * without a complete, long enough history the status is UNVERIFIED, whatever the results look like
+  * the number of followers is not stored and plays no part
 """
 from __future__ import annotations
 
@@ -33,6 +36,9 @@ TYPES = {"forum": "Betting forum", "tipster_platform": "Tipster platform", "tele
          "prediction_site": "Prediction site", "news": "News or journalist", "other": "Other public source"}
 UNVERIFIED, TRACKED, PROVEN = "UNVERIFIED", "TRACKED", "PROVEN VALUE"
 MIN_TIPS, MIN_DAYS, MIN_ODDS_SHARE = 200, 90, 0.8
+MAX_LATE_SHARE = 0.05         # more tips entered after kick-off than this: the record before kick-off is not complete
+MIN_COMPLETE = 0.98           # stored tips against the number the source itself shows
+MAX_DELAY_H = 24              # a tip stored later than this after its publication counts as slow (information only)
 SIMILAR_TEXT = 0.6            # share of common word pairs from which two texts are the same tip
 COPY_WINDOW_H = 72
 TIP_MARKETS = ("1X2", "DC", "OU", "BTTS")
@@ -44,12 +50,21 @@ class IntelError(ValueError):
 
 
 # ------------------------------------------------------------------------------------------------------- sources
+_PRIVATE = re.compile(r"^https?://(www\.)?((t|telegram)\.me/(\+|joinchat/|c/)|discord(app)?\.com/channels/|chat\.whatsapp\.com/|"
+                      r"wa\.me/|(m\.)?facebook\.com/messages|messenger\.com/|instagram\.com/direct/|mail\.google\.com/)", re.I)
+_PICTURE = re.compile(r"^https?://([^/?#]*\.)?(imgur\.com|i\.redd\.it|prnt\.sc|gyazo\.com|ibb\.co)(/|$)|\.(png|jpe?g|gif|webp|bmp|heic)([?#]|$)", re.I)
+
+
 def _http_url(url: str | None) -> str | None:
     url = (url or "").strip()
     if not url:
         return None
     if not re.match(r"^https?://[^\s]+$", url) or len(url) > 500:
         raise IntelError("the address must start with http:// or https://")
+    if _PRIVATE.match(url):
+        raise IntelError("this address leads to a private group or message: only public sources may be entered")
+    if _PICTURE.search(url):
+        raise IntelError("a picture proves nothing: enter the address of the public post")
     return url
 
 
@@ -110,33 +125,65 @@ def text_similarity(a: str | None, b: str | None) -> float:
     return 0.0 if min(len(x), len(y)) < 5 else len(x & y) / len(x | y)
 
 
-def highest_price(db: Database, event_id: int, market: str, selection: str, line, now: datetime,
-                  max_age_h: float = 24 * 8) -> float | None:
-    v = [r["odds"] for r in latest_market(db, event_id) if r["bookmaker"] not in ("betfair_exchange", "market_average")
-         and r["market"] == market and r["selection"] == selection
-         and (r["line"] == line or (r["line"] is None and line is None)) and now - dt(r["last_seen_at"]) <= timedelta(hours=max_age_h)]
-    return max(v) if v else None
+def _links(rows: list[dict], parent: dict[int, int | None]) -> dict[int, dict]:
+    """Which stored tips are the same tip. rows: tips on ONE match, market, selection and line.
 
-
-def _original(db: Database, tip: dict) -> int | None:
-    """The earliest stored tip this one repeats: same match and selection within 72 hours, and either similar text or a
-    source that is declared as a copy of the other one (directly or through a chain)."""
-    parent = {r["id"]: r["copies_of"] for r in db.query("SELECT id, copies_of FROM intel_sources")}
-
+    Two tips are the same when they come from the same source (at any distance in time) or were published within 72 hours of
+    each other and either have similar texts or come from sources of which one is declared as a copy. Of every group one tip
+    is the original: the one published first, tips of a declared copy only if there is no other. Returns for every tip
+    {"original": id, "kind": None | "repeat" | "copy"}; "repeat" = this source had already published it."""
     def root(s):
         seen = set()
         while parent.get(s) is not None and s not in seen:
             seen.add(s)
             s = parent[s]
         return s
-    for o in db.query("SELECT * FROM intel_tips WHERE event_id=? AND market=? AND selection=? AND IFNULL(line,-999)=IFNULL(?,-999) "
-                      "ORDER BY published_at, id", (tip["event_id"], tip["market"], tip["selection"], tip["line"])):
-        if abs((dt(o["published_at"]) - dt(tip["published_at"])).total_seconds()) > COPY_WINDOW_H * 3600:
-            continue
-        if o["source_id"] == tip["source_id"] or root(o["source_id"]) == root(tip["source_id"]) or \
-                text_similarity(o["original_text"] or o["reason"], tip["original_text"] or tip["reason"]) >= SIMILAR_TEXT:
-            return o["copy_of"] or o["id"]
-    return None
+
+    at = {r["id"]: dt(r["published_at"]) for r in rows}
+    head = {r["id"]: r["id"] for r in rows}
+
+    def find(i):
+        while head[i] != i:
+            i = head[i]
+        return i
+    for i, a in enumerate(rows):
+        for b in rows[:i]:
+            if a["source_id"] == b["source_id"] or (
+                    abs((at[a["id"]] - at[b["id"]]).total_seconds()) <= COPY_WINDOW_H * 3600
+                    and (root(a["source_id"]) == root(b["source_id"])
+                         or text_similarity(a["original_text"] or a["reason"], b["original_text"] or b["reason"]) >= SIMILAR_TEXT)):
+                head[find(a["id"])] = find(b["id"])
+    groups: dict[int, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(find(r["id"]), []).append(r)
+    out = {}
+    for g in groups.values():
+        first = min(g, key=lambda r: (parent.get(r["source_id"]) is not None, at[r["id"]], r["id"]))
+        for r in g:
+            again = any(o["source_id"] == r["source_id"] and (at[o["id"]], o["id"]) < (at[r["id"]], r["id"]) for o in g)
+            out[r["id"]] = {"original": first["id"], "original_source": first["source_id"],
+                            "kind": None if r is first else "repeat" if again or r["source_id"] == first["source_id"] else "copy"}
+    return out
+
+
+def links(db: Database, event_id: int | None = None, extra: dict | None = None) -> dict[int, dict]:
+    """The same for all stored tips, or those of one match. Computed from the publication times on every reading, because the
+    original can be entered later than its copy. extra: a tip that is not stored yet, with id 0."""
+    parent = {r["id"]: r["copies_of"] for r in db.query("SELECT id, copies_of FROM intel_sources")}
+    w, a = ("WHERE event_id=?", (event_id,)) if event_id is not None else ("", ())
+    groups: dict[tuple, list[dict]] = {}
+    for r in [*db.query(f"SELECT id, source_id, event_id, published_at, market, selection, line, original_text, reason FROM intel_tips {w}", a),
+              *([extra] if extra else [])]:
+        groups.setdefault((r["event_id"], r["market"], r["selection"], r["line"]), []).append(r)
+    return {k: v for g in groups.values() for k, v in _links(g, parent).items()}
+
+
+def highest_price(db: Database, event_id: int, market: str, selection: str, line, now: datetime,
+                  max_age_h: float = 24 * 8) -> float | None:
+    v = [r["odds"] for r in latest_market(db, event_id) if r["bookmaker"] not in ("betfair_exchange", "market_average")
+         and r["market"] == market and r["selection"] == selection
+         and (r["line"] == line or (r["line"] is None and line is None)) and now - dt(r["last_seen_at"]) <= timedelta(hours=max_age_h)]
+    return max(v) if v else None
 
 
 def add_tip(db: Database, source_id: int, event_id: int, published_at: str, market: str, selection: str, line=None, odds=None,
@@ -174,8 +221,9 @@ def add_tip(db: Database, source_id: int, event_id: int, published_at: str, mark
     if db.one("SELECT id FROM intel_tips WHERE content_hash=?", (h,)):
         raise IntelError("this tip is already stored")
     ref = highest_price(db, event_id, market, selection, line, now) if now < dt(ev["start_time"]) else None
+    known = links(db, event_id, {**row, "id": 0})[0]       # what is known now; every later reading computes it again
     return db.insert("intel_tips", {**row, "collected_at": now.replace(microsecond=0).isoformat(), "reference_odds": ref,
-                                    "copy_of": _original(db, row), "content_hash": h})
+                                    "copy_of": known["original"] or None, "content_hash": h})
 
 
 def find_event(db: Database, home: str, away: str, published_at: str) -> int | None:
@@ -261,21 +309,87 @@ def _summary(rows: list[dict]) -> dict:
     return out
 
 
-def quality(db: Database, source_id: int) -> dict:
+def add_count(db: Database, source_id: int, published_total: int, counted_at: str | None = None, now: datetime | None = None) -> int:
+    """Stores how many football tips the source itself says it has published. Two such numbers show whether every tip between
+    them was recorded here; one's own confirmation cannot show that."""
+    now = now or datetime.now(timezone.utc)
+    if not db.one("SELECT id FROM intel_sources WHERE id=?", (source_id,)):
+        raise IntelError("no such source")
+    try:
+        at, n = (dt(counted_at) if counted_at else now), int(published_total)
+    except (TypeError, ValueError):
+        raise IntelError("a number of tips and a valid time are needed") from None
+    if n < 0 or at > now + timedelta(minutes=5):
+        raise IntelError("the number must not be negative and the time must not be in the future")
+    return db.insert("intel_source_counts", dict(source_id=source_id, counted_at=at.isoformat(), published_total=n, collected_at=utcnow()))
+
+
+def completeness(db: Database, source_id: int, rows: list[dict]) -> dict:
+    """Stored tips against the source's own counter. checked=False when there are not two usable numbers."""
+    c = sorted(db.query("SELECT counted_at, published_total FROM intel_source_counts WHERE source_id=?", (source_id,)),
+               key=lambda r: dt(r["counted_at"]))
+    out = {"checked": False, "counts": len(c), "published": None, "stored": None, "share": None, "from": None, "to": None}
+    if len(c) < 2 or c[-1]["published_total"] <= c[0]["published_total"]:
+        return out
+    a, b = dt(c[0]["counted_at"]), dt(c[-1]["counted_at"])
+    pub, have = c[-1]["published_total"] - c[0]["published_total"], sum(a < dt(r["published_at"]) <= b for r in rows)
+    return {**out, "checked": True, "published": pub, "stored": have, "share": round(have / pub, 4), "from": c[0]["counted_at"], "to": c[-1]["counted_at"]}
+
+
+def _reliability(s: dict, rows: list[dict], in_time: list[dict], full: dict) -> list[dict]:
+    """How far the record itself can be trusted, one line per question. ok=None: cannot be judged yet."""
+    n = len(rows)
+    share = lambda k: k / n if n else None
+    late = share(n - len(in_time))
+    slow = share(sum(dt(r["collected_at"]) - dt(r["published_at"]) > timedelta(hours=MAX_DELAY_H) for r in rows))
+    link, odds = share(sum(bool(r["url"]) for r in rows)), share(sum(r["odds"] is not None for r in rows))
+    both = [r for r in in_time if r["odds"] and r["reference_odds"]]
+    high = sum(r["odds"] > 1.02 * r["reference_odds"] for r in both) / len(both) if both else None
+    pc = lambda x: "no tips" if x is None else f"{x:.0%} of the stored tips"
+    row = lambda key, title, ok, text: {"key": key, "title": title, "ok": ok, "text": text}
+    return [
+        row("declared", "Every tip is recorded", bool(s["history_complete"]),
+            f"confirmed by you since {s['tracked_from'][:10]}" if s["history_complete"] else "not confirmed"),
+        row("counter", "Agrees with the source's own number of tips", full["share"] >= MIN_COMPLETE if full["checked"] else None,
+            f"{full['stored']} stored of {full['published']} published" if full["checked"] else "two readings of its public counter are needed"),
+        row("before", "Stored before kick-off", None if late is None else late <= MAX_LATE_SHARE, pc(None if late is None else 1 - late)),
+        row("fast", f"Stored within {MAX_DELAY_H} hours of publication", None if slow is None else slow <= 0.2, pc(None if slow is None else 1 - slow)),
+        row("link", "Link to the public post", None if link is None else link >= 0.8, pc(link)),
+        row("odds", "Price stated by the source", None if odds is None else odds >= MIN_ODDS_SHARE, pc(odds)),
+        row("real_odds", "Stated price was on offer elsewhere", None if high is None else high <= 0.2,
+            "no price to compare" if high is None else f"{high:.0%} of {len(both)} prices were more than 2% above every bookmaker we know")]
+
+
+def quality(db: Database, source_id: int, linked: dict | None = None) -> dict:
     s = db.one("SELECT * FROM intel_sources WHERE id=?", (source_id,))
     if not s:
         raise IntelError("no such source")
+    linked = links(db) if linked is None else linked
     rows = db.query("SELECT t.*, e.start_time, e.league, r.result, r.pnl, r.clv FROM intel_tips t JOIN events e ON e.id=t.event_id "
-                    "LEFT JOIN intel_tip_results r ON r.tip_id=t.id WHERE t.source_id=? ORDER BY t.published_at", (source_id,))
+                    "LEFT JOIN intel_tip_results r ON r.tip_id=t.id WHERE t.source_id=?", (source_id,))
+    rows.sort(key=lambda r: (dt(r["published_at"]), r["id"]))
     in_time = [r for r in rows if dt(r["collected_at"]) < dt(r["start_time"])]
-    own = [r for r in in_time if r["copy_of"] is None]
-    q = _summary(in_time)
-    days = (dt(in_time[-1]["published_at"]) - dt(in_time[0]["published_at"])).days if in_time else 0
+    own, seen = [], set()                 # the first tip per match and selection that this source published before anybody else
+    for r in in_time:
+        k = linked[r["id"]]
+        if k["original_source"] == source_id and k["original"] not in seen:
+            seen.add(k["original"])
+            own.append(r)
+    copied = [r for r in in_time if linked[r["id"]]["original_source"] != source_id]
+    q, full = _summary(own), completeness(db, source_id, rows)
+    days = (dt(own[-1]["published_at"]) - dt(own[0]["published_at"])).days if own else 0
+    late = len(rows) - len(in_time)
     need = []
     if not s["history_complete"]:
         need.append("nobody has confirmed that every tip of this source is recorded")
+    if full["checked"] and full["share"] < MIN_COMPLETE:
+        need.append(f"the source shows {full['published']} tips for the period, {full['stored']} are stored")
+    if rows and late > MAX_LATE_SHARE * len(rows):
+        need.append(f"{late} of {len(rows)} tips were entered after kick-off, so the record before kick-off is not complete")
+    if s["copies_of"] is not None:
+        need.append("the source is declared as a copy: its tips are not its own")
     if q["settled"] < MIN_TIPS:
-        need.append(f"{q['settled']} of {MIN_TIPS} settled tips stored before kick-off")
+        need.append(f"{q['settled']} of {MIN_TIPS} settled own tips stored before kick-off")
     if days < MIN_DAYS:
         need.append(f"{days} of {MIN_DAYS} days observed")
     if q["settled"] and q["with_checked_odds"] < MIN_ODDS_SHARE * q["settled"]:
@@ -284,28 +398,33 @@ def quality(db: Database, source_id: int) -> dict:
     if not need:
         # the more sources are watched, the easier one of them looks good by chance: Bonferroni over all sources
         k = max(1, db.one("SELECT COUNT(*) n FROM intel_sources")["n"])
-        priced = [r for r in in_time if r["pnl"] is not None]
+        priced = [r for r in own if r["pnl"] is not None]
         m = block_bootstrap_means(np.array([r["pnl"] for r in priced]), np.array([dt(r["start_time"]).strftime("%G-%V") for r in priced]))
         ok = float(np.percentile(m, 100 * 0.025 / k)) > 0 and q["clv"] is not None and q["clv"] > 0
         status = PROVEN if ok else TRACKED
-    by = lambda f: {k: _summary([r for r in in_time if f(r) == k]) for k in sorted({f(r) for r in in_time}, key=str)}
+    by = lambda f: {k: _summary([r for r in own if f(r) == k]) for k in sorted({f(r) for r in own}, key=str)}
     return {"id": s["id"], "name": s["name"], "url": s["url"], "type": s["type"], "type_label": TYPES.get(s["type"], s["type"]),
             "note": s["note"], "copies_of": s["copies_of"], "history_complete": bool(s["history_complete"]),
-            "tracked_from": s["tracked_from"], "status": status, "missing_for_verification": need, **q,
-            "entered_after_kickoff": len(rows) - len(in_time), "copied_tips": len(in_time) - len(own),
-            "period": [in_time[0]["published_at"], in_time[-1]["published_at"]] if in_time else None, "days": days,
+            "tracked_from": s["tracked_from"], "status": status, "missing_for_verification": need, **q, "stored": len(rows),
+            "entered_after_kickoff": late, "copied_tips": len(copied), "repeated_tips": len(in_time) - len(copied) - len(own),
+            "period": [own[0]["published_at"], own[-1]["published_at"]] if own else None, "days": days,
+            "completeness": full, "reliability": _reliability(s, rows, in_time, full),
             "by_market": by(lambda r: r["market"]), "by_league": by(lambda r: r["league"] or "unknown league")}
 
 
 def list_sources(db: Database) -> list[dict]:
-    return [quality(db, r["id"]) for r in db.query("SELECT id FROM intel_sources ORDER BY name")]
+    k = links(db)
+    return [quality(db, r["id"], k) for r in db.query("SELECT id FROM intel_sources ORDER BY name")]
 
 
 def tips(db: Database, event_id: int | None = None, limit: int = 200) -> list[dict]:
     w, a = ("WHERE t.event_id=?", (event_id,)) if event_id is not None else ("", ())
-    return db.query("SELECT t.*, s.name AS source, s.type AS source_type, e.home, e.away, e.start_time, r.result, r.pnl, r.clv, "
+    rows = db.query("SELECT t.*, s.name AS source, s.type AS source_type, e.home, e.away, e.start_time, r.result, r.pnl, r.clv, "
                     "r.odds_used FROM intel_tips t JOIN intel_sources s ON s.id=t.source_id JOIN events e ON e.id=t.event_id "
                     f"LEFT JOIN intel_tip_results r ON r.tip_id=t.id {w} ORDER BY t.id DESC LIMIT ?", (*a, limit))
+    k = links(db, event_id)
+    return [{**r, "copy_of": k[r["id"]]["original"] if k[r["id"]]["kind"] else None, "same_as": k[r["id"]]["kind"],
+             "in_time": dt(r["collected_at"]) < dt(r["start_time"])} for r in rows]
 
 
 def community_view(db: Database, event_id: int) -> list[dict]:

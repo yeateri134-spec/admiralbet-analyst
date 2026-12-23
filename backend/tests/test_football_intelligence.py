@@ -207,7 +207,8 @@ def test_schedule_uses_only_earlier_matches():
     future = r.iloc[:1].assign(date=pd.Timestamp(start.date()), hg=9.0)
     a, b = (schedule.match_load(x, "E0", "Arsenal", "Chelsea", start) for x in (r, pd.concat([r, future])))
     assert a == b and a["home"]["rest_days"] == 3 and a["away"]["rest_days"] == 5 and a["rest_difference"] == -2
-    assert a["home"]["last5"] == {"matches": 3, "points": 9, "goals_for": 6, "goals_against": 3, "shots_on_target_for": 18, "shots_on_target_against": 6}
+    assert a["home"]["last5"] == {"matches": 3, "points": 9, "goals_for": 6, "goals_against": 3, "shots_on_target_for": 18, "shots_on_target_against": 6,
+                                  "xg_for": None, "xg_against": None}
     assert not schedule.match_load(r, "E0", "Arsenal", "Nobody", start)["available"]
 
 

@@ -13,7 +13,7 @@ from ..data_collection.archive import NOT_A_BOOK, dt
 from ..db import Database
 from ..learning.consensus_strategy import expected_close
 from ..value_detection.devig import fair_probabilities
-from . import players, schedule, sources
+from . import players, schedule, sources, team_news
 
 SEL = ("1", "X", "2")
 NAMES = {"1": "home win", "X": "draw", "2": "away win"}
@@ -97,20 +97,31 @@ def overview(db: Database, event_id: int, results=None, now: datetime | None = N
                            {"home": [p["player"] for p in miss["home"]], "away": [p["player"] for p in miss["away"]]}))
     # 4 and 5 form and schedule
     m = db.one("SELECT league, home, away FROM event_mapping WHERE event_id=?", (event_id,)) or {}
-    ld = schedule.match_load(results, m.get("league"), m.get("home"), m.get("away"), dt(ev["start_time"]))
+    news = team_news.for_match(db, ev["home"], ev["away"], dt(ev["start_time"]))
+    ld = team_news.with_extra_matches(schedule.match_load(results, m.get("league"), m.get("home"), m.get("away"), dt(ev["start_time"])), news)
     if not ld["available"]:
-        parts.append(_part("form", "Form (no xG source connected)", "missing", f"Not available: {ld['reason']}."))
+        parts.append(_part("form", "Form", "missing", f"Not available: {ld['reason']}."))
         parts.append(_part("schedule", "Rest and schedule", "missing", f"Not available: {ld['reason']}."))
     else:
         h, w = ld["home"], ld["away"]
         g = lambda x: (f"{x['last5']['points']} points, goals {x['last5']['goals_for']}:{x['last5']['goals_against']}"
                        + (f", shots on target {x['last5']['shots_on_target_for']}:{x['last5']['shots_on_target_against']}"
-                          if x["last5"]["shots_on_target_for"] is not None else ""))
-        parts.append(_part("form", "Form (no xG source connected)", "measured",
+                          if x["last5"]["shots_on_target_for"] is not None else "")
+                       + (f", xG {x['last5']['xg_for']:.1f}:{x['last5']['xg_against']:.1f}" if x["last5"]["xg_for"] is not None else ", no xG"))
+        parts.append(_part("form", "Form and xG", "measured",
                            f"Last {h['last5']['matches']} league matches, home team: {g(h)}. Away team: {g(w)}.", None, {"home": h["last5"], "away": w["last5"]}))
         parts.append(_part("schedule", "Rest and schedule", "measured",
                            f"Rest {h['rest_days']} and {w['rest_days']} days; matches in 14 days: {h['matches_14d']} and {w['matches_14d']} "
-                           f"({schedule.NOTE}).", None, ld))
+                           + (f"(with {ld['extra_matches']} reported matches outside the league)." if ld["extra_matches"] else f"({schedule.NOTE})."),
+                           None, ld))
+    # reports on the teams: shown, they never point to a side
+    told = [(ev[sd], r) for sd in ("home", "away") for r in news[sd]]
+    if told:
+        parts.append(_part("news", "Managers and team news", "reported",
+                           "; ".join(f"{t}: {r['label'].lower()}, {r['happened_on']}" + (f", {r['text']}" if r["text"] else "") + f" ({r['reliability']}, {r['source']})"
+                                     for t, r in told) + ". In the study a new manager added nothing to the price.", None, news))
+    else:
+        parts.append(_part("news", "Managers and team news", "missing", "No report is stored. That does not mean that nothing changed."))
     # 6 communities: never support
     cv = sources.community_view(db, event_id)
     if cv:

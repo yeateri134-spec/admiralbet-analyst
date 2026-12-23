@@ -1,4 +1,4 @@
-"""Rest and match load before a match, from the downloaded league results (football-data.co.uk).
+"""Rest, match load and recent form before a match, from the downloaded league results (football-data.co.uk).
 
 Only league matches are in that source: cups and European matches are missing, so "days of rest" is an upper bound and is
 labelled as such. The study with all competitions (hypothesis H6) found no proven value beyond the market price, therefore
@@ -25,10 +25,14 @@ def team_load(results: pd.DataFrame, league: str, team: str, start: datetime) ->
     out = {"last_match": str(m["date"].iloc[-1].date()), "rest_days": int(days.iloc[-1]),
            **{f"matches_{k}d": int((days <= k).sum()) for k in (7, 14, 30)},
            "last5": {"matches": len(last), "points": int((3 * (gf > ga) + (gf == ga)).sum()), "goals_for": int(gf.sum()),
-                     "goals_against": int(ga.sum()), "shots_on_target_for": None, "shots_on_target_against": None}}
+                     "goals_against": int(ga.sum()), "shots_on_target_for": None, "shots_on_target_against": None,
+                     "xg_for": None, "xg_against": None}}
     if {"hst", "ast"} <= set(last.columns) and last[["hst", "ast"]].notna().all(axis=None):
         out["last5"]["shots_on_target_for"] = int(last["hst"].where(at_home, last["ast"]).sum())
         out["last5"]["shots_on_target_against"] = int(last["ast"].where(at_home, last["hst"]).sum())
+    if {"hxg", "axg"} <= set(last.columns) and last[["hxg", "axg"]].notna().all(axis=None):      # only when all of them have it
+        out["last5"]["xg_for"] = round(float(last["hxg"].where(at_home, last["axg"]).sum()), 2)
+        out["last5"]["xg_against"] = round(float(last["axg"].where(at_home, last["hxg"]).sum()), 2)
     return out
 
 

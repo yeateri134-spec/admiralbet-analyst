@@ -228,5 +228,14 @@ Redosled prati direktivu. Posle svake faze idu testovi i kratak izveštaj.
 | V19 | niz opklada se prikazuje i kad gubici iste nedelje dolaze zajedno; pretpostavka piše na ekranu | isti fajl |
 | D3 | tekst u `documentation/DEVELOPMENT_PLAN.md` ispravljen | |
 
+### Stanje posle faze 7
+
+| Nalaz | Šta je urađeno | Provera |
+|---|---|---|
+| V14 | original je tip koji je ranije objavljen, bez obzira na redosled unosa; jedan meč i selekcija = jedan tip po izvoru; prepisan tip se ne računa prepisivaču | oba primera iz nalaza u `backend/tests/test_source_tracking.py` |
+| Novo: potpuna istorija | uz vašu potvrdu traži se i slaganje sa brojem tipova koji izvor prikazuje, i najviše 5% kasnih unosa | isti fajl |
+| Novo: xG | preuzeti fajlovi imaju pravi xG od 2026/27 u 18 liga, a aplikacija ga je odbacivala i pisala da izvor ne postoji; sada se prikazuje i ne ulazi u model | isti fajl i brojanje u stvarnim fajlovima (2.770 mečeva) |
+| Novo: treneri i vesti | ručni unos sa nivoom pouzdanosti; prijavljen evropski meč skraćuje prikazani odmor | isti fajl |
+
 **Pravila izmena:** postojeća baza i rezultati se ne brišu; nijedan prag se ne spušta; svaka izmena ima test; nema novih zavisnosti; nema plaćenih izvora bez
 odobrenja vlasnika.

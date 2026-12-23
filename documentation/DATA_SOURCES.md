@@ -7,7 +7,7 @@ Od 0.5.0 aplikacija koristi samo fudbal. Potpun spisak ispitanih izvora je i u a
 
 | Izvor | Stanje | Cena | Istorija i pokrivenost | Ograničenja API-ja | Licenca ili uslovi |
 |---|---|---|---|---|---|
-| football-data.co.uk | **povezano, stvarni podaci** | besplatno | 22 lige sa statistikom, još 15 sa rezultatima i zatvarajućim cenama | fajlovi, dva puta nedeljno | **samo privatna lica**; izričito ne za komercijalne proizvode ni za proizvode za treniranje sa automatskim programima |
+| football-data.co.uk | **povezano, stvarni podaci** | besplatno | 22 lige sa statistikom, u 18 i xG od sezone 2026/27, još 15 sa rezultatima i zatvarajućim cenama | fajlovi, dva puta nedeljno | **samo privatna lica**; izričito ne za komercijalne proizvode ni za proizvode za treniranje sa automatskim programima |
 | transfermarkt-datasets | **samo istraživanje, stvarni podaci** | besplatno | 11 prvih liga, stalo 6.7.2026. | fajlovi | CC0 prema repozitorijumu |
 | API-Football | konektor postoji, **nije proveren pravim ključem** | besplatno 100 zahteva dnevno ([cenovnik](https://www.api-football.com/pricing)) | zavisi od lige i plana | limit po analizi u aplikaciji | nalog i uslovi izvora |
 | OddsPapi | konektor postoji, **nije proveren pravim ključem** | besplatan plan | tekući mečevi | mesečni budžet u aplikaciji | nalog i uslovi izvora |
@@ -15,15 +15,52 @@ Od 0.5.0 aplikacija koristi samo fudbal. Potpun spisak ispitanih izvora je i u a
 | Sportmonks xG | nije povezano | xG Basic 19–99 € mesečno uz osnovni plan ([opis](https://www.sportmonks.com/blogs/xg-pricing-explained/)) | od 2024/25 ([pokrivenost](https://docs.sportmonks.com/v3/tutorials-and-guides/tutorials/expected/coverage)) | po planu | ugovor sa izvorom |
 | StatsBomb open data | nije povezano | besplatno | izabrane sezone, bez tekućih | — | istraživanje uz navođenje; klađenje nije jasno dozvoljeno |
 | Understat, FBref | nedostupno | — | — | — | uslovi nisu nađeni, odnosno napredni podaci su uklonjeni |
-| football-data.org | nije povezano | postave od 29 € mesečno | 12 takmičenja besplatno | 10 zahteva u minutu | nalog i uslovi izvora |
+| football-data.org | nije povezano | postave od 29 € mesečno | 12 takmičenja besplatno, među njima Liga šampiona | 10 zahteva u minutu | nalog i uslovi izvora |
 | Open-Meteo | nije povezano | besplatno za nekomercijalnu upotrebu | ceo svet, i istorija | do 10.000 zahteva dnevno | CC BY 4.0 |
 | Telegram, Discord, Reddit | **samo ručni unos** | — | — | — | automatsko čitanje zabranjeno ili traži odobrenje |
 | bettingexpert, Blogabet, Tipstrr, OLBG, Forebet | **samo ručni unos** | delom se plaća | — | — | uslovi nisu potvrđeni ili ne dozvoljavaju automatsko čitanje |
 
-**Vaši ključevi:** za automatske AdmiralBet cene OddsPapi, za povrede i postave API-Football. Oba imaju besplatan plan. xG se plaća i nije
-potreban da bi aplikacija radila. Nijedan plaćeni nalog nije otvoren.
+**Vaši ključevi:** za automatske AdmiralBet cene OddsPapi, za povrede i postave API-Football. Oba imaju besplatan plan. Nijedan plaćeni nalog
+nije otvoren.
 
 **Vremenska prognoza:** direktiva dozvoljava vreme samo uz statistički dokaz. Taj ogled nije urađen, pa vreme nije ulaz.
+
+## Fudbalske informacije po prioritetu (0.5.2, provereno 23.12.2026)
+
+Isti pregled, sa brojem mečeva, stoji u aplikaciji: *Football Intelligence → What the app knows*.
+
+| Redosled | Informacija | Odakle stiže danas | Šta je ispitano, a nije povezano | Da li je popravila cenu tržišta |
+|---|---|---|---|---|
+| 1 | Potvrđeni sastavi | API-Football uz vaš ključ (**nije proveren pravim ključem**) ili ručno | football-data.org od 29 € mesečno | 8 testova, nijedan nije prošao |
+| 2 | Povrede i suspenzije | isto | Fantasy Premier League: uslovi nisu mogli da se pročitaju, pa se ne koristi | 6 testova, nijedan nije prošao |
+| 3 | xG | **football-data.co.uk, od sezone 2026/27, 18 od 22 lige** | xG bez penala, velike šanse i prekidi: nema besplatnog izvora sa jasnim uslovima | xG procenjen iz šuteva: 8 testova, nijedan nije prošao. Pravi xG ima samo jednu sezonu, premalo za zaključak |
+| 4 | Promena trenera | ručno, uz izvor | Wikidata (CC0): ne zna se koliko brzo volonteri upisuju promenu | 2 testa, nijedan nije prošao |
+| 5 | Raspored i umor | football-data.co.uk, samo liga; kup i Evropa ručno | openfootball (CC0): tekuća evropska sezona nije nađena. football-data.org: Liga šampiona besplatno uz ključ | 14 testova, nijedan nije prošao |
+| 6 | Pouzdane vesti | ručno, uz izvor | BBC Sport i GDELT: uslovi nisu mogli da se pročitaju | nije ispitano, nema istorijskih podataka |
+| 7 | Betting zajednice | ručno ili CSV | automatsko čitanje nije dozvoljeno ili uslovi nisu potvrđeni | nije ispitano, nijedan izvor nema potpunu evidenciju |
+
+**Ispravka.** Do 0.5.1 je pisalo da xG izvor ne postoji. To nije bilo tačno: fajlovi koje aplikacija već preuzima imaju kolone `HxG` i
+`AxG` od sezone 2026/27 (2.770 mečeva do 16.12.2026), ali ih je aplikacija odbacivala. Sada se xG prikazuje u formi tima, samo kad ga
+ima svih poslednjih pet mečeva. **Ne ulazi u model**, jer za to nema dokaza.
+
+Nijedan novi automatski izvor nije dodat. Razlog je isti za sve: ili uslovi nisu potvrđeni, ili podatak nije pokazao vrednost, ili
+izvor nema tekuću sezonu.
+
+### Kako se meri tipster ili zajednica
+
+Za svaki izvor se čuvaju svi uneti tipovi, vreme objave, kvota koju je naveo, tržište, rezultat, prinos (ROI), CLV, broj tipova i period.
+
+| Pravilo | Kako radi |
+|---|---|
+| Računa se samo tip upisan pre početka meča | slika dobitnog tiketa posle meča ne može da popravi evidenciju; adresa slike se odbija |
+| Jedan meč i selekcija = jedan tip | ponovljena objava istog izvora se ne broji |
+| Prepisan tip nije nezavisna potvrda | original je tip koji je ranije **objavljen**, bez obzira kad je upisan; prepisivaču se ne računa |
+| Prinos po nižoj ceni | manja od navedene kvote i najviše kvote drugih kladionica u tom trenutku |
+| Potpuna istorija | vaša potvrda, najviše 5% tipova upisanih posle početka meča, i slaganje sa brojem tipova koji sam izvor prikazuje (bar 98%), ako ste taj broj uneli dvaput |
+| UNVERIFIED | ostaje dok nema potpune istorije, 200 rešenih sopstvenih tipova, 90 dana i proverene kvote za 80% tipova |
+| Broj pratilaca | ne čuva se i ne utiče na redosled |
+| Privatne grupe i poruke | takve adrese se odbijaju |
+| Preporuka | nijedan modul za odluke ne čita tipove; to proverava test |
 
 ## Izvori u detalje
 
@@ -74,7 +111,8 @@ Evidencija zahteva je u tabeli `provider_requests` (bez ključeva i bez sadržaj
 | Tabela | računa se iz istih rezultata | kao rezultati | da | posredno (Elo, golovi) |
 | Povrede i suspenzije | ručni unos (*Injury & Lineup Intelligence*) ili API-Football (uz vaš ključ) | izvor i nivo pouzdanosti uz svaki izveštaj; API **nije testiran sa pravim ključem** | da | ne: samo zaustavlja predlog radi ručne provere |
 | Sastavi | ručni unos ili API-Football (uz vaš ključ) | kao gore | tek oko sat pre početka | ne |
-| xG | nema dozvoljenog besplatnog izvora | — | — | ne; pseudo-xG iz šuteva je ispitan i ne pobeđuje tržište |
+| xG | football-data.co.uk od sezone 2026/27, 18 od 22 lige | uz rezultat meča | samo raniji mečevi | ne, samo prikaz; pseudo-xG iz šuteva je ispitan i ne pobeđuje tržište |
+| Promena trenera, meč van lige, vesti | ručni unos (*Injury & Lineup Intelligence*) | izvor i nivo pouzdanosti uz svaki izveštaj | da | ne |
 | Događaji uživo | nema | — | — | ne |
 | Vremenska prognoza | nije uvedena | — | da | ne: nijedna dodatna grupa ulaza nije poboljšala tržišnu cenu, pa novi izvor sada nije opravdan |
 | Tipovi iz zajednica | ručni unos (*Betting Sources*) | izvor je UNVERIFIED dok nema potpunu i dovoljno dugu istoriju | da | ne: nikad ne proizvode preporuku |

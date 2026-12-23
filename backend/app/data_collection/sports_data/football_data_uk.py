@@ -4,7 +4,7 @@ Per league/season CSV: https://www.football-data.co.uk/mmz4281/{SSSS}/{LEAGUE}.c
 Upcoming fixtures with odds: https://www.football-data.co.uk/fixtures.csv
 
 Columns used (see https://www.football-data.co.uk/notes.txt):
-  Date, Time, HomeTeam, AwayTeam, FTHG, FTAG, HS, AS, HST, AST,
+  Date, Time, HomeTeam, AwayTeam, FTHG, FTAG, HS, AS, HST, AST, HxG, AxG (xG only since 2026/27, not in every league),
   B365H/D/A (pre-match, collected ~Fri/Tue), B365CH/CD/CA (closing),
   PSH/PSD/PSA (Pinnacle pre-match), PSCH/PSCD/PSCA (Pinnacle closing),
   B365>2.5/<2.5, P>2.5/<2.5, PC>2.5/PC<2.5, B365C>2.5/<2.5, Avg*/Max*.
@@ -26,7 +26,7 @@ BASE = "https://www.football-data.co.uk"
 
 COLMAP = {
     "HomeTeam": "home", "AwayTeam": "away", "FTHG": "hg", "FTAG": "ag",
-    "HS": "hs", "AS": "as", "HST": "hst", "AST": "ast",
+    "HS": "hs", "AS": "as", "HST": "hst", "AST": "ast", "HxG": "hxg", "AxG": "axg",
     "B365H": "bk_1", "B365D": "bk_x", "B365A": "bk_2",
     "B365CH": "bkc_1", "B365CD": "bkc_x", "B365CA": "bkc_2",
     "PSH": "pin_1", "PSD": "pin_x", "PSA": "pin_2",

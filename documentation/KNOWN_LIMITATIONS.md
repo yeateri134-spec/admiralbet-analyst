@@ -71,19 +71,21 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    javnu ili komercijalnu upotrebu aplikacije treba dozvola ili drugi, licencirani izvor.
 8. **Nema rezultata uživo.** *Today's Matches* prikazuje samo vremenski status mečeva, uz izvor i vreme podataka, i to jasno
    navodi.
-9. **xG nije povezan.** Besplatan izvor sa jasnom licencom nije nađen: FBref je prema sekundarnom izvoru izgubio napredne podatke u
-   januaru 2026, Understat nema objavljene uslove, a Sportmonks se plaća. Aplikacija koristi šuteve i šuteve u okvir i to piše.
+9. **Pravi xG postoji samo od sezone 2026/27, u 18 od 22 lige.** Prikazuje se u formi tima, a ne ulazi u model: jedna sezona je premalo
+   za dokaz. xG bez penala, velike šanse i prekidi nemaju besplatan izvor sa jasnim uslovima.
 9a. **Povrede, suspenzije i postave zavise od vas ili od vašeg ključa.** Bez API-Football ključa unose se ručno. Meč bez izveštaja
    znači da ništa nije javljeno, a ne da su svi igrači spremni. Studija nije dokazala da ti podaci popravljaju tržišnu cenu, pa
    ne menjaju verovatnoću.
 9b. **Zajednice tipstera se ne čitaju automatski.** Telegram i Discord to zabranjuju, Reddit traži odobrenje, a Blogabet, Tipstrr i
    Forebet su odbili zahtev, pa im uslovi nisu pročitani. Tipovi se unose ručno ili kao CSV, i kvalitet izvora zavisi od toga da unesete
-   **sve** njegove tipove. Trenutno nema nijednog unetog izvora i nijedan nije proveren.
+   **sve** njegove tipove. Potpunost se može proveriti samo ako izvor prikazuje ukupan broj tipova. Tip na tržištu koje aplikacija nema
+   (korneri, hendikep) ne može da se upiše, pa takav izvor ostaje UNVERIFIED. Trenutno nema nijednog unetog izvora.
 9c. **Prepisani tipovi se prepoznaju samo među izvorima koje ste uneli.** Tip prepisan sa mesta koje niste uneli izgleda kao
-   nezavisan.
+   nezavisan. Vreme objave upisujete vi, pa je tačno koliko i vaš unos.
 9d. **Vremenska prognoza i motivacija nisu ulaz.** Vreme nije ispitano u ovoj studiji, a motivacija se ne može pouzdano izmeriti.
 9e. **Raspored i umor se računaju samo iz mečeva u bazi.** Kup i evropske utakmice nisu u povezanom izvoru, pa odmor može biti kraći
-   nego što piše.
+   nego što piše. Takav meč možete da unesete ručno (*Injury & Lineup Intelligence → Add news about a team*); glasina se ne računa.
+9f. **Promene trenera i vesti stižu samo ručnim unosom.** Prazno polje ne znači da promene nije bilo.
 10. **Tenis** (od 0.5.0 van upotrebe; ovo važi za sačuvane podatke):
     * validiran je na Sackmann arhivi (57.564 OOS meča, log loss 0.617, ECE 0.027; ponovljeno i nezavisno
       provereno u fazi 7), ali ta arhiva nema kvote, pa tenis ne daje preporuke;

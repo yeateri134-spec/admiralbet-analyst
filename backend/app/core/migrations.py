@@ -604,8 +604,43 @@ def _m14(conn: sqlite3.Connection) -> None:
                      "BEGIN SELECT RAISE(ABORT, 'holdout_runs is append-only'); END")
 
 
+def _m15(conn: sqlite3.Connection) -> None:
+    """0.5.2 football information: the number of tips a source itself shows (to check that a record is complete) and reports
+    about a team: change of manager, matches outside the league, other news. Both append-only."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS intel_source_counts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_id INTEGER NOT NULL REFERENCES intel_sources(id),
+        counted_at TEXT NOT NULL,             -- when the number was read at the source
+        published_total INTEGER NOT NULL CHECK (published_total >= 0),
+        collected_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_intel_counts ON intel_source_counts(source_id);
+    CREATE TABLE IF NOT EXISTS team_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        team TEXT NOT NULL,                   -- as shown in the app
+        team_key TEXT NOT NULL,               -- normalised name, joins the matches of the team
+        kind TEXT NOT NULL CHECK (kind IN ('manager_change','extra_match','news')),
+        happened_on TEXT NOT NULL,            -- date
+        text TEXT,
+        reliability TEXT NOT NULL CHECK (reliability IN ('confirmed','probable','rumour','unknown')),
+        source_type TEXT NOT NULL,
+        source TEXT NOT NULL,
+        source_url TEXT,
+        published_at TEXT,
+        collected_at TEXT NOT NULL,
+        content_hash TEXT NOT NULL UNIQUE
+    );
+    CREATE INDEX IF NOT EXISTS ix_team_reports ON team_reports(team_key, happened_on)
+    """)
+    for t in ("intel_source_counts", "team_reports"):
+        for op in ("UPDATE", "DELETE"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
+                         f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END")
+
+
 MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10),
-              (11, _m11), (12, _m12), (13, _m13), (14, _m14)]
+              (11, _m11), (12, _m12), (13, _m13), (14, _m14), (15, _m15)]
 LATEST = MIGRATIONS[-1][0]
 
 
