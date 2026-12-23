@@ -52,15 +52,48 @@ function SingleCard({ p }: { p: any }) {
 }
 
 const LEG_STATUS: Record<string, string> = { validated: "proven weight next to the price", not_significant: "no proven value over the market", backtest_only: "good on old matches only, not proven", no_interval: "tested without an interval", no_evidence: "not tested" };
-const CORR: Record<string, "good" | "warn" | "bad" | ""> = { none: "good", low: "good", medium: "warn", high: "bad" };
+const CORR: Record<string, "good" | "warn" | "bad" | ""> = { none: "good", low: "good", medium: "warn", high: "bad", "not measured": "bad" };
+const PRICE: Record<string, "good" | "warn" | "bad"> = { VERIFIED: "good", MANUAL: "warn" };
+const RELATION: Record<string, string> = { same_league_same_day: "same league, same day", cross_league_same_day: "different leagues, same day",
+  same_league_near_days: "same league, 1 to 7 days apart", cross_league_near_days: "different leagues, 1 to 7 days apart" };
+const range = (r: number[] | null | undefined, f = pct) => (r ? `${f(r[0])} to ${f(r[1])}` : "—");
 
-/** Quality components, dependence, simulation and the weakest leg of one ticket. */
+/** Every selection in numbers: model next to market, price, value, uncertainty, movement. */
+function LegTable({ legs }: { legs: any[] }) {
+  return (<div className="table-wrap" style={{ marginTop: 10 }}><table>
+    <thead><tr><th>Selection</th><th className="num">Model</th><th className="num">Market</th><th className="num">Fair odds</th><th className="num">AdmiralBet odds</th><th className="num">EV</th><th className="num">Conservative EV</th>
+      <th className="num">Data quality</th><th className="num">Uncertainty</th><th className="num">Price movement</th></tr></thead>
+    <tbody>{legs.map((l, i) => { const r = l.reference; return (<tr key={i}>
+      <td><b>{l.selection_label}</b><div className="tiny muted">{l.event}</div></td>
+      <td className="num">{pct(l.model_prob)}<div className="tiny muted">used {pct(l.adjusted_prob)}</div></td>
+      <td className="num">{r ? pct(r.prob) : pct(l.fair_market_prob)}<div className="tiny muted">{r ? `${r.books} bookmakers, ${r.age_hours == null ? "age unknown" : `${Math.round(r.age_hours)} h old`}` : "AdmiralBet only"}</div></td>
+      <td className="num">{num(r ? r.fair_odds : l.fair_odds)}</td>
+      <td className="num"><b>{num(l.odds)}</b><div className="tiny">{l.price ? <Badge kind={PRICE[l.price.status] ?? "bad"}>{l.price.status}</Badge> : <span className="muted">origin not recorded</span>}{l.price?.seen_at && <div className="muted">{when(l.price.seen_at)}</div>}</div></td>
+      <td className={`num ${l.ev > 0 ? "pos" : "neg"}`}>{signedPct(l.ev)}</td>
+      <td className={`num ${l.ev_conservative > 0 ? "pos" : "neg"}`}>{l.ev_conservative == null ? "—" : signedPct(l.ev_conservative)}</td>
+      <td className="num">{Math.round(l.data_quality)}</td>
+      <td className="num tiny">{range(l.prob_interval)}</td>
+      <td className="num">{l.odds_movement_pct == null ? "—" : `${l.odds_movement_pct > 0 ? "+" : ""}${num(l.odds_movement_pct, 1)}%`}</td></tr>); })}</tbody></table></div>);
+}
+
+/** The measured dependence behind the joint probability, pair by pair. */
+function Dependence({ deps, legs }: { deps: any[]; legs: any[] }) {
+  if (!deps?.length || deps[0].phi_ci95 === undefined) return null;        // tickets stored before 0.5.2
+  const pairs = legs.flatMap((_, i) => legs.slice(i + 1).map((__, j) => [i, i + 1 + j]));
+  return (<details style={{ marginBottom: 8 }}><summary>Dependence between the selections ({deps.length} {deps.length === 1 ? "pair" : "pairs"}, all measured)</summary>
+    <div className="table-wrap"><table style={{ marginTop: 6 }}><thead><tr><th>Pair</th><th>Relation</th><th className="num">Measured correlation</th><th className="num">95% interval</th><th className="num">Used</th><th className="num">Pairs of matches</th></tr></thead>
+      <tbody>{deps.map((d, i) => (<tr key={i}><td className="tiny">{legs[pairs[i][0]].event} + {legs[pairs[i][1]].event}</td><td className="tiny">{RELATION[d.relation] || d.relation}</td><td className="num">{d.phi_measured?.toFixed(4)}</td>
+        <td className="num">{d.phi_ci95 && `${d.phi_ci95[0].toFixed(4)} to ${d.phi_ci95[1].toFixed(4)}`}</td><td className="num">{d.phi.toFixed(4)}</td><td className="num">{d.n_pairs?.toLocaleString("en") ?? "—"}</td></tr>))}</tbody></table></div></details>);
+}
+
+/** Evidence, dependence, simulation and the weakest leg of one ticket. */
 function Analysis({ a, legs }: { a: any; legs: number }) {
   if (!a) return null;
   const q = a.quality, s = a.simulation, sc = a.simulation_conservative;
   return (<>
     {q && <div className="card" style={{ marginBottom: 8 }}>
-      <div className="row" style={{ justifyContent: "space-between" }}><b>Ticket Quality Score: {Math.round(q.total)} of 100</b><span className="tiny muted">Weakest part: {q.weakest} ({Math.round(q.weakest_score)})</span></div>
+      {q.verdict && <div className={q.complete ? "" : "neg"} style={{ marginBottom: 4 }}><b>{q.verdict}</b></div>}
+      <div className="row" style={{ justifyContent: "space-between" }}><b>Evidence points: {Math.round(q.total)} of 100</b><span className="tiny muted">Weakest part: {q.weakest} ({Math.round(q.weakest_score)})</span></div>
       <table style={{ marginTop: 6 }}><tbody>{q.components.map((c: any) => (<tr key={c.key}><td>{c.title}</td><td><Meter value={c.score} /></td><td className="tiny muted">weight {Math.round(c.weight * 100)}%</td><td className="tiny">{c.why}</td></tr>))}</tbody></table>
       <div className="tiny muted" style={{ marginTop: 6 }}>{q.note}</div>
     </div>}
@@ -69,6 +102,8 @@ function Analysis({ a, legs }: { a: any; legs: number }) {
       <div className="kpi" title={a.market_basis}><div className="l">EV against the market</div><div className={`v ${a.market_ev > 0 ? "pos" : "neg"}`}>{a.market_ev == null ? "—" : signedPct(a.market_ev)}</div></div>
       {legs > 1 && <div className="kpi"><div className="l">If independent</div><div className="v">{pct(a.product_if_independent)}</div></div>}
       {legs > 1 && a.correlation_risk && <div className="kpi"><div className="l">Correlation risk</div><div className="v"><Badge kind={CORR[a.correlation_risk] ?? ""}>{a.correlation_risk}</Badge></div></div>}
+      {a.model_range && <div className="kpi" title="Every selection at the lower and at the upper end of its own uncertainty interval"><div className="l">Range of the model</div><div className="v" style={{ fontSize: 15 }}>{range(a.model_range)}</div></div>}
+      {a.dependence_range && <div className="kpi" title="Both ends of the 95% interval of the measured correlations; the lower end is used"><div className="l">Range of the dependence</div><div className="v" style={{ fontSize: 15 }}>{range(a.dependence_range)}</div></div>}
     </div>
     {a.market_basis && <div className="tiny muted" style={{ marginBottom: 6 }}>Market = {a.market_basis}.</div>}
     {a.weakest_leg && legs > 1 && <div className="tiny" style={{ marginBottom: 6 }}><b>Weakest selection:</b> {a.weakest_leg.event}, {a.weakest_leg.selection} @ {num(a.weakest_leg.odds)} (conservative EV {signedPct(a.weakest_leg.ev_conservative)})</div>}
@@ -76,8 +111,9 @@ function Analysis({ a, legs }: { a: any; legs: number }) {
       <table style={{ marginTop: 6 }}><thead><tr><th>Per unit staked</th><th className="num">Expected return</th><th className="num">Chance of a loss</th><th className="num">Chance to lose it all</th><th className="num">Spread</th></tr></thead><tbody>
         {([["This ticket", s.ticket], ["The same selections as equal singles", s.singles], ...(sc ? [["This ticket, conservative probability", sc.ticket]] : [])] as [string, any][]).map(([k, x]) => (
           <tr key={k}><td>{k}</td><td className={`num ${x.expected_return > 0 ? "pos" : "neg"}`}>{signedPct(x.expected_return)}</td><td className="num">{pct(x.p_loss)}</td><td className="num">{pct(x.p_lose_everything)}</td><td className="num">{num(x.std)}</td></tr>))}</tbody></table>
-      <div className="tiny muted" style={{ marginTop: 6 }}>All legs win in {pct(s.p_all)} of the runs. Number of winning legs: {s.winning_legs.map((x: number, i: number) => `${i}: ${pct(x)}`).join(" · ")}.
-        {" "}{s.series.bets} such bets at {s.series.stake_pct}% of the bankroll each: chance of an overall loss {pct(s.series.p_overall_loss)}, result between {signedPct(s.series.result_p5)} and {signedPct(s.series.result_p95)} in 90% of the runs. {s.series.note}</div></details>}
+      <div className="tiny muted" style={{ marginTop: 6 }}>All legs win in {pct(s.p_all)} of the runs{a.simulation_check && (a.simulation_check.agrees ? ", in agreement with the calculated probability" : <b className="neg">, which does NOT agree with the calculated probability</b>)}. Number of winning legs: {s.winning_legs.map((x: number, i: number) => `${i}: ${pct(x)}`).join(" · ")}.
+        {" "}{s.series.bets} such bets at {s.series.stake_pct}% of the bankroll each: chance of an overall loss {pct(s.series.p_overall_loss)}, result between {signedPct(s.series.result_p5)} and {signedPct(s.series.result_p95)} in 90% of the runs.
+        {s.series.stress && <> If the bets of a week win and lose together: chance of an overall loss {pct(s.series.stress.p_overall_loss)}, result between {signedPct(s.series.stress.result_p5)} and {signedPct(s.series.stress.result_p95)}.</>} {s.series.note}</div></details>}
   </>);
 }
 
@@ -92,6 +128,7 @@ function TicketCard({ t, onChange, research }: { t: any; onChange: () => void; r
     <div className="ticket">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <div className="row"><b>{t.legs.length === 1 ? "Single" : `${t.legs.length}-leg ticket`}</b>
+          {research && <Badge kind="bad">EXPERIMENTAL</Badge>}
           {t.status !== "proposed" && <Badge kind={t.status === "accepted_by_user" ? "good" : ""}>{t.status.replace(/_/g, " ")}</Badge>}
           {t.result && <Badge kind={t.result === "won" ? "good" : "bad"}>{t.result}</Badge>}</div>
         <div className="tiny muted">#{t.id}</div>
@@ -105,6 +142,7 @@ function TicketCard({ t, onChange, research }: { t: any; onChange: () => void; r
         <div className="kpi"><div className="l">Suggested stake</div><div className="v">{t.suggested_stake == null ? "—" : t.suggested_stake === 0 ? "none" : num(t.suggested_stake)}</div></div>
       </div>
       {t.risks.stake_label && !research && <div className="banner warn tiny" style={{ marginTop: 8 }}>⚠ {t.risks.stake_label}</div>}
+      <LegTable legs={t.legs} />
       <div className="legs">{t.legs.map((l: any, i: number) => (
         <div key={i} className="leg">
           <div className="row" style={{ justifyContent: "space-between" }}>
@@ -112,11 +150,11 @@ function TicketCard({ t, onChange, research }: { t: any; onChange: () => void; r
             <div><b>{l.selection_label}</b> @ <b>{num(l.odds)}</b></div>
           </div>
           <div className="tiny" style={{ marginTop: 4 }}>
-            {l.evidence_grade && <><GradeBadge grade={l.evidence_grade} />{" "}</>}Model {pct(l.model_prob)} · adjusted {pct(l.adjusted_prob)}{l.conservative_prob != null ? ` · conservative ${pct(l.conservative_prob)}` : ""} · AdmiralBet price {pct(l.implied_prob)}, without margin {pct(l.fair_market_prob)}{l.fair_odds != null ? ` (fair odds ${num(l.fair_odds)}${l.devig_method ? `, ${l.devig_method}` : ""})` : ""} · EV {signedPct(l.ev)}{l.ev_interval ? ` (range ${signedPct(l.ev_interval[0])} … ${signedPct(l.ev_interval[1])})` : ""} · confidence {Math.round(l.confidence)} · data {Math.round(l.data_quality)}
+            {l.evidence_grade && <><GradeBadge grade={l.evidence_grade} />{" "}</>}AdmiralBet price {pct(l.implied_prob)}, without margin {pct(l.fair_market_prob)}{l.devig_method ? ` (${l.devig_method})` : ""}{l.conservative_prob != null ? ` · conservative probability ${pct(l.conservative_prob)}` : ""}{l.ev_interval ? ` · EV range ${signedPct(l.ev_interval[0])} to ${signedPct(l.ev_interval[1])}` : ""} · confidence {Math.round(l.confidence)}
           </div>
           <div className="tiny" style={{ marginTop: 4 }}>
             {l.validation_status && <><Badge kind={l.validation_status === "validated" ? "good" : "warn"}>{LEG_STATUS[l.validation_status] || l.validation_status}</Badge>{" "}</>}
-            {l.odds_movement_pct != null && <>AdmiralBet price since first seen {l.odds_movement_pct > 0 ? "+" : ""}{num(l.odds_movement_pct, 1)}% · </>}CLV is known only after the closing price.</div>
+            CLV is known only after the closing price.</div>
           {((l.for || []).length > 0 || (l.against || []).length > 0) && <div className="grid g2" style={{ marginTop: 6 }}>
             <div className="tiny"><b className="pos">For</b><ul className="plain">{(l.for || []).length ? l.for.map((r: string) => <li key={r}>{r}</li>) : <li className="muted">nothing</li>}</ul></div>
             <div className="tiny"><b className="neg">Against</b><ul className="plain">{(l.against || []).length ? l.against.map((r: string) => <li key={r}>{r}</li>) : <li className="muted">nothing recorded</li>}</ul></div></div>}
@@ -125,6 +163,7 @@ function TicketCard({ t, onChange, research }: { t: any; onChange: () => void; r
         </div>))}
       </div>
       <Analysis a={t.risks.analysis} legs={t.legs.length} />
+      <Dependence deps={t.risks.dependence} legs={t.legs} />
       {(t.risks.why || []).length > 0 && <div className="banner info" style={{ marginBottom: 8 }}><div><b>Why this ticket</b><ul className="plain">{t.risks.why.map((r: string) => <li key={r}>{r}</li>)}</ul></div></div>}
       {t.risks.stake_basis && <div className="tiny" style={{ marginBottom: 6 }}><b>Stake basis:</b> {t.risks.stake_basis}</div>}
       {t.risks.exposure && !research && <div className="tiny muted" style={{ marginBottom: 6 }}><b>Exposure</b> ({t.risks.exposure.unit}): {[
@@ -214,6 +253,7 @@ function CheckOwn() {
     <ErrorBox error={err} />
     {res && <div style={{ marginTop: 12 }}>
       <div className={`banner ${res.refused.length ? "bad" : res.ev_against_market > 0 ? "info" : "warn"}`}><div><b>{res.status}</b>{res.refused.length > 0 && <ul className="plain">{res.refused.map((r: string) => <li key={r}>{r}</li>)}</ul>}
+        {res.bounds_note && <div>{res.bounds_note}</div>}
         {res.notes.length > 0 && <ul className="plain tiny">{res.notes.map((r: string) => <li key={r}>{r}</li>)}</ul>}</div></div>
       {!res.refused.length && <div className="ticket"><div className="kpis">
         <div className="kpi"><div className="l">Total odds</div><div className="v">{num(res.total_odds)}</div></div>

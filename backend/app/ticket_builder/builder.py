@@ -5,16 +5,14 @@ Principles
 * Never two legs from the same event: those outcomes are correlated (e.g. home win & over 2.5) and multiplying
   their probabilities would be wrong. Never two legs that involve the same team or player (two matches of one
   team in the same period share its form, injuries and rotation).
-* Dependence between legs of DIFFERENT events (audit M2, research.correlation_study):
-  - same league, same day: allowed only when a stored correlation study for that sport measured that pair of
-    selection types; otherwise the combination is rejected ("no evidence");
-  - same day, different leagues: the measured correlation is used when available; an unmeasured pair is treated
-    as independent and the ticket says so;
-  - different days: treated as independent (stated on the ticket).
+* Dependence between legs of DIFFERENT events (audit M2 and V5, research.correlation_study): independence is never assumed.
+  Two legs may be combined only when a stored study measured that pair of selection types for that relation: same league or
+  different leagues, on the same day or 1 to 7 days apart. Without a measurement, or for matches further apart, the
+  combination is rejected in every mode and the report shows the limits its probability cannot leave under ANY dependence.
   A measured correlation enters as the LOWER bound of its 95% interval, capped at 0, converted to a Gaussian-copula
   correlation at the legs' probabilities; the joint probability is then computed exactly (Genz integration). The
   dependence can therefore only lower a ticket's probability, never raise it. The study's own numbers are shown in
-  Model Intelligence and in ELITE_AUDIT_REPORT.md (section 15); nothing here is hard-coded from them.
+  Model Research; nothing here is hard-coded from them.
 * Each leg carries a CONSERVATIVE probability: the lower end of its uncertainty interval (lower 95% bound of the
   backtested model weight, lowest fair price across the production de-vig methods; value_detection.engine). Every
   ticket must have a positive EV at those conservative probabilities.
@@ -24,8 +22,7 @@ Principles
   not better than a single by construction.
 * Stake suggestions use Kelly on the conservative probability, so an uncertain edge gets a smaller
   (often zero) stake. They are labelled EXPERIMENTAL until the paper strategy is validated. A stake is suggested
-  only when every input is supported by evidence: a ticket whose legs are combined under an UNMEASURED dependence
-  assumption gets no stake (it is still shown, with the reason).
+  only when every input is supported by evidence, the dependence between the legs included.
 * Exposure is capped across ALL tickets and profiles of a run, and the open proposals of earlier runs count too: one
   event can appear in at most
   `tickets.max_tickets_per_event` tickets; the summed stake suggestions on tickets containing an event, a league,
@@ -53,10 +50,12 @@ import numpy as np
 from ..data_collection.odds_quality import look_alike
 from ..data_collection.sports_data.names import normalize as _normalize_name
 from ..probability_engine.monte_carlo import latent_correlation, ticket_win_probability
-from ..research.correlation_study import selection_type
+from ..research.correlation_study import NEAR_DAYS, selection_type
 from ..value_detection.engine import BetCandidate, kelly_growth
 from . import quality
 
+RELATION_TEXT = {"same_league_same_day": "Same league, same day", "cross_league_same_day": "Different leagues, same day",
+                 "same_league_near_days": "Same league, 1 to 7 days apart", "cross_league_near_days": "Different leagues, 1 to 7 days apart"}
 OPEN_UNTIL_H = 4          # a ticket counts as open exposure until this long after its last kick-off
 NO_BET_MESSAGE = "NO QUALIFIED BETS TODAY."
 
@@ -132,6 +131,8 @@ def _leg_dict(c: BetCandidate) -> dict:
             "ev": round(c.ev, 4), "conservative_prob": round(conservative_prob(c), 4),
             "ev_conservative": round(conservative_prob(c) * c.odds - 1, 4),
             "ev_interval": None if getattr(c, "ev_interval", None) is None else [round(x, 4) for x in c.ev_interval],
+            "prob_interval": None if getattr(c, "prob_interval", None) is None else [round(x, 4) for x in c.prob_interval],
+            "price": quality.price_facts(c), "reference": quality.reference_facts(c),
             "evidence_grade": getattr(c, "evidence_grade", None),
             "fair_odds": None if getattr(c, "fair_odds", None) is None else round(c.fair_odds, 3),
             "devig_method": getattr(c, "devig_method", None),
@@ -195,9 +196,16 @@ def _day(c: BetCandidate) -> str:
         return str(c.start_time)[:10]
 
 
+def _days_apart(a: str, b: str) -> int | None:
+    try:
+        return abs((datetime.fromisoformat(a) - datetime.fromisoformat(b)).days)
+    except ValueError:
+        return None
+
+
 def pair_dependence(a: BetCandidate, b: BetCandidate, studies: dict | None) -> dict:
     """How two legs of different events may be combined: {"ok": bool, "phi": conservative outcome correlation,
-    "rho": copula correlation, "relation", "note"}."""
+    "rho": copula correlation, "relation", "note"}. ok only with a measurement: independence is never assumed."""
     if a.event_id == b.event_id:
         return {"ok": False, "relation": "same_event", "basis": "rule",
                 "note": "Two legs of the same event are never combined."}
@@ -211,37 +219,29 @@ def pair_dependence(a: BetCandidate, b: BetCandidate, studies: dict | None) -> d
     study = (studies or {}).get(a.sport) if a.sport == b.sport else None
     ta, tb = selection_type(a.market, a.selection, a.line), selection_type(b.market, b.selection, b.line)
 
-    def entry_for(rel):
-        if not (study and ta and tb):
-            return None
-        e = (study.get("relations", {}).get(rel) or {}).get(f"{ta}|{tb}")
-        return e if e and e.get("sufficient") and e.get("ci95") is not None else None
-
-    if _day(a) != _day(b):
-        # Not measured. Matches on one day share more (weather, referees' trends, league-wide shocks) than matches on
-        # different days, so a measured same-day pair of these selection types supports the assumption indirectly.
-        same_day = entry_for("same_league_same_day") or entry_for("cross_league_same_day")
-        if same_day:
-            return {"ok": True, "relation": "different_day", "phi": 0.0, "rho": 0.0, "basis": "supported_indirectly",
-                    "note": "Legs on different days are treated as independent: not measured directly; the same-day "
-                            f"correlation of these selection types was measured at {same_day['phi']:+.4f}."}
-        return {"ok": True, "relation": "different_day", "phi": 0.0, "rho": 0.0, "basis": "assumed",
-                "note": "Legs on different days are treated as independent (not measured for these selections)."}
+    gap = _days_apart(_day(a), _day(b))
     same_league = a.league is not None and a.league == b.league and a.sport == b.sport
-    rel = "same_league_same_day" if same_league else "cross_league_same_day"
-    entry = entry_for(rel)
-    if not entry:
-        if same_league:
-            return {"ok": False, "relation": rel, "basis": "unmeasured",
-                    "note": "Same league and day, and no measured correlation for this pair of selections: rejected."}
-        return {"ok": True, "relation": rel, "phi": 0.0, "rho": 0.0, "basis": "assumed",
-                "note": "Same day, different leagues; correlation not measured for this pair: independence assumed."}
+    rel = ("same_league_" if same_league else "cross_league_") + ("same_day" if gap == 0 else "near_days")
+    if gap is None or gap > NEAR_DAYS:
+        return {"ok": False, "relation": "far_apart", "basis": "unmeasured",
+                "note": f"More than {NEAR_DAYS} days between the matches: the dependence is not measured for such pairs, so they are not combined."}
+    entry = ((study or {}).get("relations", {}).get(rel) or {}).get(f"{ta}|{tb}") if ta and tb else None
+    if not entry or not entry.get("sufficient") or entry.get("ci95") is None:
+        why = ("this kind of selection is not in the study" if study and not (ta and tb) else
+               "no study of the dependence between matches is stored" if not study else "the study has no sufficient measurement of this pair")
+        return {"ok": False, "relation": rel, "basis": "unmeasured",
+                "note": f"{RELATION_TEXT[rel]}: {why}. Independence is not assumed, so they are not combined."}
     phi = min(float(entry["ci95"][0]), 0.0)
     rho = latent_correlation(phi, a.adjusted_prob, b.adjusted_prob) if phi < 0 else 0.0
     return {"ok": True, "relation": rel, "phi": phi, "rho": rho, "phi_measured": entry["phi"],
-            "phi_ci95": entry["ci95"], "basis": "measured",
-            "note": (f"{rel.replace('_', ' ')}: measured outcome correlation {entry['phi']:+.4f} "
+            "phi_ci95": entry["ci95"], "n_pairs": entry.get("n_pairs"), "basis": "measured",
+            "note": (f"{RELATION_TEXT[rel]}: measured outcome correlation {entry['phi']:+.4f} "
                      f"(95% CI {entry['ci95'][0]:+.4f} to {entry['ci95'][1]:+.4f}); used {phi:+.4f}.")}
+
+
+def probability_bounds(probs: list[float]) -> tuple[float, float]:
+    """The limits of P(all win) that hold whatever the dependence is (Frechet)."""
+    return max(0.0, sum(probs) - (len(probs) - 1)), min(probs)
 
 
 def _corr_matrix(combo, dep: dict) -> np.ndarray | None:
@@ -271,8 +271,7 @@ def _eligible(c: BetCandidate, prof: TicketProfile) -> bool:
 
 
 REJECT_REASONS = {
-    "dependence": "two legs may not be combined (same event, shared team, or same league and day without a measured "
-                  "correlation)",
+    "dependence": "two legs may not be combined (same event, shared team, or a dependence that was not measured)",
     "league_concentration": "more legs from one league than tickets.max_legs_per_league",
     "probability_below_profile": "joint win probability below the profile minimum",
     "odds_above_profile": "total odds above the profile maximum",
@@ -414,7 +413,9 @@ def build_tickets(candidates: list[BetCandidate], settings: dict | None = None, 
                 rep["considered"] += 1
                 bad = [d for d in pairs(combo) if not d["ok"]]
                 if bad:
-                    reject("dependence", combo, bad[0]["note"])
+                    lo, hi = probability_bounds([c.adjusted_prob for c in combo])
+                    reject("dependence", combo, bad[0]["note"] + ("" if any(d["basis"] == "rule" for d in bad) else
+                           f" Whatever the dependence is, the probability lies between {lo:.1%} and {hi:.1%}."))
                     continue
                 leagues = [c.league for c in combo if c.league]
                 if leagues and max(leagues.count(lg) for lg in set(leagues)) > max_per_league:
@@ -497,14 +498,14 @@ def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_fra
         why.append(f"Beats every smaller ticket inside it on that measure (best smaller "
                    f"{best_sub * 1e4:.1f} bp): the extra leg adds value, not only odds.")
     # stake only when every input is supported by evidence
-    unsupported = [d for d in deps if d.get("basis") == "assumed"]
+    unsupported = [d for d in deps if d.get("basis") != "measured"]      # pair_dependence refuses these; a second lock
     if unsupported:
-        stake_basis = ("No stake: the dependence between some legs is an unmeasured assumption ("
+        stake_basis = ("No stake: the dependence between some legs is not measured ("
                        + "; ".join(sorted({d["note"] for d in unsupported})) + ")")
         stake = 0.0
     else:
         stake_basis = ("Fractional Kelly on the conservative probability; legs validated"
-                       + ("; dependence measured or indirectly supported" if deps else ""))
+                       + ("; dependence measured" if deps else ""))
     # exposure headroom: event, league, match day and everything open, summed over this run and earlier open tickets
     leagues = sorted({c.league or "?" for c in combo})
     day = min(_day(c) for c in combo)
@@ -529,10 +530,11 @@ def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_fra
     if any(c.data_quality < 80 for c in combo):
         risks.append("At least one leg has incomplete data (e.g. no line-up/injury information).")
     if e["ev_pess"] < 0.01:
-        risks.append(f"EV at the conservative probabilities is only {e['ev_pess']:+.1%}: the value is thin.")
-    if any(d["relation"] == "same_league_same_day" for d in deps):
-        risks.append("Legs from the same league and day: allowed only because the measured correlation is ~0; "
-                     "the lower bound of its interval is used.")
+        risks.append(f"EV at the conservative probabilities is {e['ev_pess']:+.1%}: "
+                     + ("the value is thin." if e["ev_pess"] > 0 else "no value is left at the lower end of the uncertainty."))
+    if deps:
+        risks.append("Legs are combined only because the dependence between such matches was measured and is close to zero; the lower "
+                     "end of its interval is used, so it can only lower the probability.")
     if unsupported:
         risks.append("No stake suggested: " + stake_basis[len("No stake: "):])
     elif e["kelly_pess"] == 0:
@@ -549,7 +551,7 @@ def _make_ticket(name, prof, combo, e, best_sub, rank, n_ranked, deps, kelly_fra
                   stake_label=stake_label or "", pessimistic_prob=round(e["p_pess"], 4),
                   growth_conservative=round(e["growth_cons"], 6), why=why, exposure=exposure,
                   stake_basis=stake_basis,
-                  dependence=[{k: d.get(k) for k in ("relation", "basis", "phi", "rho", "note")} for d in deps])
+                  dependence=[{k: d.get(k) for k in ("relation", "basis", "phi", "rho", "phi_measured", "phi_ci95", "n_pairs", "note")} for d in deps])
 
 
 RESEARCH_BASIS = {

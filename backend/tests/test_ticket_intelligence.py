@@ -17,6 +17,7 @@ from app.agents.orchestrator import Orchestrator
 from app.agents.pipeline import PIPELINE
 from app.db import Database, set_db, utcnow
 from app.learning.settlement import settle
+from app.research.studies import store_study
 from app.risk_management.risk import RiskManager
 from app.ticket_builder import quality
 from app.ticket_builder.builder import (NO_TICKET_MESSAGE, RESEARCH_LABEL, build_research_tickets, build_tickets, open_exposure,
@@ -41,7 +42,7 @@ def two_legs(**k):
 def test_ticket_shows_market_view_weakest_leg_and_reasons():
     a, b = two_legs()
     b = replace(b, conservative_prob=0.60, ev_conservative=0.60 * 1.9 - 1)
-    t = next(t for t in tickets(build_tickets([a, b], S, correlation=study())) if len(t.legs) == 2)
+    t = next(t for t in tickets(build_tickets([a, b], S, correlation=study(0.0, 0.02))) if len(t.legs) == 2)
     x = t.analysis
     assert x["market_prob"] == pytest.approx(0.58 ** 2, abs=1e-3) and x["market_prob"] < t.est_prob
     assert x["market_ev"] == pytest.approx(x["market_prob"] * t.total_odds - 1, abs=1e-3)
@@ -85,19 +86,21 @@ def test_simulation_agrees_with_the_exact_probability():
 # --------------------------------------------------------------------------------------------- quality score
 def test_quality_score_shows_every_weakness():
     legs = [replace(c, validation_status="validated", details={"evidence_n": 5000, "market": {
-        "reference_prob": 0.6, "ev_vs_reference": 0.14, "reference_books": 5, "reference_fair_odds": 1.67}}) for c in two_legs()]
+        "reference_prob": 0.62, "ev_vs_reference": 0.14, "reference_books": 5, "reference_fair_odds": 1.61, "reference_age_hours": 1,
+        "model_minus_reference": 0.0}, "price": {"status": "VERIFIED"}}, data_quality=100) for c in two_legs()]
     e = {"ev_pess": 0.10}
     d = [{"basis": "measured", "note": "measured"}]
     good = quality.quality_score(legs, e, d, True)
-    assert good["total"] >= 98 and "not the probability" in good["note"]
+    assert good["total"] >= 98 and "not the probability" in good["note"] and good["verdict"] == "EVERY PART HAS EVIDENCE"
     paper = quality.quality_score(legs, e, d, False)
-    assert paper["weakest"] == "Validation of the strategy" and paper["weakest_score"] == 0 and paper["total"] < good["total"]
-    bad = quality.quality_score([replace(legs[0], validation_status="not_significant"), legs[1]], {"ev_pess": -0.02}, [{"basis": "assumed", "note": "x"}], False)
+    assert paper["weakest"] == "Strategy validation" and paper["verdict"].startswith("EVIDENCE INCOMPLETE: nothing supports strategy validation") and paper["weakest_score"] == 0 and paper["total"] < good["total"]
+    bad = quality.quality_score([replace(legs[0], validation_status="not_significant"), legs[1]], {"ev_pess": -0.02}, [{"basis": "unmeasured", "note": "x"}], False)
     by = {x["key"]: x["score"] for x in bad["components"]}
-    assert set(by) == set(quality.WEIGHTS) and by["model"] == 0 and by["conservative_ev"] == 0 and by["correlation"] == 25
+    assert set(by) == set(quality.WEIGHTS) and by["model"] == 0 and by["conservative_ev"] == 0 and by["correlation"] == 0
     assert sum(quality.WEIGHTS.values()) == pytest.approx(1) and bad["total"] < 50
     none = quality.quality_score([replace(c, details={}) for c in legs], e, d, True)
-    assert {x["key"]: x["score"] for x in none["components"]}["odds"] == 0          # not compared is not good
+    got = {x["key"]: x["score"] for x in none["components"]}
+    assert got["disagreement"] == 0 and got["data"] == 0                             # not compared, origin not recorded: not good
 
 
 # --------------------------------------------------------------------------------------------- research mode
@@ -220,6 +223,11 @@ def test_check_of_different_matches_and_bad_input(db):
         archive.store_market(db, b, provider="sim", bookmaker=k, seen_at=archive.iso(FEED_NOW),
                              prices=[{"market": "1X2", "selection": s, "line": None, "odds": x} for s, x in zip("1X2", o)])
     leg = lambda e, s="1", **k: {"event_id": e, "market": "1X2", "selection": s, "odds": 2.0, **k}
+    r = check(db, [leg(a), leg(b)])
+    pa, pb = (x["market_prob"] for x in r["legs"])
+    assert r["status"] == "CANNOT BE EVALUATED" and "Independence is not assumed" in r["refused"][0] and "market_prob" not in r
+    assert r["market_prob_bounds"] == pytest.approx([max(0, pa + pb - 1), min(pa, pb)], abs=1e-3)      # true for any dependence
+    store_study(db, "correlation", "football", study(0.0, 0.02)["football"])
     r = check(db, [leg(a), leg(b)])
     p = math.prod(x["market_prob"] for x in r["legs"])
     assert r["market_prob"] == pytest.approx(p, abs=1e-3) and r["ev_against_market"] < 0 and r["status"] == "NO VALUE AGAINST THE MARKET"

@@ -20,6 +20,7 @@ from app.db import Database, utcnow
 from app.domain import ModelPrediction, OfferedOdd
 from app.pipeline.daily import upsert_prediction
 from app.research import correlation_study
+from app.research.studies import store_study
 from app.risk_management.risk import RiskManager
 from app.ticket_builder.builder import REJECT_REASONS, build_tickets, evaluate_combo, pair_dependence
 from app.value_detection.devig import fair_probabilities_ex
@@ -203,7 +204,7 @@ def test_a_leg_is_added_only_if_it_raises_the_conservative_growth():
     assert double["growth"] > single_a["growth"] and double["growth"] > evaluate_combo([b])["growth"]
     # the conservative measure says the extra leg only adds odds
     assert double["growth_cons"] < single_a["growth_cons"] and double["ev_pess"] > 0
-    res = build_tickets([a, b], S)
+    res = build_tickets([a, b], S, correlation=study())
     assert not tickets(res, 2)
     assert res["report"]["profiles"]["balanced"]["rejected"].get("not_better_than_smaller", 0) >= 1
     assert any("bp" in e for e in res["report"]["profiles"]["balanced"]["examples"]["not_better_than_smaller"])
@@ -211,9 +212,9 @@ def test_a_leg_is_added_only_if_it_raises_the_conservative_growth():
 
 def test_league_concentration_limit():
     a, b = cand(1), cand(2, start="2026-12-24T15:00:00+00:00")       # same league, different days
-    with_two = build_tickets([a, b], dict(S, **{"tickets.max_legs_per_league": 2}))
+    with_two = build_tickets([a, b], dict(S, **{"tickets.max_legs_per_league": 2}), correlation=study())
     assert tickets(with_two, 2)
-    with_one = build_tickets([a, b], dict(S, **{"tickets.max_legs_per_league": 1}))
+    with_one = build_tickets([a, b], dict(S, **{"tickets.max_legs_per_league": 1}), correlation=study())
     assert not tickets(with_one, 2)
     assert sum(p["rejected"].get("league_concentration", 0) for p in with_one["report"]["profiles"].values()) >= 1
 
@@ -242,24 +243,26 @@ def test_cap_below_a_narrower_cap_is_raised_to_it():
     assert res["report"]["caps"]["max_daily_exposure_pct"] == 5.0
 
 
-def test_no_stake_when_the_dependence_is_only_assumed():
+def test_no_combination_when_the_dependence_is_not_measured():
     a, b = cand(1, league="E0"), cand(2, league="SP1")                      # same day, different leagues
-    assert pair_dependence(a, b, None)["basis"] == "assumed"
+    assert pair_dependence(a, b, None)["basis"] == "unmeasured"
     res = build_tickets([a, b], S)
-    doubles, singles = tickets(res, 2), tickets(res, 1)
-    assert doubles and singles
-    assert all(t.suggested_stake_fraction == 0 and t.stake_basis.startswith("No stake") for t in doubles)
-    assert all(t.suggested_stake_fraction > 0 for t in singles)
+    singles = tickets(res, 1)
+    assert singles and not tickets(res, 2) and any(t.suggested_stake_fraction > 0 for t in singles)
+    assert res["report"]["profiles"]["balanced"]["rejected"]["dependence"] == 1
+    # the report shows the limits that hold for any dependence: 0.62 + 0.62 - 1 and 0.62
+    assert "between 24.0% and 62.0%" in res["report"]["profiles"]["balanced"]["examples"]["dependence"][0]
     # measured cross-league correlation: the stake is allowed
     wide = {"risk.max_stake_pct": 5.0, "risk.max_league_exposure_pct": 20.0, "risk.max_daily_exposure_pct": 30.0}
     res = build_tickets([a, b], dict(S, **wide), correlation=study())
     assert tickets(res, 2)
     assert all("measured" in t.stake_basis and not t.stake_basis.startswith("No stake") for t in tickets(res, 2))
     assert any(t.suggested_stake_fraction > 0 for t in tickets(res, 2))   # (the singles use most of the event cap)
-    # different days: supported indirectly by the same-day measurement of these selection types
+    # different days have their own measurement; a study without it (before 0.5.2) does not count
     c = cand(3, league="I1", start="2026-12-24T15:00:00+00:00")
-    assert pair_dependence(a, c, study())["basis"] == "supported_indirectly"
-    assert pair_dependence(a, c, None)["basis"] == "assumed"
+    assert pair_dependence(a, c, study())["relation"] == "cross_league_near_days"
+    old = {"football": {"relations": {k: v for k, v in study()["football"]["relations"].items() if k.endswith("same_day")}}}
+    assert pair_dependence(a, b, old)["ok"] and not pair_dependence(a, c, old)["ok"]
 
 
 def test_tickets_explain_themselves_and_rejections_are_counted():
@@ -270,7 +273,7 @@ def test_tickets_explain_themselves_and_rejections_are_counted():
         assert t.why and any(w.startswith("Ranked #") for w in t.why)
         assert t.pessimistic_prob <= t.est_prob
         assert t.exposure["events"] and t.exposure["unit"]
-        assert {d["basis"] for d in t.dependence} <= {"measured", "supported_indirectly", "assumed"}
+        assert {d["basis"] for d in t.dependence} <= {"measured"}
     for name, p in res["report"]["profiles"].items():
         assert p["considered"] >= p["passed_limits"] >= p["accepted"]
         assert set(p["rejected"]) <= set(REJECT_REASONS)
@@ -335,8 +338,12 @@ def test_pipeline_stores_ticket_explanations_and_the_rejection_report(tmp_path, 
     for r in rows:
         risks = json.loads(r["risks_json"])
         assert risks["why"] and risks["stake_basis"] and "pessimistic_prob" in risks and risks["exposure"]
-    doubles = [json.loads(r["risks_json"]) for r in rows if len(json.loads(r["legs_json"])) == 2]
-    assert doubles and all(d["stake_basis"].startswith("No stake") for d in doubles)   # dependence not measured
+    assert all(len(json.loads(r["legs_json"])) == 1 for r in rows)                     # no study stored: nothing is combined
+    store_study(db, "correlation", "football", study()["football"])
+    Orchestrator(db, agents).run()
+    run_id = db.one("SELECT id FROM analysis_runs ORDER BY id DESC LIMIT 1")["id"]
+    doubles = [json.loads(r["risks_json"]) for r in db.query("SELECT * FROM tickets WHERE run_id=?", (run_id,)) if len(json.loads(r["legs_json"])) == 2]
+    assert doubles and all(d["dependence"][0]["basis"] == "measured" and d["dependence"][0]["n_pairs"] == 50000 for d in doubles)
     preds = db.query("SELECT reasons_json FROM predictions WHERE qualified=1")
     assert preds and all(json.loads(p["reasons_json"])["evidence_grade"] == "LOW" for p in preds)
 

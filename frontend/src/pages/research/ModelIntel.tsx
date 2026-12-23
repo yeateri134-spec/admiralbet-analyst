@@ -85,7 +85,7 @@ function Studies({ data, onDone }: { data: any; onDone: () => void }) {
           {dv.gate_effect?.status && <div className="tiny muted" style={{ marginTop: 6 }}>Effect on the evidence gate: {dv.gate_effect.status}</div>}
         </>)}
         {!co ? <Empty>No correlation study stored yet.</Empty> : (<>
-          <h4 style={{ margin: "14px 0 6px" }}>Correlation of outcomes between different matches on the same day <span className="tiny muted">({co.data?.matches?.toLocaleString()} matches{co.integrity_ok ? "" : " · INTEGRITY CHECK FAILED"})</span></h4>
+          <h4 style={{ margin: "14px 0 6px" }}>Correlation of outcomes between different matches <span className="tiny muted">({co.data?.matches?.toLocaleString()} matches{co.integrity_ok ? "" : " · INTEGRITY CHECK FAILED"})</span></h4>
           <div className="table-wrap"><table><thead><tr><th>Relation</th>{["H|H", "D|D", "A|A", "O25|O25", "H|A", "H|O25"].map((k) => <th key={k} className="num">{k}</th>)}</tr></thead>
             <tbody>{Object.entries(co.pairs || {}).map(([rel, tab]: any) => (
               <tr key={rel}><td className="tiny">{rel.replace(/_/g, " ")}</td>{["H|H", "D|D", "A|A", "O25|O25", "H|A", "H|O25"].map((k) => (

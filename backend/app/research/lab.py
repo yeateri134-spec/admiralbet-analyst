@@ -19,7 +19,7 @@ from ..config import APP_VERSION
 from ..core.build_info import build_info
 from ..db import Database
 from ..learning.registry import active_version
-from . import drift
+from . import correlation_study, drift
 from .studies import latest_study, store_study
 
 NEW_MATCHES_RESIDUAL = 100        # a repeat on the same data would only repeat the answer
@@ -39,6 +39,12 @@ class Experiment:
 
 
 EXPERIMENTS = {
+    "correlation": Experiment(
+        "correlation", "Dependence between matches", "Do the results of different matches influence each other, so that a ticket's probability "
+        "is not the product of its legs?",
+        "Correlation of outcome residuals against the closing price, for pairs on the same day and 1 to 7 days apart, in the same and in "
+        "different leagues; block bootstrap. The ticket builder uses the lower end of the interval, capped at zero. A pair of "
+        "selections that is not measured here is never combined.", "under 1"),
     "drift": Experiment(
         "drift", "Model drift", "Has the active football model become worse on new matches than its own test promised?",
         "Rule fixed in advance: " + drift.RULE + ".", "about 2"),
@@ -167,7 +173,22 @@ def run_tennis(db: Database, trigger: str, log=print) -> dict:
     return rep
 
 
-RUNNERS = {"drift": run_drift, "market_residual": run_residual, "candidate": run_candidate, "tennis_features": run_tennis}
+def run_correlation(db: Database, trigger: str, log=print) -> dict:
+    from ..pipeline.context import load_datasets
+    from .residual_data import dataset_fingerprint
+    t0 = time.time()
+    df = load_datasets()["football"]
+    if df is None or df.empty:
+        raise RuntimeError("no football data on this computer yet")
+    res = correlation_study.run(df, log=log)
+    res["data"].update(sha256=dataset_fingerprint(df), local_rows=_rows_known(), period=[res["data"]["from"], res["data"]["to"]])
+    res["meta"] = meta(trigger=trigger, started=t0, dataset=res["data"], feature_version=None, model_version=None,
+                       periods={"training": "none: nothing is fitted", "validation": None, "test": res["data"]["period"]},
+                       parameters={"near_days": res["near_days"], "bootstrap": res["n_boot"], "version": res["version"]})
+    return res
+
+
+RUNNERS = {"correlation": run_correlation, "drift": run_drift, "market_residual": run_residual, "candidate": run_candidate, "tennis_features": run_tennis}
 
 
 def run(db: Database, key: str, trigger: str = "manual", log=print) -> dict:
@@ -216,6 +237,8 @@ def headline(key: str, r: dict) -> str:
                          f"no model is proven better than the market price (best {b['vs_market']['delta']:+.5f} log loss, "
                          f"{m['holm_tests']} tests)"))
         return "; ".join(parts) + f". {r['matches']:,} matches."
+    if key == "correlation":
+        return correlation_study.headline(r["relations"])
     if key == "candidate":
         d = r["decision"]
         return f"{d['version']}: {d['status']}. {d['reason']}."
@@ -259,6 +282,8 @@ def condense(key: str, r: dict) -> dict:
         out.update({k: r.get(k) for k in ("model_version", "n_new", "n_reference", "period_new", "model_log_loss",
                                           "market_log_loss", "gap_new", "gap_reference", "gap_change", "gap_change_ci95",
                                           "calibration", "per_league", "inputs", "reason", "last_match_seen")})
+    elif key == "correlation":
+        out.update({k: r.get(k) for k in ("summary", "use_in_tickets", "near_days", "version")})
     elif key == "candidate":
         out.update({k: r.get(k) for k in ("decision", "backtest_id", "model_comparison_1x2", "market_baselines_1x2")})
     elif key == "tennis_features":
@@ -315,6 +340,10 @@ def due(db: Database, settings: dict, now: datetime | None = None) -> tuple[str 
         s = latest_study(db, kind, "football")
         return (s is None or datetime.fromisoformat(s["created_at"]) <= now - timedelta(days=days)), s
 
+    if every > 0:
+        s = latest_study(db, "correlation", "football")
+        if s is None or not s["integrity_ok"] or s["result"].get("version", 1) < correlation_study.VERSION:
+            return "correlation", "the dependence between matches is not measured in the current form, so most combinations are refused"
     if every > 0 and v is not None:
         ok, s = old_enough("drift", every)
         cut = drift.last_seen(json.loads(v.get("oos_scores_json") or "null"))

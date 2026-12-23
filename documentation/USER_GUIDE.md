@@ -86,12 +86,14 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
   * **Research**: eksperimentalne kombinacije selekcija **bez dokazane vrednosti**. Služe za merenje, nemaju predlog uloga,
     ne mogu da se prihvate ni upišu kao stvarna opklada i ne ulaze u kvalifikovane tikete.
   * Kad nijedna selekcija ne prođe, piše **NO QUALIFIED TICKET**.
-  * Svaki tiket prikazuje razloge **za** i **protiv** svake noge, najslabiju nogu, verovatnoću po modelu i po tržištu, isti novac
-    na pojedinačne opklade, simulaciju (100.000 pokušaja) i rizik velikog gubitka u nizu od 100 takvih opklada.
-  * **Ticket Quality Score** ima sedam vidljivih delova. To je ocena dokaza, **ne verovatnoća dobitka**, i uvek piše koji je
-    deo najslabiji.
-  * Najviše jedna selekcija po meču. Dve noge sa istim timom se nikad ne kombinuju. Dve noge iz iste lige istog dana samo
-    kada je zavisnost izmerena. Kad je zavisnost samo pretpostavljena, ulog je **none**.
+  * Svaki tiket ima tabelu selekcija: verovatnoća modela i tržišta, fer kvota, AdmiralBet kvota sa statusom i vremenom, EV,
+    konzervativni EV, kvalitet podataka, nesigurnost i kretanje cene. Ispod su razlozi **za** i **protiv** svake noge.
+  * Prikazuju se i izmerena zavisnost, najslabija noga, isti novac na pojedinačne opklade, simulacija (100.000 pokušaja) i rizik
+    velikog gubitka u nizu od 100 takvih opklada, i kad gubici dolaze zajedno.
+  * **Ocena dokaza** prvo rečima kaže šta nije dokazano (`EVIDENCE INCOMPLETE: …`), pa prikazuje sedam delova i zbir. To **nije
+    verovatnoća dobitka**.
+  * Najviše jedna selekcija po meču. Dve noge sa istim timom se nikad ne kombinuju. Ostale noge samo
+    kad je njihova zavisnost izmerena; inače se kombinacija odbija, a prikazuju se granice njene verovatnoće.
   * Predlog uloga koristi frakcioni Kelly u okviru budžeta i limita. Nikad se ne povećava posle gubitka.
   * *Why other combinations were rejected*: koliko kombinacija je razmatrano i zašto su odbijene.
   * **Check your own**: tržišna verovatnoća kombinacije koju sami izaberete, i za više selekcija istog meča. Za njih se zavisnost

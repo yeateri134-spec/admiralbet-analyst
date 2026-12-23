@@ -125,7 +125,8 @@ def _correlated_matches(shock_sd: float, n_days: int = 400, leagues: int = 4, pe
         day = pd.Timestamp("2022-01-01") + pd.Timedelta(days=d)
         for lg in range(leagues):
             u = rng.normal(0, shock_sd) if shock_sd > 0 else 0.0
-            for _ in range(per_league):
+            teams = rng.permutation(40)
+            for m in range(per_league):
                 ph = rng.uniform(0.3, 0.6)
                 pd_ = 0.27
                 pa = 1 - ph - pd_
@@ -135,7 +136,7 @@ def _correlated_matches(shock_sd: float, n_days: int = 400, leagues: int = 4, pe
                 po = rng.uniform(0.4, 0.6)
                 over = int(rng.random() < po)
                 hg, ag = SCORES[(y, over)]
-                rows.append({"league": f"L{lg}", "date": day, "hg": hg, "ag": ag,
+                rows.append({"league": f"L{lg}", "date": day, "hg": hg, "ag": ag, "home": f"L{lg}T{teams[2 * m]}", "away": f"L{lg}T{teams[2 * m + 1]}",
                              "pinc_1": 1 / (ph * 1.03), "pinc_x": 1 / (pd_ * 1.03), "pinc_2": 1 / (pa * 1.03),
                              "pinc_o25": 1 / (po * 1.03), "pinc_u25": 1 / ((1 - po) * 1.03)})
     return pd.DataFrame(rows)
@@ -147,7 +148,11 @@ def test_correlation_study_detects_a_planted_same_league_shock():
     assert hh["phi"] > 0.02 and hh["ci95"][0] > 0          # planted positive dependence found
     cross = res["relations"]["cross_league_same_day"]["H|H"]
     assert cross["ci95"][0] <= 0 <= cross["ci95"][1]        # different leagues share no shock
-    assert res["relations"]["same_league_same_day"]["H|U25"]["derived_from"].startswith("O25")
+    near = res["relations"]["same_league_near_days"]["H|H"]
+    assert abs(near["phi"]) < hh["phi"] / 4                 # the shock lasts one day, so other days do not show it
+    same = res["relations"]["same_league_same_day"]
+    assert same["H|U25"]["derived_from"] == "U25 = -O25" and same["H|U25"]["phi"] == -same["H|O25"]["phi"]
+    assert same["X2|H"]["phi"] == -hh["phi"] and same["X2|X2"]["phi"] == hh["phi"]
 
 
 def test_correlation_study_on_independent_outcomes_finds_nothing_large():
@@ -161,6 +166,7 @@ def test_correlation_study_on_independent_outcomes_finds_nothing_large():
 def test_selection_types():
     st = correlation_study.selection_type
     assert st("1X2", "1", None) == "H" and st("1X2", "X", None) == "D" and st("OU", "U", 2.5) == "U25"
+    assert st("DC", "1X", None) == "1X" and st("DC", "12", None) == "12"
     assert st("OU", "O", 3.5) is None and st("BTTS", "Y", None) is None and st("ML", "1", None) is None
 
 
@@ -238,13 +244,14 @@ def test_positive_correlation_never_raises_the_ticket_probability():
         assert t.est_prob == pytest.approx(0.62 * 0.62, rel=1e-6)
 
 
-def test_cross_league_and_different_days_are_stated_assumptions():
+def test_cross_league_and_different_days_need_a_measurement_too():
     a = cand(1, "A", "B")
     b = cand(2, "C", "D", league="SP1")
     c = cand(3, "E", "F", league="I1", start="2026-12-23T19:00:00+00:00")
-    d = pair_dependence(a, b, None)
-    assert d["ok"] and d["rho"] == 0 and "not measured" in d["note"]
-    assert pair_dependence(a, c, None)["relation"] == "different_day"
+    for x, rel in ((b, "cross_league_same_day"), (c, "cross_league_near_days")):
+        d = pair_dependence(a, x, None)
+        assert d["ok"] is False and d["basis"] == "unmeasured" and d["relation"] == rel and "Independence is not assumed" in d["note"]
+        assert pair_dependence(a, x, study(-0.01, 0.01))["basis"] == "measured"
     e = evaluate_combo([a, b])
     assert e["p"] == pytest.approx(0.62 * 0.62) and e["method"] == "independent-product"
 

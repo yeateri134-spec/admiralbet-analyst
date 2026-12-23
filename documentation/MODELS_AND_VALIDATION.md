@@ -278,9 +278,20 @@ rizičnije kombinacije nisu dokazano bolje, pa su sada u režimu *Research*, bez
 (stari tiketi ostaju u bazi pod starim imenom). *Research* uzima selekcije koje su pale samo na proverama dokaza; *Best singles*
 i *Best value* su pregledi istih kvalifikovanih selekcija.
 
-**Ticket Quality Score** (`ticket_builder/quality.py`) je ocena dokaza od 0 do 100, ne verovatnoća dobitka. Delovi: kvalitet
-modela 20%, validacija strategije 20%, EV posle ispravki 20%, podaci 12%, pouzdanost cene 12%, zavisnost nogu 8%, veličina uzorka
-8%. Uvek se prikazuje i najslabiji deo.
+**Ocena dokaza tiketa** (`ticket_builder/quality.py`) ima od 0 do 100 poena i nije verovatnoća dobitka. Od 0.5.2 delovi su:
+
+| Deo | Težina | Kad ima 0 poena |
+|---|---|---|
+| Model validation | 20% | model nije prošao zaključani test za to tržište, niti ima bolji istorijski rezultat od tržišta |
+| Strategy validation | 20% | papirna provera nije položena |
+| Conservative EV | 20% | konzervativni EV je nula ili negativan (100 poena od +10%) |
+| Data reliability | 12% | cena je stara, simulirana ili nepoznatog porekla; ručno uneta cena vredi najviše 75 |
+| Market disagreement | 12% | nema svežih kvota drugih kladionica, one ne vide vrednost, ili je procena 10 poena od njih |
+| Correlation risk | 8% | zavisnost nije izmerena ili jako obara verovatnoću |
+| Sample size | 8% | nema testa van uzorka (100 poena od 5.000 mečeva) |
+
+Prvo se prikazuje rečenica, na primer `EVIDENCE INCOMPLETE: nothing supports strategy validation`, pa tek onda broj. Ono što nije
+mereno nikad ne dobija srednju ocenu. Težine su izabrane, nisu naučene iz podataka.
 
 **Više selekcija istog meča** builder nikad ne spaja. *Check your own* računa njihovu zajedničku verovatnoću iz raspodele golova
 koju daje tržište, a bez dovoljno cena odbija da računa. Primer iz testa: *preko 2,5* i *oba daju gol* idu zajedno, pa bi
@@ -303,26 +314,36 @@ Od 20.12.2026:
 * ~~Pretpostavka nezavisnosti je proverena (−0.006 i −0.002 na 18.980 parova)~~ — ta brojka iz istraživanja nije
   imala skriptu u repozitorijumu; zamenjena je studijom iz faze 3 (ispod).
 
-### Zavisnost nogu u tiketu (faza 3, 20.12.2026)
+### Zavisnost nogu u tiketu (faza 3, 20.12.2026; dopunjeno u 0.5.2)
 Studija `backend/app/research/correlation_study.py` meri korelaciju standardizovanih reziduala
-z = (y − p)/√(p(1 − p)) između **različitih** mečeva istog dana; p je de-vig closing cena (Pinnacle, inače Bet365,
+z = (y − p)/√(p(1 − p)) između **različitih** mečeva; p je de-vig closing cena (Pinnacle, inače Bet365,
 power). Statistika za par tipova selekcija (a, b) je prosek z_a(i)·z_b(j) preko svih parova mečeva i ≠ j u odnosu
-(ista liga / različite lige), 95% CI nedeljnim blok-bootstrapom (2.000 ponavljanja). Tipovi: H, D, A (1X2), O25 i
-U25 (U25 = −O25).
+(ista liga / različite lige, isti dan / 1 do 7 dana razmaka), 95% CI blok-bootstrapom (2.000 ponavljanja; blok je nedelja za isti
+dan, a četiri nedelje za različite dane). Tipovi: H, D, A (1X2), O25 i njihove tačne suprotnosti U25, X2, 12 i 1X.
 
-Rezultat (42.037 mečeva, 2021–2026, 22 lige; ~100 hiljada parova iste lige i ~1,3 miliona parova različitih liga):
-apsolutna vrednost phi ≤ 0,0044 u svakom paru, **nijedan CI ne isključuje 0**. Najšire: D·D iste lige −0,0044
-[−0,0104; +0,0016]. Pun pregled je u ELITE_AUDIT_REPORT.md, sekcija 15, i u aplikaciji (Model Research →
-Data & training).
+Rezultat (42.037 mečeva, 2021–2026, 22 lige):
 
-Pravila u `ticket_builder/builder.py`:
+| Odnos | Parova | Najveća korelacija | Svi 95% intervali su između |
+|---|---|---|---|
+| ista liga, isti dan | 100.332 | −0,0044 | −0,0104 i +0,0104 |
+| različite lige, isti dan | 1.308.419 | +0,0015 | −0,0034 i +0,0034 |
+| ista liga, 1–7 dana | 341.577 | +0,0015 | −0,0049 i +0,0049 |
+| različite lige, 1–7 dana | 7.468.298 | −0,0006 | −0,0012 i +0,0012 |
+| isti tim, 1–7 dana (samo informacija) | 66.804 | −0,0076 | −0,0158 i +0,0158 |
+
+Jedan par (nerešeno i preko 2,5 u različitim ligama) ima interval iznad nule: +0,0006 [+0,00005; +0,0012]. Među četrdeset
+izmerenih parova to se očekuje i slučajno, a uticaj na tiket je zanemarljiv.
+
+Pravila u `ticket_builder/builder.py`, ista za sva tri režima:
 1. dve noge istog događaja → nikad;
-2. dve noge sa istim timom/igračem (posle normalizacije imena) → nikad;
-3. ista liga, isti dan → samo ako postoji sačuvana studija za taj sport i taj par tipova sa dovoljno parova (≥ 1.000);
-   inače odbijeno („no evidence“). Tenis, košarka i tržišta van H/D/A/O25/U25 zato nemaju dublove iz iste lige
-   istog dana;
-4. isti dan, različite lige → izmerena vrednost ako postoji; neizmeren par se tretira kao nezavisan i to piše na tiketu;
-5. različiti dani → nezavisno (navedeno na tiketu).
+2. dve noge sa istim timom (posle normalizacije imena) → nikad;
+3. sve ostalo → samo ako postoji sačuvana studija sa dovoljno parova (≥ 1.000) za taj odnos i taj par selekcija;
+4. **bez merenja nema kombinacije.** To važi za BTTS, druge O/U linije, razmak veći od 7 dana, bazu u kojoj studija još nije
+   pokrenuta i studiju iz starije verzije. Izveštaj tada prikazuje granice koje važe za bilo kakvu zavisnost: od
+   max(0, Σp − (k − 1)) do najmanje verovatnoće noge.
+
+Do 0.5.1 su različiti dani i neizmereni parovi iz različitih liga smatrani nezavisnim (nalaz V5). Studija se sama pokreće kad u
+bazi nema ovog oblika merenja (Model Research → Experiments, „Dependence between matches“).
 
 Izmerena vrednost ulazi kao **donja granica CI, najviše 0**, pretvorena u Gaussian-copula korelaciju pri
 verovatnoćama nogu (rešava P(obe) = p_a·p_b + phi·√(p_a(1−p_a)p_b(1−p_b))). Zajednička verovatnoća i konzervativna
@@ -335,10 +356,13 @@ odgovara se ne koristi.
   Tiket sa k nogu mora na tom merilu da bude bolji od svakog (k−1) podskupa. Tiket sa pet nogu zato nije automatski
   bolji od singla. U proveri prikaza na simuliranim podacima (QA, faza 4) dva tročlana tiketa su odbijena: 18,7 bp
   prema 22,2 bp najboljeg dubla u njima.
-* **Osnova zavisnosti** za svaki par nogu: `rule` (isti događaj ili isti tim: nikad), `measured` (studija iz faze 3),
-  `supported_indirectly` (različiti dani, a ista vrsta selekcija je izmerena za isti dan), `assumed` (nije izmereno),
-  `unmeasured` (ista liga i dan bez merenja: odbijeno). **Ako je bar jedan par samo `assumed`, tiket se prikazuje bez
-  predloga uloga.**
+* **Osnova zavisnosti** za svaki par nogu: `rule` (isti događaj ili isti tim: nikad), `measured` (izmereno: dozvoljeno) ili
+  `unmeasured` (nije izmereno: odbijeno). Osnove `assumed` i `supported_indirectly` ne postoje od 0.5.2.
+* **Dva nezavisna računa:** zajednička verovatnoća se računa numeričkom integracijom, a zatim proverava simulacijom od 100.000
+  pokušaja. Ako se razlikuju više od četiri standardne greške, to piše na tiketu. Prikazuju se i dva raspona: kad su noge na krajevima
+  svojih intervala i kad je korelacija na krajevima svog intervala.
+* **Niz od 100 opklada** se prikazuje dvaput: kao nezavisne opklade i u strožem slučaju kad se 10 opklada iste nedelje dobija i gubi
+  zajedno (korelacija 0,1; izabrana za proveru, nije izmerena).
 * **Limiti izloženosti** (zbir predloženih uloga novih tiketa i otvorenih tiketa iz ranijih run-ova, % bankrolla):
 
   | Podešavanje | Podrazumevano | Granice | Na šta se odnosi |

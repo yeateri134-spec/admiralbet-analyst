@@ -16,7 +16,7 @@ from app.config import DEFAULT_SETTINGS
 from app.db import Database, set_db
 from app.learning import registry
 from app.pipeline import automation
-from app.research import drift, lab
+from app.research import correlation_study, drift, lab
 from app.research.studies import latest_study, store_study
 
 
@@ -174,6 +174,10 @@ def test_schedule_waits_for_new_matches_and_runs_one_experiment_at_a_time(db, mo
     monkeypatch.setattr("app.pipeline.context.load_datasets", lambda: {"football": d})
     s = dict(DEFAULT_SETTINGS)
     registry.register(db, "football", "v1", {"log_loss": .99, "n_eval": 2000}, {"leagues": ["E0"]}, oos_scores=scores)
+    assert lab.due(db, s)[0] == "correlation"                                    # without it most combinations are refused
+    store_study(db, "correlation", "football", {"version": correlation_study.VERSION - 1})
+    assert lab.due(db, s)[0] == "correlation"                                    # a study of an older form does not count
+    store_study(db, "correlation", "football", {"version": correlation_study.VERSION})
     assert lab.due(db, s)[0] == "drift"
     store_study(db, "drift", "football", _drift_result("OK", rows=len(d)))
     assert lab.due(db, s)[0] == "market_residual"
@@ -193,6 +197,7 @@ def test_a_model_without_stored_test_gets_a_candidate_to_compare_with(db, monkey
     d, *_ = _setup()
     monkeypatch.setattr("app.pipeline.context.load_datasets", lambda: {"football": d})
     registry.register(db, "football", "legacy", {"log_loss": .99, "n_eval": 2000})
+    store_study(db, "correlation", "football", {"version": correlation_study.VERSION})
     store_study(db, "market_residual", "football", {"data": {"local_rows": len(d)}})
     assert lab.due(db, dict(DEFAULT_SETTINGS))[0] == "candidate"
 

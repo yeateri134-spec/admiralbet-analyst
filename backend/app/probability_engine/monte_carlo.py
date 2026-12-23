@@ -66,15 +66,21 @@ def latent_correlation(phi: float, pa: float, pb: float) -> float:
 
 
 def bankroll_paths(bets: list[tuple[float, float, float]], bankroll: float, n_paths: int = 5000,
-                   seed: int = 11) -> dict:
-    """bets: list of (stake, decimal_odds, win_prob), assumed independent, settled sequentially."""
+                   seed: int = 11, block: int = 1, rho: float = 0.0) -> dict:
+    """bets: list of (stake, decimal_odds, win_prob), settled one after the other. rho > 0: the bets of one block (for example
+    one week of `block` bets) share a common factor (one-factor Gaussian copula); blocks are independent. The caller states
+    which assumption was used: with rho = 0 the bets are independent, which hides losses that come together."""
     rng = np.random.default_rng(seed)
     if not bets:
         return {"n_bets": 0}
     stakes = np.array([b[0] for b in bets])
     odds = np.array([b[1] for b in bets])
     pw = np.array([b[2] for b in bets])
-    wins = rng.random((n_paths, len(bets))) < pw
+    if rho > 0 and block > 1:
+        common = np.repeat(rng.standard_normal((n_paths, -(-len(bets) // block))), block, axis=1)[:, :len(bets)]
+        wins = np.sqrt(rho) * common + np.sqrt(1 - rho) * rng.standard_normal((n_paths, len(bets))) < norm.ppf(pw)
+    else:
+        wins = rng.random((n_paths, len(bets))) < pw
     pnl = np.where(wins, stakes * (odds - 1), -stakes)
     paths = bankroll + np.cumsum(pnl, axis=1)
     final = paths[:, -1]

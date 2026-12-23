@@ -216,5 +216,17 @@ Redosled prati direktivu. Posle svake faze idu testovi i kratak izveštaj.
 | V13 | Pinnacle nije ni referenca ni merilo budućeg testa; varijante B i C su označene kao neproverljive | protokol, `price_rules.not_testable` |
 | V22 | u zaključanim modelima nema osobine iz `context.py`; raspored gleda samo unazad | test promene budućih rezultata |
 
+### Stanje posle faza 4, 5 i 6
+
+| Nalaz | Šta je urađeno | Provera |
+|---|---|---|
+| H10 | forenzička analiza bez promene pravila: `H10_FORENSIC_ANALYSIS.md` | `backend/tests/test_h10_forensics.py` |
+| A–E | 32 osobine ispitane po protokolu, nijedna nije dokazano bolja od cene: `QUANT_RESEARCH_A_E.md` | `backend/tests/test_quant_experiments.py` |
+| V5 | zavisnost izmerena i za različite dane (7,8 miliona parova, praktično nula); neizmeren par se odbija u svim režimima i u *Check your own* | ručni račun na malom uzorku i podmetnuta zavisnost u `backend/tests/test_ticket_dependence.py` |
+| V15 | delovi ocene iz direktive, sa neslaganjem sa tržištem; neizmereno = 0 poena; rečenica o dokazima ispred broja | isti fajl |
+| V16 | Research ne koristi referencu nepoznate starosti (urađeno u fazi 2) | `test_research_pool_uses_prices_above_the_consensus_without_the_model` |
+| V19 | niz opklada se prikazuje i kad gubici iste nedelje dolaze zajedno; pretpostavka piše na ekranu | isti fajl |
+| D3 | tekst u `documentation/DEVELOPMENT_PLAN.md` ispravljen | |
+
 **Pravila izmena:** postojeća baza i rezultati se ne brišu; nijedan prag se ne spušta; svaka izmena ima test; nema novih zavisnosti; nema plaćenih izvora bez
 odobrenja vlasnika.

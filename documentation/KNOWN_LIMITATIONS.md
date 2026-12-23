@@ -43,7 +43,8 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
    * **Nijedna od 32 pojedinačne osobine nije dodala dokazanu vrednost ceni** (`QUANT_RESEARCH_A_E.md`). Za xG bez penala, velike
      šanse, prekide, povrede sa datumom, putovanje i prve objavljene kvote nema podataka, pa nisu ni ispitani.
 3d. **Research tiketi nisu predlozi.** Prikazuju se samo da bi se merili i nemaju ulog. Najčešće imaju negativan EV posle ispravki.
-3e. **Ticket Quality Score nije verovatnoća.** Težine sedam delova su izabrane, nisu naučene iz podataka.
+3e. **Ocena dokaza tiketa nije verovatnoća.** Težine sedam delova su izabrane, nisu naučene iz podataka. Visok zbir ne zamenjuje deo
+    koji ima 0 poena, zato rečenica o dokazima stoji ispred broja.
 
 ## Podaci i izvori
 
@@ -104,16 +105,16 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
     * korneri, kartoni, prvo poluvreme, golovi tima, igrači.
 
     Aplikacija ih ne nudi kao procene.
-13a. **Zavisnost nogu u tiketu je izmerena samo za fudbal, 1X2 i O/U 2,5** (faza 3, 42.037 mečeva, svi CI oko 0).
-    * Za tenis, košarku i ostala tržišta (BTTS, druge O/U linije, dupla šansa) nema merenja: noge iz iste
-      lige/turnira istog dana se ne kombinuju; noge istog dana iz različitih liga i noge različitih dana se tretiraju
-      kao nezavisne, i to piše na tiketu.
+13a. **Zavisnost nogu u tiketu je izmerena samo za fudbal: 1X2, dupla šansa i O/U 2,5, mečevi do 7 dana razmaka** (42.037 mečeva,
+     intervali oko 0).
+    * Za BTTS, druge O/U linije i veći razmak nema merenja, pa se takve noge **ne kombinuju**. Od 0.5.2 se nezavisnost nikad ne
+      pretpostavlja, ni u režimu Research.
+    * Meri se povezanost po parovima. Za tri noge se zajednička verovatnoća dobija iz parova (Gaussova kopula); posebna zavisnost tri
+      meča odjednom nije merena.
     * Merenje koristi closing cene Pinnacle/Bet365 kao „tačnu“ verovatnoću. Zavisnost koju ni tržište ne vidi
-      (npr. zajednički sudija, vreme) ulazi u reziduale; zavisnost koju tržište već uračunava ne ulazi.
-    * Studija se mora ponovo pokrenuti posle novog preuzimanja istorije (radi se automatski posle treniranja fudbala).
-    * Od faze 4: noge različitih dana su nezavisne samo **posredno podržano** (izmerena je ista vrsta selekcija za
-      isti dan), ne direktno izmereno. Kad ni to ne postoji, zavisnost je samo pretpostavljena i tiket nema predlog
-      uloga.
+      (npr. vreme) ulazi u reziduale; zavisnost koju tržište već uračunava ne ulazi.
+    * Greška samog modela nije isto što i zavisnost mečeva: ako model precenjuje sve domaćine, sve noge greše zajedno. To pokriva samo
+      konzervativna verovatnoća.
 13d. **Limiti izloženosti računaju i otvorene tikete iz ranijih run-ova (od 22.12.2026).** Tiket sačuvan u starijoj
     verziji nema zapisan udeo uloga, pa se računa kao najveći dozvoljeni po tiketu. Stvarne opklade unete bez tiketa ne
     ulaze u limit lige i dana; njih pokriva RiskManager (budžet, dnevni limit gubitka, kill switch).

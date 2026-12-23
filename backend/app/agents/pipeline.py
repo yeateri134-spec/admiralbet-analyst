@@ -38,6 +38,7 @@ from ..research.holdout import evaluate as holdout
 from ..research.studies import correlation_studies
 from ..risk_management.risk import RiskManager
 from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_research_tickets, build_tickets, open_exposure
+from ..ticket_builder.quality import REFERENCE_MAX_AGE_H
 from ..value_detection.engine import (best_per_event, evaluate_event, evidence_grade, fail_gate, note_gate,
                                       rank_candidates)
 from .base import Agent, AgentContext, AgentSkip, Contract, StepResult
@@ -620,9 +621,6 @@ def _p(x):
 # ------------------------------------------------------------------------------------------- 10 decision
 TEAM_OF = {("1X2", "1"): "home", ("1X2", "2"): "away", ("DC", "1X"): "home", ("DC", "X2"): "away",
            ("ML", "1"): "home", ("ML", "2"): "away", ("SPREAD", "1"): "home", ("SPREAD", "2"): "away"}
-
-
-REFERENCE_MAX_AGE_H = 24.0
 
 
 def _price_age(c, quality: dict) -> dict | None:

@@ -13,7 +13,7 @@ Legenda: ✅ radi i testirano · 🟡 radi uz navedeno ograničenje · ⛔ nije 
 | Košarka: Elo MOV | 🟡 | Eksperimentalno, nikad ne daje preporuke |
 | De-vig (power/Shin/multiplikativno), EV, edge, skorovi | ✅ | |
 | Filter + „NO QUALIFIED BETS TODAY.“ | ✅ | Preporuka samo uz backtest dokaz po tržištu |
-| Ticket builder (3 profila, pesimistični EV, korelacija) | ✅ | Kelly na pesimističnoj verovatnoći, limit izloženosti po događaju, nezavisnost empirijski proverena |
+| Ticket builder (3 profila, pesimistični EV, korelacija) | ✅ | Kelly na pesimističnoj verovatnoći, limit izloženosti po događaju; noge se spajaju samo kad je zavisnost izmerena (isti dan i 1–7 dana; 1X2, dupla šansa, O/U 2,5) |
 | Paper trading (nepromenljiv hash-chain ledger, CLV, flat + Kelly) | ✅ | Strana „Paper Trading“, `/api/paper`, `/api/paper/verify` |
 | Istraživački modul (`app/research`) | ✅ | Paired OOS poređenja, log-pool test, studija 29 liga sa Holm korekcijom |
 | Risk management (budžet, % po tiketu, dnevni limit, kill switch) | ✅ | Bez Martingale, bez jurenja gubitaka |
