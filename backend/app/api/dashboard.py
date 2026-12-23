@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from ..db import Database
-from ..data_collection.archive import complete_market, consensus
+from ..data_collection.odds_quality import SIM_SOURCE
 from ..intelligence import catalogue
 from ..learning.paper import CONSENSUS_PRICE, PREDICTED_CLOSE, paper_stats
 from ..learning.registry import shown_validation
@@ -16,6 +16,7 @@ from ..learning.reports import INSUFFICIENT
 from ..providers import registry
 from ..research import lab
 from ..research.studies import latest_study
+from .numbers import numbers
 
 HOURS = 72
 
@@ -86,33 +87,33 @@ def edge_status(db: Database) -> dict:
                       "matches": (st.get("dataset") or {}).get("matches"), "proven_profit": s.get("proven_profit")}}
 
 
-def football_counts(db: Database, last_run: dict | None) -> dict:
-    """The numbers of the football dashboard. Everything is counted from stored rows; nothing is estimated."""
-    now = datetime.now(timezone.utc)
-    ev = db.query("SELECT id FROM events WHERE sport='football' AND status='scheduled' AND start_time > ? AND start_time <= ?",
-                  (now.isoformat(), (now + timedelta(hours=HOURS)).isoformat()))
-    priced = {r["event_id"] for r in db.query("SELECT DISTINCT event_id FROM odds_snapshots WHERE withdrawn_at IS NULL")}
-    ids = [e["id"] for e in ev]
-    full = {i: complete_market(db, i, consensus(db, i, now=now)) for i in ids}
-    complete = {i for i, c in full.items() if c["all"]}
+def football_counts(db: Database, last_run: dict | None, dataset: dict | None = None) -> dict:
+    """The football block of the dashboard. The counts and their definitions are in api/numbers.py; nothing is estimated."""
+    nums = numbers(db, last_run, dataset, HOURS)
+    c = nums.pop("counts")
+    ids = {e["id"] for e in db.query("SELECT id FROM events WHERE sport='football' AND status='scheduled' AND duplicate_of IS NULL AND source<>? AND "
+                                     "start_time > ? AND start_time <= ?", (SIM_SOURCE, nums["at"], _plus(nums["at"], HOURS)))}
     info = {k: 0 for k in ("confirmed", "probable", "rumour", "unknown")}
     reported = set()
     for r in db.query("SELECT event_id, reliability, COUNT(*) n FROM player_reports GROUP BY event_id, reliability"):
-        if r["event_id"] in set(ids):
+        if r["event_id"] in ids:
             info[r["reliability"]] += r["n"]
             reported.add(r["event_id"])
     lr = last_run or {}
     missing = [{"name": p["name"], "state": p["state"], "detail": (p["last_error"] or {}).get("error_code") if p["state"] == "error" else None}
                for p in provider_summary(db) if p["state"] != "on"]
     names = {m["name"] for m in missing}
-    missing += [{"name": s["name"], "state": s["status"].lower(), "detail": None} for s in catalogue()["sources"]
-                if s["status"] in ("NOT CONNECTED", "UNAVAILABLE") and s["name"] not in names]
-    return {"hours": HOURS, "matches_found": len(ids), "with_admiralbet": len(priced & set(ids)), "complete_market": len(complete),
-            "complete_1x2_books": sum(c["1X2"] == "books" for c in full.values()),
-            "complete_goals_books": sum(c["OU 2.5"] == "books" for c in full.values()),
-            "complete_both": len(complete & priced), "selections_analysed": lr.get("selections_evaluated"),
+    examined = [s["name"] for s in catalogue()["sources"] if s["status"] in ("NOT CONNECTED", "UNAVAILABLE") and s["name"] not in names]
+    return {"hours": HOURS, "matches_found": c["matches"], "with_admiralbet": c["with_admiralbet"], "complete_market": c["complete"],
+            "complete_1x2_books": c["complete_1x2_books"], "complete_goals_books": c["complete_goals_books"],
+            "complete_both": c["complete_both"], "selections_analysed": lr.get("selections_evaluated"),
             "selections_qualified": lr.get("qualified_bets"), "tickets_qualified": lr.get("tickets"),
-            "information": info, "matches_with_information": len(reported), "sources_unavailable": missing, "edge": edge_status(db)}
+            "information": info, "matches_with_information": len(reported), "sources_unavailable": missing,
+            "sources_examined": examined, "edge": edge_status(db), "numbers": nums}
+
+
+def _plus(iso: str, hours: int) -> str:
+    return (datetime.fromisoformat(iso) + timedelta(hours=hours)).isoformat()
 
 
 def model_quality(db: Database) -> list[dict]:

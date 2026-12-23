@@ -44,6 +44,7 @@
 | Pokrivenost informacija | `intelligence/coverage.py` | za svaku vrstu informacije: izvor, stanje, broj mečeva, nalaz studije | da prikaže izvor kao povezan bez uspelog zahteva |
 | Signali | `intelligence/signals.py` | delovi slike o meču jedan pored drugog | da utiče na provere |
 | Tiketi | `ticket_builder/` (`builder`, `quality`, `check`) | tri režima, razlozi za i protiv, simulacija, ocena kvaliteta, provera korisnikove kombinacije | da spoji dve selekcije istog meča u predlogu |
+| Brojevi kontrolne table | `api/numbers.py` | svaki broj ima jedno poreklo (Real, Manual, Simulated, Historical, Unverified, Decision) i jednu definiciju | da test podatak uračuna u stvarni broj; da nepoznato prikaže kao nulu |
 | Trag podataka | `pipeline/trail.py`, `/api/matches/{id}/trail` | deset koraka meča sa stanjem, izvorom i redovima u bazi | da korak bez reda u bazi prikaže kao završen |
 
 Baza je v15. Nova u 0.5.2: `team_reports` (treneri, mečevi van lige, vesti), `intel_source_counts` (broj tipova koji izvor sam prikazuje), poreklo svake kvote, `events.duplicate_of`, `event_start_history`, `price_checks` i `holdout_runs` (rezultati zaključanog budućeg testa, samo dodavanje). Iz v12: `intel_sources`, `intel_tips`, `intel_tip_results`, `player_reports` i nova stanja papirnih strategija. Migracija samo

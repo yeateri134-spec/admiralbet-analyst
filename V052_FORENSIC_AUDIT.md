@@ -237,5 +237,17 @@ Redosled prati direktivu. Posle svake faze idu testovi i kratak izveštaj.
 | Novo: xG | preuzeti fajlovi imaju pravi xG od 2026/27 u 18 liga, a aplikacija ga je odbacivala i pisala da izvor ne postoji; sada se prikazuje i ne ulazi u model | isti fajl i brojanje u stvarnim fajlovima (2.770 mečeva) |
 | Novo: treneri i vesti | ručni unos sa nivoom pouzdanosti; prijavljen evropski meč skraćuje prikazani odmor | isti fajl |
 
+### Stanje posle faze 8
+
+| Nalaz | Šta je urađeno | Provera |
+|---|---|---|
+| V10, D5 | broj mečeva sa AdmiralBet kvotom računa samo svežu, stvarnu ili ručno unetu cenu; isto važi za Autopilot i automatiku; dupliran meč se broji jednom | `backend/tests/test_dashboard_numbers.py` |
+| Novo: poreklo i definicije | 21 broj u šest odvojenih grupa, svaki sa definicijom i vezom ka strani | isti fajl |
+| Novo: test cene u proseku | prosečna AdmiralBet marža je računala i test cene; sada samo upotrebljive | isti fajl |
+| Novo: test cene u evidenciji | broj proverenih selekcija, kalibracija i evidencija učinka više ne uključuju selekcije na test ceni | isti fajl |
+| Novo: „kvalifikovano“ | selekcija i tiket se broje samo dok meč nije počeo i cena je upotrebljiva i nije pala | isti fajl |
+| Novo: migracija v13 | poreklo starih referentnih cena se posle nadogradnje nije prepoznavalo zbog pogrešnog imena izvora | `backend/tests/test_odds_quality.py` |
+| D2 | tekst o Pinnacle kvotama ispravljen prema merenju | `documentation/RISKS_AND_LIMITATIONS.md` |
+
 **Pravila izmena:** postojeća baza i rezultati se ne brišu; nijedan prag se ne spušta; svaka izmena ima test; nema novih zavisnosti; nema plaćenih izvora bez
 odobrenja vlasnika.

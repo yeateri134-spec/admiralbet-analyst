@@ -550,7 +550,7 @@ def _m13(conn: sqlite3.Connection) -> None:
                  "import_id END WHERE source='admiralbet_manual' OR import_id IS NOT NULL")
     conn.execute("UPDATE odds_snapshots SET origin='feed' WHERE origin='unknown' AND provider='oddspapi'")
     conn.execute("UPDATE market_odds SET origin='feed' WHERE provider IN ('oddspapi','the_odds_api')")
-    conn.execute("UPDATE market_odds SET origin='file' WHERE provider='football-data.co.uk'")
+    conn.execute("UPDATE market_odds SET origin='file' WHERE provider='football_data_uk'")
     _script(conn, """
     CREATE TABLE IF NOT EXISTS event_start_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

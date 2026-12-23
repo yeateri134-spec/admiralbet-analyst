@@ -898,7 +898,9 @@ def model_evaluation(ctx: AgentContext) -> StepResult:
                  "quality"),
        provides=("summary",), timeout_s=60)
 def report(ctx: AgentContext) -> StepResult:
-    cands = ctx.opt("candidates", []) or []
+    everything = ctx.opt("candidates", []) or []
+    # selections on a test price are shown with their reason, but are not counted as analysed selections
+    cands = [c for c in everything if (c.details.get("price") or {}).get("status") != odds_quality.SIMULATED]
     decision = ctx.get("decision")
     final = [c for c in cands if c.qualified]
     rejection = Counter(r.split(" - ")[0].split(":")[0][:80] if not r.startswith("Final decision")
@@ -909,7 +911,7 @@ def report(ctx: AgentContext) -> StepResult:
     summary = {
         "run_id": ctx.get("analysis_run_id"), "events_found": len(ctx.get("events")),
         "events_analysed": ctx.opt("analysed", 0), "events_skipped": len(skipped), "skipped": skipped,
-        "selections_evaluated": len(cands), "qualified_bets": len(final),
+        "selections_evaluated": len(cands), "selections_simulated": len(everything) - len(cands), "qualified_bets": len(final),
         "qualified_events": len({c.event_id for c in final}), "tickets": tickets.get("stored", 0),
         "new_paper_bets": ctx.opt("new_paper_bets", 0),
         "avg_model_confidence": round(sum(c.confidence for c in cands) / len(cands), 1) if cands else None,

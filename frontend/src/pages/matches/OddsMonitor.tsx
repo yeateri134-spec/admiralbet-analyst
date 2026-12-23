@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { num, pct, post, signedPct, when } from "../../api";
 import ImportOdds from "../../components/ImportOdds";
+import { PRICE_STATUS } from "../../components/Feed";
+import { DataKind } from "../../components/Numbers";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, Tabs, Tile, useApi } from "../../components/ui";
 
 function Intel({ hours }: { hours: number }) {
@@ -11,21 +13,21 @@ function Intel({ hours }: { hours: number }) {
   const s = data.summary;
   return (<>
     <div className="grid g4">
-      <Tile label="Matches with AdmiralBet prices" value={`${s.with_admiralbet} of ${s.events}`} />
+      <Tile label="With a usable AdmiralBet price" value={`${s.with_admiralbet} of ${s.events}`} hint={`fresh, verified or entered by you${s.test_events ? ` · ${s.test_events} test match(es) not counted` : ""}`} />
       <Tile label="Average AdmiralBet margin" small={s.avg_margin == null} value={s.avg_margin == null ? "Insufficient Data" : pct(s.avg_margin, 2)}
-        hint={`${s.markets_with_margin} complete markets (all outcomes priced)`} />
+        hint={`${s.markets_with_margin} complete markets with usable prices`} />
       <Tile label="Matches with a market consensus" value={s.with_reference} hint="at least 3 other bookmakers; never shown as AdmiralBet odds" />
     </div>
-    {!s.with_admiralbet ? <Section title="Markets" style={{ marginTop: 14 }}><Empty>No upcoming match has an AdmiralBet price. Enter prices in the Import tab or connect the feed in Data Providers.</Empty></Section> :
+    {!data.events.some((e: any) => e.markets.length) ? <Section title="Markets" style={{ marginTop: 14 }}><Empty>No upcoming match has an AdmiralBet price. Enter prices in the Import tab or connect the feed in Data Providers.</Empty></Section> :
       data.events.filter((e: any) => e.markets.length).map((e: any) => (
         <Section key={e.id} style={{ marginTop: 14 }} title={<><Link to={`/research/${e.id}`}>{e.label}</Link> <span className="tiny muted">· {e.sport} · {e.league || "—"} · {when(e.start_time)}</span></>}
           actions={e.reference ? <span className="tiny muted">reference: {e.reference.length} book(s), collected {when(e.reference_collected_at)}</span> : <span className="tiny muted">no reference consensus</span>}>
           <div className="table-wrap"><table>
-            <thead><tr><th>Market</th><th>Selection</th><th className="num">Opening</th><th className="num">Current</th><th className="num">Move</th><th className="num">Snapshots</th>
+            <thead><tr><th>Market</th><th>Selection</th><th>Data</th><th className="num">Opening</th><th className="num">Current</th><th className="num">Move</th><th className="num">Snapshots</th>
               <th className="num">Market margin</th><th className="num">Reference fair odds</th><th className="num">EV vs reference</th></tr></thead>
             <tbody>{e.markets.flatMap((m: any) => m.selections.map((d: any, i: number) => (
               <tr key={`${m.market}${m.line}${d.selection}`}>
-                <td className="tiny">{i === 0 ? `${m.market}${m.line != null ? " " + m.line : ""}` : ""}</td><td>{d.selection_label}</td>
+                <td className="tiny">{i === 0 ? `${m.market}${m.line != null ? " " + m.line : ""}` : ""}</td><td>{d.selection_label}</td><td><PriceState d={d} /></td>
                 <td className="num">{num(d.opening)}</td><td className="num">{num(d.current)}</td>
                 <td className="num">{d.movement_pct === 0 ? "0%" : <Badge kind={Math.abs(d.movement_pct) >= 5 ? "warn" : ""}>{d.movement_pct > 0 ? "+" : ""}{d.movement_pct}%</Badge>}</td>
                 <td className="num">{d.n}</td>
@@ -35,6 +37,64 @@ function Intel({ hours }: { hours: number }) {
               </tr>)))}</tbody></table></div>
         </Section>))}
     <div className="tiny muted" style={{ marginTop: 10 }}>Margin = sum of implied probabilities − 1 for markets where every outcome is priced. EV vs reference compares the AdmiralBet price with the de-vigged consensus of other bookmakers; it is a cross-check, not a probability model.</div>
+  </>);
+}
+
+/** Data status of one price, its age and the reasons when it cannot be used. */
+function PriceState({ d }: { d: any }) {
+  const st = PRICE_STATUS[d.status];
+  return <span title={(d.reasons || []).join("; ")}><Badge kind={st?.kind ?? ""}>{d.status ?? "—"}</Badge><div className="tiny muted">{d.age_hours != null ? `${d.age_hours} h old` : ""}{d.reasons?.length ? ` · ${d.reasons[0]}` : ""}</div></span>;
+}
+
+const LEVEL: Record<string, "bad" | "warn" | ""> = { error: "bad", warning: "warn", info: "" };
+const ORIGIN: Record<string, string> = { VERIFIED: "REAL", MANUAL: "MANUAL", UNVERIFIED: "UNVERIFIED", STALE: "HISTORICAL", SIMULATED: "SIMULATED" };
+
+/** The user looks at the AdmiralBet site and says what a stored price really is there. */
+function PriceCheck({ hours, onDone }: { hours: number; onDone: () => void }) {
+  const { data } = useApi(`/odds/intel?hours=${hours}`, [hours]);
+  const [id, setId] = useState(""), [actual, setActual] = useState(""), [msg, setMsg] = useState<string | null>(null), [err, setErr] = useState<string | null>(null);
+  const all = (data?.events || []).flatMap((e: any) => e.markets.flatMap((m: any) => m.selections.filter((d: any) => d.snapshot_id && d.status !== "SIMULATED").map((d: any) => ({ ...d, event: e.label }))));
+  const send = async (outcome: string) => {
+    setErr(null); setMsg(null);
+    try {
+      await post("/odds/price-check", { snapshot_id: +id, outcome, actual_odds: outcome === "changed" ? actual : null });
+      setMsg("Stored."); setActual(""); onDone();
+    } catch (e: any) { setErr(e.message); }
+  };
+  return (<Section title="Compare a stored price with the site" style={{ marginTop: 14 }}>
+    {!all.length ? <Empty>No AdmiralBet price is stored for this period.</Empty> : (<>
+      <div className="tiny muted" style={{ marginBottom: 8 }}>Open the match at AdmiralBet yourself and say what you see. A price that is different or gone is no longer used.</div>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <select aria-label="Stored price" value={id} onChange={(e) => setId(e.target.value)}><option value="">choose a price…</option>{all.map((d: any) => (
+          <option key={d.snapshot_id} value={d.snapshot_id}>{d.event}: {d.selection_label} {num(d.current)}</option>))}</select>
+        <button className="btn" disabled={!id} onClick={() => send("same")}>Same price</button>
+        <input aria-label="Price on the site" placeholder="price on the site" style={{ width: 130 }} value={actual} onChange={(e) => setActual(e.target.value)} />
+        <button className="btn" disabled={!id || !actual} onClick={() => send("changed")}>Different price</button>
+        <button className="btn" disabled={!id} onClick={() => send("not_available")}>Not on offer</button>{msg && <span className="tiny pos">{msg}</span>}</div>
+      <ErrorBox error={err} /></>)}
+  </Section>);
+}
+
+function Quality({ hours }: { hours: number }) {
+  const { data: q, error, reload } = useApi(`/odds/quality?hours=${hours}`, [hours]);
+  if (error) return <ErrorBox error={error} />;
+  if (!q) return <Loading />;
+  const c = q.checks;
+  return (<>
+    <Section title={<>AdmiralBet prices by data status <span className="tiny muted">· {q.matches} matches</span></>}>
+      <table><thead><tr><th>Status</th><th>Kind</th><th className="num">Matches</th><th className="num">Prices</th><th>Meaning</th></tr></thead>
+        <tbody>{Object.keys(q.definitions).map((k) => (<tr key={k}><td><Badge kind={PRICE_STATUS[k]?.kind ?? ""}>{k}</Badge></td><td>{ORIGIN[k] ? <DataKind kind={ORIGIN[k]} /> : <span className="muted">—</span>}</td>
+          <td className="num">{q.matches_by_status[k]}</td><td className="num">{k === "MISSING" ? "—" : q.prices_by_status[k]}</td><td className="tiny">{q.definitions[k]}</td></tr>))}</tbody></table>
+      <div className="tiny muted" style={{ marginTop: 8 }}>A match counts once, by its best price. Test matches among them: {q.simulated_matches}. Hidden because they were stored twice: {q.duplicates_hidden}.</div>
+    </Section>
+    <Section title={<>Problems found <span className="tiny muted">· {q.issues_total}</span></>} style={{ marginTop: 14 }}>
+      {!q.issues.length ? <Empty>{q.matches_with_real_price ? "No problem found in the stored AdmiralBet prices." : "No AdmiralBet price to check."}</Empty> : (
+        <div className="table-wrap"><table><thead><tr><th>Level</th><th>Match</th><th>Problem</th><th>Details</th></tr></thead><tbody>{q.issues.map((i: any, k: number) => (
+          <tr key={k}><td><Badge kind={LEVEL[i.level]}>{i.level}</Badge></td><td><Link to={`/research/${i.event_id}`}>{i.event || i.event_id}</Link></td>
+            <td>{q.issue_titles[i.code] || i.code}</td><td className="tiny">{i.detail}</td></tr>))}</tbody></table></div>)}
+    </Section>
+    <PriceCheck hours={hours} onDone={reload} />
+    <div className="tiny muted" style={{ marginTop: 10 }}>{c.checks ? `You compared ${c.checks} price(s) with the site: ${c.same} the same, ${c.changed} different, ${c.not_available} not on offer. ${c.note ?? ""}` : "No price has been compared with the site yet."}</div>
   </>);
 }
 
@@ -122,10 +182,10 @@ export default function OddsIntel() {
   const [hours, setHours] = useState(72);
   return (
     <Page title="Market Movement" sub="AdmiralBet prices and margins, the moves of other bookmakers, the expected closing price and the import of AdmiralBet odds."
-      actions={tab === "intel" || tab === "books" ? <select value={hours} onChange={(e) => setHours(+e.target.value)}>
+      actions={tab === "intel" || tab === "books" || tab === "quality" ? <select value={hours} onChange={(e) => setHours(+e.target.value)}>
         <option value={24}>Next 24h</option><option value={72}>Next 72h</option><option value={168}>Next 7 days</option></select> : undefined}>
-      <Tabs value={tab} onChange={setTab} tabs={[["books", "Other bookmakers"], ["intel", "AdmiralBet markets"], ["moves", "AdmiralBet moves & alerts"], ["closing", "Closing capture"], ["import", "Import AdmiralBet odds"]]} />
-      {tab === "books" ? <OtherBooks hours={hours} /> : tab === "intel" ? <Intel hours={hours} /> : tab === "moves" ? <Moves /> : tab === "closing" ? <Closing /> : <ImportOdds />}
+      <Tabs value={tab} onChange={setTab} tabs={[["books", "Other bookmakers"], ["intel", "AdmiralBet markets"], ["quality", "Price quality"], ["moves", "AdmiralBet moves & alerts"], ["closing", "Closing capture"], ["import", "Import AdmiralBet odds"]]} />
+      {tab === "books" ? <OtherBooks hours={hours} /> : tab === "intel" ? <Intel hours={hours} /> : tab === "quality" ? <Quality hours={hours} /> : tab === "moves" ? <Moves /> : tab === "closing" ? <Closing /> : <ImportOdds />}
     </Page>
   );
 }

@@ -57,6 +57,20 @@ def holdout():
     return job.view(get_db())
 
 
+@router.get("/api/experiments-ae")
+def experiments_ae():
+    """The 0.5.2 experiments on single features (QUANT_RESEARCH_A_E.md), computed during development and shipped with the app.
+    Every experiment is listed, also the failed ones and the shuffled controls."""
+    st = lab.published("experiments_ae") or {"meta": {}, "parts": {}}
+    keep = ("n", "delta", "ci95", "p", "passes", "detectable")
+    rows = [{"part": k, "market": r["market"], "feature": r["feature"], "against": r["against"], "control": r.get("control"),
+             "phases": {n: {x: ph.get(x) for x in keep} for n, ph in r["phases"].items()}}
+            for k, part in st["parts"].items() for r in part["rows"]]
+    own = [r for r in rows if not r["control"]]
+    return {"matches": st["meta"].get("matches"), "rows": rows, "tests": len(own),
+            "passed": sum(bool(r["phases"].get("confirmation", {}).get("passes") and r["phases"].get("discovery", {}).get("passes")) for r in own)}
+
+
 @router.get("/api/quant")
 def quant():
     """Football quant study 0.5.0 (computed during development, shipped with the app) and the registry of every model:

@@ -491,9 +491,9 @@ def check_stats(db: Database) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ overview
-def usable_event_ids(db: Database, *, now: datetime | None = None, max_age_h: float | None = None) -> set[int]:
+def usable_event_ids(db: Database, *, now: datetime | None = None, max_age_h: float | None = None, hours: float | None = None) -> set[int]:
     """Upcoming matches with at least one price that can take part in a recommendation."""
-    return {i for i, s in event_statuses(db, now=now, max_age_h=max_age_h).items() if s in USABLE}
+    return {i for i, s in event_statuses(db, now=now, max_age_h=max_age_h, hours=hours).items() if s in USABLE}
 
 
 def event_statuses(db: Database, *, now: datetime | None = None, max_age_h: float | None = None, hours: float | None = None,

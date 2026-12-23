@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { num, signedPct, when } from "../../api";
 import BacktestReport from "../../components/BacktestReport";
 import Experiments from "./Experiments";
+import { FeatureStudy, FutureTest } from "./FutureTest";
 import ModelIntel from "./ModelIntel";
 import { Registry, Study } from "./QuantStudy";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, Tabs, Tile, useApi } from "../../components/ui";
@@ -55,7 +56,7 @@ function Backtests() {
   </>);
 }
 
-const TABS: [string, string][] = [["registry", "Model registry"], ["study", "Football study 0.5.0"], ["experiments", "Experiments"], ["backtests", "Backtests"], ["discovery", "Segments (corrected)"], ["training", "Data & training"]];
+const TABS: [string, string][] = [["registry", "Model registry"], ["future", "Test on future matches"], ["features", "Features A–E"], ["study", "Football study 0.5.0"], ["experiments", "Experiments"], ["backtests", "Backtests"], ["discovery", "Segments (corrected)"], ["training", "Data & training"]];
 
 export default function ModelResearch() {
   const [sp, setSp] = useSearchParams();
@@ -63,7 +64,7 @@ export default function ModelResearch() {
   return (
     <Page title="Model Research" sub="Every football model that was tried, with its result against the market, the experiments that run on a schedule and the controlled training.">
       <Tabs value={tab} onChange={(t) => setSp({ tab: t })} tabs={TABS} />
-      {tab === "registry" ? <Registry /> : tab === "study" ? <Study /> : tab === "experiments" ? <Experiments /> : tab === "backtests" ? <Backtests /> : tab === "discovery" ? <Discovery /> : <ModelIntel />}
+      {tab === "registry" ? <Registry /> : tab === "future" ? <FutureTest /> : tab === "features" ? <FeatureStudy /> : tab === "study" ? <Study /> : tab === "experiments" ? <Experiments /> : tab === "backtests" ? <Backtests /> : tab === "discovery" ? <Discovery /> : <ModelIntel />}
     </Page>
   );
 }

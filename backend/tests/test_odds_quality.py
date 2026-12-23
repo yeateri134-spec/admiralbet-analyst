@@ -400,11 +400,15 @@ def test_upgrade_from_v12_keeps_every_price_and_names_only_a_known_origin(tmp_pa
     for i, (src, prov) in enumerate((("admiralbet_manual", "admiralbet_manual"), ("oddspapi", "oddspapi"), ("elsewhere", "elsewhere"))):
         c.execute("INSERT INTO odds_snapshots(event_id, source, bookmaker, provider, market, selection, odds, captured_at) VALUES "
                   "(1,?,'admiralbet',?,'1X2',?,?,?)", (src, prov, SEL[i], GOOD[i], iso(NOW)))
+    for b, prov in (("bet365", "football_data_uk"), ("bwin", "the_odds_api"), ("unibet", "elsewhere")):
+        c.execute("INSERT INTO market_odds(event_id, provider, bookmaker, market, selection, odds, captured_at, last_seen_at, validation_status) "
+                  "VALUES (1,?,?,'1X2','1',2.0,?,?,'valid')", (prov, b, iso(NOW), iso(NOW)))
     before = c.execute("SELECT id, source, market, selection, odds, captured_at FROM odds_snapshots").fetchall()
     monkeypatch.setattr(migrations, "MIGRATIONS", full)
     assert 13 in migrations.migrate(c) and migrations.migrate(c) == []
     assert c.execute("SELECT id, source, market, selection, odds, captured_at FROM odds_snapshots").fetchall() == before
     assert [r[0] for r in c.execute("SELECT origin FROM odds_snapshots ORDER BY id")] == ["manual", "feed", "unknown"]
+    assert [r[0] for r in c.execute("SELECT origin FROM market_odds ORDER BY id")] == ["file", "feed", "unknown"]
     c.close()
 
 
@@ -435,7 +439,8 @@ def test_quality_endpoints(db):
         assert c.post("/api/odds/price-check", json={"snapshot_id": 999, "outcome": "same"}).status_code == 404
         assert c.post("/api/odds/price-check", json={"snapshot_id": sid, "outcome": "changed"}).status_code == 400
         i = c.get("/api/odds/intel").json()
-        assert i["summary"]["events"] == 2 and i["summary"]["with_admiralbet"] == 1
+        assert i["summary"]["events"] == i["summary"]["test_events"] == 1 and len(i["events"]) == 2     # the test match is shown, not counted
+        assert i["summary"]["with_admiralbet"] == 1
         assert {e["price_status"] for e in i["events"]} == {"MANUAL", "SIMULATED"}
         r = c.post("/api/import/odds", json={"text": csv(home="Everton", away="Fulham"), "format": "csv", "simulated": True})
         assert r.status_code == 200 and db.one("SELECT COUNT(*) n FROM odds_snapshots WHERE origin='simulated'")["n"] == 6

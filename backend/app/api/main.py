@@ -347,7 +347,7 @@ def overview():
                       "WHERE status='active' AND sport='football'")
     from ..learning.paper import paper_stats
     ps = paper_stats(db)
-    paper_settled = ps["n_settled"]
+    paper_settled, data = ps["n_settled"], context.dataset_status()
     return {
         "last_run": {"id": last["id"], "finished_at": last["finished_at"], **(last_summary or {})} if last else None,
         "matches_analysed": last_summary.get("events_analysed") if last_summary else None,
@@ -367,14 +367,14 @@ def overview():
         "recent_results": perf["recent_results"][:10],
         "active_models": [{**m, "metrics": _j(m.pop("metrics_json"), {}), "validation": shown_validation(db, m["version"], m.pop("validation_json"))}
                           for m in models],
-        "data": context.dataset_status(),
+        "data": data,
         "risk": RiskManager(db).status(),
         "unread_alerts": db.one("SELECT COUNT(*) n FROM alerts WHERE is_read=0")["n"],
         "sources": sources_status(),
         "feed": feed_status(db), "missing_prices_48h": len(tasks.missing_prices(db)),
         "upcoming_72h": tasks.upcoming_events_n(db), "upcoming_priced_72h": tasks.upcoming_priced_events(db),
         "automation": dashboard.automation_summary(db), "providers": dashboard.provider_summary(db),
-        "football": dashboard.football_counts(db, last_summary),
+        "football": dashboard.football_counts(db, last_summary, data),
         "model_quality": dashboard.model_quality(db), "tracks": dashboard.tracks(db, perf, _real_bets(db)),
     }
 

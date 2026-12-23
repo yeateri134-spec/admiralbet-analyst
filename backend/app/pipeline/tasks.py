@@ -37,20 +37,18 @@ def _now() -> datetime:
 
 
 def upcoming_priced_events(db, hours: int = 72) -> int:
-    """Upcoming matches with an AdmiralBet price on offer. Simulated and withdrawn prices do not count; age is judged later,
-    price by price (odds_quality)."""
-    lo = (_now() + timedelta(minutes=10)).isoformat()
-    hi = (_now() + timedelta(hours=hours)).isoformat()
-    return db.one("SELECT COUNT(*) n FROM events e WHERE e.status='scheduled' AND e.sport='football' AND e.duplicate_of IS NULL AND "
-                  "e.start_time > ? AND e.start_time <= ? AND EXISTS (SELECT 1 FROM odds_snapshots o WHERE o.event_id=e.id AND "
-                  "o.withdrawn_at IS NULL AND o.origin<>'simulated')", (lo, hi))["n"]
+    """Upcoming matches with a real AdmiralBet price that can be used now: fresh, on offer, from a confirmed feed or entered by
+    the user. An old, simulated or contradicted price does not make a match "priced"."""
+    from ..data_collection.odds_quality import usable_event_ids
+    return len(usable_event_ids(db, hours=hours))
 
 
 def upcoming_events_n(db, hours: int = 72) -> int:
+    """Upcoming real matches. A match that exists only because of a test import does not start any automatic work."""
+    from ..data_collection.odds_quality import SIM_SOURCE
     lo, hi = (_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()
     return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND sport='football' AND duplicate_of IS NULL AND "
-                  "start_time > ? AND start_time <= ?",
-                  (lo, hi))["n"]
+                  "source<>? AND start_time > ? AND start_time <= ?", (SIM_SOURCE, lo, hi))["n"]
 
 
 def input_state(db) -> dict:

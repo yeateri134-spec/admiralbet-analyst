@@ -16,8 +16,9 @@
 9. **Stvarni backtest: model ne pobeđuje tržište** u fudbalu. Pošteni (nested) 1X2 log loss je 0.9907, a Bet365
    0.9723 (ponovljeno 20.12.2026 posle faze 1). Zato sistem trenutno ne preporučuje fudbalske opklade. Kapija
    validacije je uvek uključena i ne može se isključiti iz podešavanja.
-10. **Promene izvora.** football-data.co.uk više ne objavljuje Pinnacle kvote (od sredine 2025/26). CLV koristi
-    Bet365 closing kao zamenu, što je slabija referenca. tennis-data.co.uk može da blokira automatski pristup.
+10. **Promene izvora.** football-data.co.uk od 23.7.2025. upozorava da su Pinnacle kvote u njegovim fajlovima zastarele. Kolone i
+    dalje postoje: od tog dana ih ima 2.931 od 10.935 mečeva, pa se za noviji period ne koriste kao merilo. CLV koristi Bet365
+    closing kao zamenu, što je slabija referenca. tennis-data.co.uk može da blokira automatski pristup.
 11. **Tenis nema tržišni dokaz.** Treniran je na stvarnim rezultatima (Sackmann, CC BY-NC-SA, samo nekomercijalno),
     ali bez kvota. Arhiva se završava u junu 2026, pa za tekuće mečeve treba svež izvor.
 12. **Nijedna liga nema dokazanu prednost** (29 testiranih liga, Holm korekcija). Pozitivni tačkasti yield-ovi

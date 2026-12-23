@@ -173,7 +173,7 @@ def search(q: str = ""):
 @router.get("/api/odds/intel")
 def odds_intel(hours: int = 72):
     db = get_db()
-    out, margins, with_ref, with_ab = [], [], 0, 0
+    out, margins, with_ref, with_ab, tests = [], [], 0, 0, 0
     for e in upcoming_events(db, hours, sport="football"):
         snaps = db.query("SELECT market, selection, line, odds, captured_at FROM odds_snapshots WHERE event_id=? AND origin<>'simulated' "
                          "ORDER BY captured_at, id", (e["id"],))
@@ -192,14 +192,15 @@ def odds_intel(hours: int = 72):
             sel[k].update(status=p.status, origin=p.origin, age_hours=round(p.age_hours, 1), availability=p.availability,
                           reasons=p.reasons, snapshot_id=p.snapshot_id, last_seen=p.seen_at)
         ref = for_event(db, e["id"], "reference_odds")
-        cons = {}
+        cons, real = {}, e["source"] != odds_quality.SIM_SOURCE       # a test match is shown, but not counted
+        tests += not real
         if ref:
-            with_ref += 1
+            with_ref += real
             for m, s_, ln, prob, nb, spread in ref[0]["payload"]["consensus"]:
                 cons[(m, s_, ln)] = (prob, nb)
         else:                                     # The Odds API is optional; the archive has the other bookmakers too
             c = consensus(db, e["id"])
-            with_ref += bool(c)
+            with_ref += bool(c) and real
             cons = {k: (v["prob"], v["n_books"]) for k, v in (c or {}).get("consensus", {}).items()}
         with_ab += q.status in odds_quality.USABLE
         mk: dict[tuple, list] = {}
@@ -218,7 +219,7 @@ def odds_intel(hours: int = 72):
             mq = q.markets.get((m, ln))
             complete = complete and bool(mq and mq.comparable)     # prices seen apart or contradicting each other have no margin
             margin = (sum(1 / d["current"] for d in ds if d["selection"] in need) - 1) if complete else None
-            if margin is not None:
+            if margin is not None and all(d.get("status") in odds_quality.USABLE for d in ds if d["selection"] in need):
                 margins.append(margin)
             markets.append({"market": m, "line": ln, "margin": margin, "selections": ds, "problems": mq.problems if mq else []})
         out.append({"id": e["id"], "label": e["label"], "sport": e["sport"], "league": e["league"],
@@ -226,7 +227,7 @@ def odds_intel(hours: int = 72):
                     "reference": ref[0]["payload"]["books"] if ref else None,
                     "reference_collected_at": ref[0]["collected_at"] if ref else None,
                     "market_move": market_moves(db, e["id"]), "expected_close": expected_close(db, e["id"])})
-    return {"events": out, "summary": {"events": len(out), "with_admiralbet": with_ab, "with_reference": with_ref,
+    return {"events": out, "summary": {"events": len(out) - tests, "test_events": tests, "with_admiralbet": with_ab, "with_reference": with_ref,
                                        "avg_margin": float(np.mean(margins)) if margins else None,
                                        "markets_with_margin": len(margins)}}
 
@@ -422,7 +423,8 @@ def saved_delete(sid: int):
 EXPORTS = {
     "predictions": "SELECT id, created_at, sport, league, event_label, start_time, market, selection, line, odds, "
                    "implied_prob, fair_market_prob, model_prob, adjusted_prob, ev, confidence, data_quality, qualified, "
-                   "result, closing_odds, model_version FROM predictions ORDER BY start_time DESC",
+                   "result, closing_odds, model_version, json_extract(details_json, '$.price.status') AS price_status FROM predictions "
+                   "ORDER BY start_time DESC",
     "value_bets": "SELECT id, sport, league, event_label, start_time, market, selection, line, odds, model_prob, "
                   "adjusted_prob, conservative_prob, ev, ev_conservative, confidence, data_quality FROM predictions "
                   "WHERE qualified=1 ORDER BY start_time DESC",

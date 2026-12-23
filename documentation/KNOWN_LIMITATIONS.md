@@ -256,3 +256,7 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
       dana i pogrešno je spojio jedan par.
     * Zamenjene strane i cena daleko od tržišta mogu da se uoče samo kad za meč postoje cene najmanje tri druge kladionice.
     * Status MANUAL znači da ste cenu uneli vi. Aplikacija ne može da proveri da li je dobro prepisana, osim preko navedenih provera.
+    * Meč uvezen kao test podatak vidi se u listama sa oznakom SIMULATED, ali se ne broji. Automatska analiza se ne pokreće samo zbog
+      test mečeva.
+    * „Kvalifikovana, još važi“ se proverava pri svakom otvaranju table prema poslednjoj sačuvanoj ceni. Ako cenu niste osvežili, aplikacija
+      ne zna da je na sajtu već promenjena.

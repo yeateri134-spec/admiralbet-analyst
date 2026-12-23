@@ -27,10 +27,14 @@ def _bucket_conf(c: float) -> str:
     return "<60" if c < 60 else "60-70" if c < 70 else "70-80" if c < 80 else "80+"
 
 
+# Selections evaluated on a test price are stored for display, but never enter a record or a calibration.
+NOT_TEST = "IFNULL(json_extract(details_json, '$.price.status'), '') <> 'SIMULATED'"
+
+
 def performance(db: Database) -> dict:
-    total = db.one("SELECT COUNT(*) n FROM predictions")["n"]
-    q_total = db.one("SELECT COUNT(*) n FROM predictions WHERE qualified=1")["n"]
-    settled = db.query("SELECT * FROM predictions WHERE qualified=1 AND won IS NOT NULL ORDER BY start_time")
+    total = db.one(f"SELECT COUNT(*) n FROM predictions WHERE {NOT_TEST}")["n"]
+    q_total = db.one(f"SELECT COUNT(*) n FROM predictions WHERE qualified=1 AND {NOT_TEST}")["n"]
+    settled = db.query(f"SELECT * FROM predictions WHERE qualified=1 AND won IS NOT NULL AND {NOT_TEST} ORDER BY start_time")
     out: dict = {"track": "TRACKED (last pre-match state of the system's selections; flat 1 unit; not money)",
                  "total_predictions": total, "qualified_predictions": q_total, "settled_qualified": len(settled)}
     if len(settled) < MIN_DISPLAY_N:
@@ -51,7 +55,7 @@ def performance(db: Database) -> dict:
                     "yield": s["yield"], "brier": brier_binary(p, y), "log_loss": log_loss_binary(p, y),
                     "calibration": calibration_report(p, y, bins=5)})
     # model calibration over ALL settled predictions (every evaluated selection), not only bets
-    allp = db.query("SELECT model_prob, adjusted_prob, won FROM predictions WHERE won IS NOT NULL")
+    allp = db.query(f"SELECT model_prob, adjusted_prob, won FROM predictions WHERE won IS NOT NULL AND {NOT_TEST}")
     if len(allp) >= MIN_DISPLAY_N:
         pm = np.array([r["model_prob"] for r in allp])
         y = np.array([r["won"] for r in allp], dtype=float)
@@ -61,7 +65,7 @@ def performance(db: Database) -> dict:
         out["model_calibration_all_selections"] = INSUFFICIENT
     out["recent_results"] = db.query(
         "SELECT event_label, market, selection, line, odds, adjusted_prob, result, closing_odds, start_time "
-        "FROM predictions WHERE qualified=1 AND result IS NOT NULL ORDER BY start_time DESC LIMIT 20")
+        f"FROM predictions WHERE qualified=1 AND result IS NOT NULL AND {NOT_TEST} ORDER BY start_time DESC LIMIT 20")
     ep = error_patterns(db, with_tests=True)
     out["error_patterns"] = ep["findings"]
     out["error_patterns_tests"] = {k: ep[k] for k in ("n_tested", "fdr", "method")}
@@ -92,7 +96,7 @@ def error_patterns(db: Database, min_n: int = 20, fdr: float = 0.05, with_tests:
 
     Returns the findings; with_tests=True returns {"findings", "n_tested", "fdr", "method"}."""
     from scipy.stats import norm
-    rows = db.query("SELECT * FROM predictions WHERE won IS NOT NULL")
+    rows = db.query(f"SELECT * FROM predictions WHERE won IS NOT NULL AND {NOT_TEST}")
     dims = {"market": lambda r: r["market"] + ("" if r["line"] is None else f" {r['line']}"),
             "sport": lambda r: r["sport"], "league": lambda r: r["league"] or "?",
             "odds_band": lambda r: _bucket_odds(r["odds"]), "confidence_band": lambda r: _bucket_conf(r["confidence"])}

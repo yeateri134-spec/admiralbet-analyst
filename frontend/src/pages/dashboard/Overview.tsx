@@ -2,12 +2,8 @@ import { Link } from "react-router-dom";
 import { INSUFFICIENT, num, pct, signedPct, when } from "../../api";
 import { Autopilot } from "../../components/Autopilot";
 import { FEED_KIND } from "../../components/Feed";
+import { DataKind, metric, Numbers, shown } from "../../components/Numbers";
 import { Badge, ErrorBox, Loading, NoBet, Page, PdfButton, Tile, useApi } from "../../components/ui";
-
-/** Which kind of numbers a block holds. They are never one track record. */
-function DataKind({ kind }: { kind: string }) {
-  return <Badge kind={kind === "REAL" ? "good" : kind === "PAPER" ? "info" : ""}>{kind}</Badge>;
-}
 
 function Records({ tracks }: { tracks: any[] }) {
   const few = (n: number, v: any, f: (x: any) => string) => (v == null ? <span className="tiny muted">{n < 30 ? "too few" : "—"}</span> : f(v));
@@ -31,7 +27,7 @@ function ModelVsMarket({ rows, models }: { rows: any[]; models: any[] }) {
   const f = (x: any) => (x == null ? "—" : x.toFixed(4));
   return (
     <div className="card">
-      <div className="card-head"><h2>Model against the market <DataKind kind="HISTORICAL DATA" /></h2><Link className="tiny" to="/models">Models →</Link></div>
+      <div className="card-head"><h2>Model against the market <DataKind kind="HISTORICAL" /></h2><Link className="tiny" to="/models">Models →</Link></div>
       {!all.length ? <div className="muted">{models.length ? "No stored test for the active model." : "No model trained yet."}</div> : <>
         <div className="table-wrap"><table>
           <thead><tr><th>Market</th><th className="num">Matches</th><th className="num">Model log loss</th><th className="num">Market log loss</th><th className="num">Model Brier</th><th className="num">Market Brier</th></tr></thead>
@@ -49,7 +45,7 @@ const STATE_KIND: Record<string, "good" | "warn" | "bad" | "info" | ""> = { on: 
 function Sources({ providers, feed }: { providers: any[]; feed: any }) {
   return (
     <div className="card">
-      <div className="card-head"><h2>Data sources <DataKind kind="REAL DATA" /></h2><Link className="tiny" to="/providers">Data Providers →</Link></div>
+      <div className="card-head"><h2>Data sources</h2><Link className="tiny" to="/providers">Data Providers →</Link></div>
       <table><tbody>{providers.map((p) => (
         <tr key={p.key}><td>{p.name}{p.freshness && <div className="tiny muted">{p.freshness.what}: {when(p.freshness.at)}</div>}</td>
           <td>{p.key === "oddspapi" ? <Badge kind={FEED_KIND[feed.state]}>{feed.state.toLowerCase()}</Badge> : <Badge kind={STATE_KIND[p.state] ?? ""}>{p.state}</Badge>}
@@ -57,18 +53,15 @@ function Sources({ providers, feed }: { providers: any[]; feed: any }) {
     </div>);
 }
 
-function FootballNumbers({ f, lr }: { f: any; lr: any }) {
-  const i = f.information, any = i.confirmed + i.probable + i.rumour + i.unknown;
+/** The four answers of the day. Definitions of these and all other numbers are in the cards below. */
+function Headline({ n }: { n: any }) {
+  const v = metric(n, "admiralbet_verified"), own = metric(n, "admiralbet_manual"), ref = metric(n, "reference"), q = metric(n, "qualified"), t = metric(n, "tickets"), m = metric(n, "matches");
   return (
     <div className="grid g4">
-      <Tile label={`Matches found (next ${f.hours} h)`} value={f.matches_found} hint={<Link to="/matches">Today's Matches →</Link>} />
-      <Tile label="With an AdmiralBet price" value={f.with_admiralbet} hint={f.with_admiralbet ? `${f.complete_both} of them with complete market data` : "no price, so no value check"} />
-      <Tile label="Complete market data" value={f.complete_market} hint={`3+ single bookmakers: 1X2 on ${f.complete_1x2_books}, goals on ${f.complete_goals_books}; the rest by the published market average`} />
-      <Tile label="Selections analysed" value={lr ? f.selections_analysed : "—"} hint={lr ? "last analysis, with an AdmiralBet price" : "no analysis yet"} />
-      <Tile label="Selections qualified" value={lr ? f.selections_qualified : "—"} hint={<Link to="/value-bets">Value Research →</Link>} />
-      <Tile label="Tickets qualified" value={lr ? f.tickets_qualified : "—"} hint={<Link to="/tickets">Ticket Intelligence →</Link>} />
-      <Tile label="Confirmed information" value={i.confirmed} hint={any ? `${i.probable} probable · ${i.rumour} rumour · ${i.unknown} unknown` : "no injury or line-up report stored"} />
-      <Tile label="Newest AdmiralBet price" small value={f.last_price ? when(f.last_price) : "none stored"} hint={f.last_price ? undefined : "import prices or connect the feed"} />
+      <Tile label={m.label} value={shown(m.value)} hint={`${ref.value} with odds of other bookmakers`} />
+      <Tile label="With a usable AdmiralBet price" value={v.value + own.value} hint={`${v.value} verified · ${own.value} entered by you${v.value + own.value ? "" : "; without a price there is no value check"}`} />
+      <Tile label={q.label} value={shown(q.value)} hint={q.hint ?? "no analysis yet"} />
+      <Tile label={t.label} value={shown(t.value)} hint={t.hint ?? "no analysis yet"} />
     </div>);
 }
 
@@ -86,12 +79,13 @@ function Edge({ e }: { e: any }) {
     </div>);
 }
 
-function Unavailable({ list }: { list: any[] }) {
+function Unavailable({ list, examined }: { list: any[]; examined: number }) {
   return (
     <div className="card">
-      <div className="card-head"><h2>Sources that are not available</h2><Link className="tiny" to="/sources?tab=catalogue">All data sources →</Link></div>
-      {!list.length ? <div className="muted">Every source is connected.</div> : <table><tbody>{list.map((s) => (
+      <div className="card-head"><h2>Data sources that do not work yet</h2><Link className="tiny" to="/sources?tab=catalogue">All data sources →</Link></div>
+      {!list.length ? <div className="muted">Every built-in source works.</div> : <table><tbody>{list.map((s) => (
         <tr key={s.name}><td>{s.name}</td><td><Badge kind={s.state === "error" || s.state === "unavailable" ? "bad" : s.state === "no key" ? "warn" : ""}>{s.state === "no key" ? "needs your key" : s.state}</Badge>{s.detail && <span className="tiny neg"> {s.detail}</span>}</td></tr>))}</tbody></table>}
+      <div className="tiny muted" style={{ marginTop: 8 }}>{examined} more sources were examined and are not connected, each with its reason.</div>
     </div>);
 }
 
@@ -117,7 +111,7 @@ export default function Overview() {
       )}
       <div className="banner info">Paper strategy: <b>{o.paper.validation}</b>{o.paper.validation === "NOT VALIDATED" ? ` (${o.paper.settled} settled paper bets; needs ≥ 500 plus positive CLV, yield CI above 0, stability and no single-league concentration)` : " — minimum criteria passed; still not a guarantee of profit"}. Stake suggestions are experimental until it is validated.</div>
       {o.automation.problems.map((x: any) => <div key={x.kind} className="banner bad">⚠ {x.title} did not finish ({when(x.at)}): {x.error} <Link to="/automation">Automation</Link></div>)}
-      <FootballNumbers f={{ ...o.football, last_price: o.feed.last_admiralbet_price_at }} lr={lr} />
+      <Headline n={o.football.numbers} />
 
       {lr && lr.no_bet && <div style={{ marginTop: 14 }}><NoBet why={lr.top_rejection_reasons?.length ? (
         <>Most common reasons: {lr.top_rejection_reasons.slice(0, 3).map((r: any) => `${r[0]} (${r[1]})`).join("; ")}</>) : undefined} /></div>}
@@ -132,9 +126,10 @@ export default function Overview() {
 
       <div className="grid g2" style={{ marginTop: 14 }}>
         <Edge e={o.football.edge} />
-        <Unavailable list={o.football.sources_unavailable} />
+        <Unavailable list={o.football.sources_unavailable} examined={o.football.sources_examined.length} />
       </div>
       <Records tracks={o.tracks} />
+      <Numbers n={o.football.numbers} />
       <div className="grid g2" style={{ marginTop: 14 }}>
         <ModelVsMarket rows={o.model_quality} models={o.active_models} />
         <Sources providers={o.providers} feed={o.feed} />
@@ -152,7 +147,7 @@ export default function Overview() {
               </tbody></table>)}
         </div>
         <div className="card">
-          <h2>Football results used by the model <DataKind kind="HISTORICAL DATA" /></h2>
+          <h2>Football results used by the model <DataKind kind="HISTORICAL" /></h2>
           <div>{o.data.football?.rows ? `${o.data.football.rows.toLocaleString()} matches · ${o.data.football.from} → ${o.data.football.to}` : "No data downloaded yet."}</div>
           <div className="tiny muted" style={{ marginTop: 8 }}>Automation: {o.automation.state}, {o.automation.last_success ? `last done ${o.automation.last_success.title} (${when(o.automation.last_success.finished_at)})` : `${o.automation.tasks_on} of ${o.automation.tasks_total} tasks on`}. <Link to="/automation">Automation →</Link></div>
           <div className="tiny muted" style={{ marginTop: 6 }}>Tennis and basketball are not analysed any more. Their data and results stay in the <Link to="/archive">archive</Link>.</div>

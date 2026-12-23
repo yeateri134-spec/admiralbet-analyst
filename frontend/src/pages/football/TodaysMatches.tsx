@@ -20,6 +20,8 @@ export function MarketData({ c }: { c: any }) {
   return <Badge kind="warn">{c["1X2"] ? "no goals line" : c["OU 2.5"] ? "no 1X2" : "none"}</Badge>;
 }
 
+const USABLE = ["VERIFIED", "MANUAL"];
+const TEST = "simulated_import";                                     // odds_quality.SIM_SOURCE
 const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 
 function Upcoming() {
@@ -32,15 +34,15 @@ function Upcoming() {
   if (!data) return <Loading />;
   const inWin = (m: any) => win === "168" || (win === "today" ? isToday(m.start_time) : +new Date(m.start_time) - Date.now() <= +win * 3600e3);
   const ql = q.trim().toLowerCase();
-  const list = data.filter(inWin);
+  const list = data.filter(inWin), real = list.filter((m) => m.source !== TEST), tests = list.length - real.length;
   const rows = list.filter((m) => !ql || `${m.home} ${m.away} ${m.league || ""}`.toLowerCase().includes(ql));
   const next = data.find((m) => !inWin(m));
   return (<>
     {feed && feed.state !== "CONFIRMED" && <FeedBanner feed={feed} link />}
     <div className="grid g4">
-      <Tile label="Matches in this window" value={list.length} hint={`${data.length} in the next 7 days`} />
-      <Tile label="With an AdmiralBet price" value={list.filter((m) => m.n_odds > 0).length} hint="needed for every value check" />
-      <Tile label="Complete market data" value={list.filter((m) => m.complete_market.all).length} hint="1X2 and over/under 2.5 of other bookmakers" />
+      <Tile label="Matches in this window" value={real.length} hint={`${data.filter((m) => m.source !== TEST).length} in the next 7 days${tests ? ` · ${tests} test match(es) not counted` : ""}`} />
+      <Tile label="With a usable AdmiralBet price" value={list.filter((m) => USABLE.includes(m.price_status)).length} hint="fresh, verified or entered by you; old and test prices do not count" />
+      <Tile label="Complete reference markets" value={real.filter((m) => m.complete_market.all).length} hint="1X2 and over/under 2.5 of other bookmakers" />
       <Tile label="With a qualified selection" value={list.filter((m) => m.n_qualified > 0).length} />
     </div>
     <Section style={{ marginTop: 14 }} title={<>Matches <span className="tiny muted">· {rows.length}</span></>} actions={<>

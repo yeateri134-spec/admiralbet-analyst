@@ -62,9 +62,14 @@ Autopilot **ne postavlja opklade**, ne menja nijedan prag ni limit i ne isključ
 Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `/lab`, `/sports/tennis`) vode na novu stranu.
 
 ### Football
-* **Football Dashboard**: Autopilot, zatim koliko je mečeva nađeno, koliko ima AdmiralBet kvote, koliko ima kompletno tržište, koliko je
-  selekcija provereno i kvalifikovano, koliko je tiketa i potvrđenih informacija, koji izvori ne rade, stanje modela i
-  odgovor na pitanje da li postoji dokazana prednost. Ima i PDF izveštaj poslednje analize.
+* **Football Dashboard**: Autopilot, zatim četiri glavna broja, odgovor na pitanje da li postoji dokazana prednost, izvori koji ne rade i
+  odvojene evidencije. Ispod je šest kartica prema poreklu podatka, i uz svaki broj piše šta tačno znači:
+  * **Real**: preuzeto iz povezanog izvora i provereno. **Manual**: uneli ste vi. **Simulated**: test podaci.
+  * **Historical**: završeni mečevi i prestare cene. **Unverified**: izvor nije potvrđen ili je cena u sukobu sa ostatkom ponude.
+  * **What the app decided**: provereno, kvalifikovano, tiketi i rešene papirne opklade. Kvalifikovana selekcija i tiket se broje samo dok
+    važe: meč nije počeo, a AdmiralBet cena je i dalje upotrebljiva i nije pala.
+  * Broj mečeva **nije** broj mečeva sa AdmiralBet kvotom. Crta umesto broja znači da se ne zna, a ne da je nula.
+  Ima i PDF izveštaj poslednje analize.
 * **Today's Matches**: predstojeći mečevi i oni koji čekaju rezultat, sa izvorom i vremenom podataka. Rezultati uživo nisu
   povezani, i strana to kaže. Klik otvara **stranu meča**:
   * prognoza, tržište, tržišta golova (iz raspodele koju daje samo tržište), arhiva kvota i poreklo podataka;
@@ -114,6 +119,9 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
   ispitanih izvora sa cenom, pokrivenošću i licencom.
 * **Market Movement** (ranije *Odds Intelligence*): cene drugih kladionica i očekivana zatvarajuća cena, AdmiralBet marže, pomaci
   i upozorenja, **Closing capture** i uvoz AdmiralBet kvota.
+  * **Price quality**: koliko mečeva i cena ima svaki od šest statusa, svi nađeni problemi, i poređenje sačuvane cene sa sajtom. Sajt
+    otvarate vi; aplikacija ga ne čita. Cena koju označite kao drugačiju ili povučenu više se ne koristi.
+  * Pri uvozu postoji oznaka **These are test data**. Tako uvezene cene su zauvek SIMULATED i ne ulaze ni u jedan stvarni broj.
 * Na strani meča tabela **Sources** poredi AdmiralBet fer verovatnoću sa konsenzusom drugih kladionica i označava razliku veću
   od 5 procentnih poena. To je znak za proveru prepisa ili mapiranja meča, a ne signal vrednosti.
 
@@ -121,6 +129,9 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
 * **Model Research**:
   * *Model registry*: 63 ispitana fudbalska modela sa stanjem ACTIVE, CANDIDATE ili RETIRED i razlikom prema tržištu. Nijedan
     nije MARKET-VALIDATED;
+  * *Test on future matches*: zaključan test na mečevima od 24.12.2026. Prikazuje pravila i broj sakupljenih mečeva; rezultat se vidi tek
+    na kontrolnoj tački (prva od 10.7.2027.), jer bi ranije gledanje potrošilo test;
+  * *Features A–E*: svih 58 ogleda sa pojedinačnim podacima (snaga tima, šutevi, igrači, raspored, tržište), i neuspeli. Nijedan nije prošao;
   * *Football study 0.5.0*: devet hipoteza i šta je od njih potvrđeno;
   * *Experiments*: ogledi koji se pokreću po rasporedu ili dugmetom. Nijedan ne aktivira model;
   * *Backtests* i *Segments (corrected)*: istorijska provera i korekcija za broj testiranih segmenata;

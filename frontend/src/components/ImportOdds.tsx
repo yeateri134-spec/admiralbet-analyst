@@ -55,12 +55,13 @@ export default function ImportOdds() {
   const [err, setErr] = useState<string | null>(null);
   const [tpl, setTpl] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [sim, setSim] = useState(false);
   useEffect(() => { api("/import/template").then(setTpl); }, []);
   const fmt = () => (text.trim().startsWith("[") || text.trim().startsWith("{") ? "json" : "csv");
   const run = async (commit: boolean) => {
     setErr(null); setRes(null); setBusy(true);
     try {
-      setRes(await post(commit ? "/import/odds" : "/import/odds/preview", { text, format: fmt() }));
+      setRes(await post(commit ? "/import/odds" : "/import/odds/preview", { text, format: fmt(), simulated: sim }));
       if (commit) refreshAll();
     } catch (e: any) { setErr(e.message); }
     finally { setBusy(false); }
@@ -79,8 +80,10 @@ export default function ImportOdds() {
         <button className="btn" onClick={() => run(false)} disabled={!text.trim() || busy}>Preview (no changes)</button>
         <button className="btn primary" onClick={() => run(true)} disabled={!text.trim() || busy}>Import valid rows</button>
         <button className="btn" onClick={() => setText(tpl?.csv || "")}>Insert format example</button>
+        <label className="tiny" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={sim} onChange={(e) => setSim(e.target.checked)} />These are test data, not real prices</label>
         <span className="tiny muted">{tpl?.note}</span>
       </div>
+      {sim && <div className="banner warn" style={{ marginTop: 8 }}>⚠ The rows will be stored as SIMULATED for good. They never take part in a recommendation, a ticket, a paper bet or the real numbers of the dashboard.</div>}
       <ErrorBox error={err} />
       {res && <Result res={res} />}
     </div>
