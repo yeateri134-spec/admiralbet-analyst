@@ -1,5 +1,5 @@
 """Football quant study 0.5.0. All matches and players here are SIMULATED: the tests check the method (no look-ahead, no use
-of the test season, both phases needed, money needed for MARKET-VALIDATED), not any result. The last tests read the
+of the test season, both phases and money needed to pass the history, old seasons never enough for MARKET-VALIDATED), not any result. The last tests read the
 published result file, which was computed from real matches."""
 import json
 from pathlib import Path
@@ -86,9 +86,8 @@ def test_simulated_bets_respect_threshold_and_price_error_limit(data):
     assert b["bets"] == 1
 
 
-@pytest.mark.parametrize("ll,yield_low,expected", [(True, 0.01, "MARKET-VALIDATED"), (True, -0.01, "NOT MARKET-VALIDATED"),
-                                                   (False, 0.01, "NOT MARKET-VALIDATED")])
-def test_market_validated_needs_the_forecast_and_the_money(ll, yield_low, expected):
+@pytest.mark.parametrize("ll,yield_low,expected", [(True, 0.01, True), (True, -0.01, False), (False, 0.01, False)])
+def test_passing_the_history_needs_the_forecast_and_the_money_and_is_never_market_validated(ll, yield_low, expected):
     d = {"delta": -0.001, "ci95": [-0.002, -0.0001], "p_better": 0.001}
     m = {p: {"log_loss": 1.0, "brier": 0.6, "ece": 0.01, "vs_ref": d, "vs_market": d, "better_after_holm": ll} for p in publish.PH}
     cash = {"confirmation": {"clv_ci95": [0.01, 0.02], "yield_ci95": [yield_low, 0.1]}}
@@ -97,7 +96,8 @@ def test_market_validated_needs_the_forecast_and_the_money(ll, yield_low, expect
              "market_1x2": {"models": {"market+elo": m}, "money": {"market+elo": cash}},
              "movement": {"result": {"models": {}}, "money": {k: {"0.02": None} for k in ("predicted_closing",
                                                                                          "predicted_closing_books_only")}}}
-    assert [r["validation"] for r in publish.registry(parts)] == [expected]
+    r = publish.registry(parts)
+    assert [x["history_passed"] for x in r] == [expected] and r[0]["validation"] == "NOT MARKET-VALIDATED"
 
 
 # ------------------------------------------------------------------------------------------------ squads, line-ups, schedule

@@ -104,12 +104,39 @@ def active_version(db: Database, sport: str) -> dict | None:
 
 
 def market_validation(evidence: dict | None) -> dict:
+    """evidence: from research.holdout.evaluate.attach. MARKET-VALIDATED needs both: significant information over the market in
+    the backtest, and a passed locked test of this exact version on matches that were played after the lock. A model that is only
+    better than an earlier model, or only better on old matches, is NOT MARKET-VALIDATED."""
     sig = sorted(k for k, v in (evidence or {}).items() if isinstance(v, dict) and v.get("significant") is True
                  and v.get("n", 0) >= 500)
-    return {"status": "MARKET-VALIDATED" if sig else "NOT MARKET-VALIDATED", "significant_markets": sig,
-            "note": ("the model showed significant information beyond the market price in these markets"
-                     if sig else "no market where the model adds significant information over the market price: "
-                                 "recommendations stay disabled (NO BET)")}
+    ok = [k for k in sig if (evidence[k].get("holdout") or {}).get("passed") is True]
+    return {"status": "MARKET-VALIDATED" if ok else "NOT MARKET-VALIDATED", "validated_markets": ok, "significant_markets": sig,
+            "note": ("better than the market price in the backtest and in the locked test on future matches" if ok else
+                     "better than the market price on old matches only: a candidate for the locked test on future matches, "
+                     "recommendations stay disabled (NO BET)" if sig else
+                     "no market where the model adds significant information over the market price: "
+                     "recommendations stay disabled (NO BET)")}
+
+
+NO_RECORD = {"status": "NOT MARKET-VALIDATED", "validated_markets": [], "significant_markets": [],
+             "note": "no validation record: this version was registered before market validation was stored, "
+                     "so it is treated as not validated (NO BET)"}
+
+
+def shown_validation(db: Database, version: str | None, raw: str | None) -> dict:
+    """The validation of a stored model as it may be shown today. Default-deny: no record means not validated, and an old
+    MARKET-VALIDATED (given before 0.5.2 for a backtest) counts only with a holdout proof of this version."""
+    from ..research.holdout.evaluate import proofs
+    try:
+        v = json.loads(raw) if raw else None
+    except ValueError:
+        v = None
+    if not isinstance(v, dict) or not v.get("status"):
+        return dict(NO_RECORD)
+    if v["status"] == "MARKET-VALIDATED" and not proofs(db, version):
+        return {**v, "status": "NOT MARKET-VALIDATED", "validated_markets": [], "status_at_registration": "MARKET-VALIDATED",
+                "note": "validated by an older rule that used only past matches; the locked test on future matches is not passed (NO BET)"}
+    return v
 
 
 def paired_comparison(new: dict, cur: dict, n_boot: int = PROMOTION_BOOT, seed: int = 11) -> dict:
@@ -139,7 +166,8 @@ def register(db: Database, sport: str, version: str, metrics: dict, params: dict
     from ..core.audit import audit
     cur = active_version(db, sport)
     ll_new, n_new = metrics.get("log_loss"), metrics.get("n_eval", 0)
-    validation = market_validation(evidence)
+    from ..research.holdout.evaluate import attach
+    validation = market_validation(attach(db, version, evidence))
     decision, why, comparison = "candidate", "", None
     if n_new < MIN_EVAL_N:
         why = f"evaluation sample too small ({n_new} < {MIN_EVAL_N})"

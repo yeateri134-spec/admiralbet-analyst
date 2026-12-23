@@ -44,7 +44,7 @@ def pred(probs, conf=80, dq=80):
     return ModelPrediction(sport="football", model_version="test", probs=probs, confidence=conf, data_quality=dq)
 
 
-EVIDENCE = {m: {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.4, 0.8], "significant": True}
+EVIDENCE = {m: {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.4, 0.8], "significant": True, "holdout": {"passed": True}}
             for m in ("1X2", "OU:2.5", "BTTS", "ML", "DC")}
 EVENT = {"id": 1, "label": "A - B", "sport": "football", "league": "E0", "start_time": future()}
 ODDS_1X2 = [OfferedOdd("1X2", "1", None, 2.10), OfferedOdd("1X2", "X", None, 3.40), OfferedOdd("1X2", "2", None, 3.60)]

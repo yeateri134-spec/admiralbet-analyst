@@ -51,7 +51,7 @@ function SingleCard({ p }: { p: any }) {
   );
 }
 
-const LEG_STATUS: Record<string, string> = { validated: "proven weight next to the price", not_significant: "no proven value over the market", no_interval: "tested without an interval", no_evidence: "not tested" };
+const LEG_STATUS: Record<string, string> = { validated: "proven weight next to the price", not_significant: "no proven value over the market", backtest_only: "good on old matches only, not proven", no_interval: "tested without an interval", no_evidence: "not tested" };
 const CORR: Record<string, "good" | "warn" | "bad" | ""> = { none: "good", low: "good", medium: "warn", high: "bad" };
 
 /** Quality components, dependence, simulation and the weakest leg of one ticket. */

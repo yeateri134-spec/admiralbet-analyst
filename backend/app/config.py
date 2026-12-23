@@ -117,6 +117,7 @@ DEFAULT_SETTINGS: dict = {
     "automation.report_hour": 8,            # local hour (Europe/Belgrade) of the daily report
     "automation.research_days": 7,          # drift check and market study, only when there are new matches; 0 = off
     "automation.candidate_days": 30,        # trains a candidate model for comparison, never activates it; 0 = off
+    "automation.holdout": True,             # weekly collection for the locked test on future matches (research/holdout)
     "automation.background": False,         # Windows: also run while the app is closed (Task Scheduler). Off until the user turns it on
     "automation.background_minutes": 30,    # how often Windows starts a background run
     "automation.max_api_calls_per_day": 100,   # cap on external calls by scheduled jobs per local day (0: none)

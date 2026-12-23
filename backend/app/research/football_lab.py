@@ -145,12 +145,12 @@ def logpool_test(P_model: np.ndarray, P_mkt: np.ndarray, y: np.ndarray, seasons:
     return {**res, "coef_by_season[market h,d,a | model h,d,a]": coefs}
 
 
-def holm(pvals: dict) -> dict:
-    """Holm-Bonferroni: returns {key: rejected_at_5%} controlling the family-wise error rate."""
+def holm(pvals: dict, alpha: float = 0.05) -> dict:
+    """Holm-Bonferroni: returns {key: rejected at alpha} controlling the family-wise error rate."""
     items = sorted(pvals.items(), key=lambda kv: kv[1])
     m, out, stop = len(items), {}, False
     for i, (k, p) in enumerate(items):
-        ok = (not stop) and p <= 0.05 / (m - i)
+        ok = (not stop) and p <= alpha / (m - i)
         stop = stop or not ok
         out[k] = bool(ok)
     return out

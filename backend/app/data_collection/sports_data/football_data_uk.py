@@ -98,13 +98,15 @@ class FootballDataUK:
         return self.dir / f"{league}_{season}.csv"
 
     def download(self, leagues: list[str], seasons: list[str], refresh_current: bool = True,
-                 log=print) -> list[str]:
+                 log=print, newer_than: float | None = None) -> list[str]:
+        """newer_than: files of any season saved before this time (seconds since 1970) are downloaded again."""
         cur = season_code(current_season_start())
         fetched = []
         for s in seasons:
             for lg in leagues:
                 f = self._file(lg, s)
                 stale = (s == cur and refresh_current and (not f.exists() or time.time() - f.stat().st_mtime > 6 * 3600))
+                stale = stale or (newer_than is not None and f.exists() and f.stat().st_mtime < newer_than)
                 if f.exists() and not stale:
                     continue
                 raw = self.http.get(f"{BASE}/mmz4281/{s}/{lg}.csv")

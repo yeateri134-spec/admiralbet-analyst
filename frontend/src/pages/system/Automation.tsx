@@ -15,6 +15,7 @@ const FIELDS: Field[] = [
   { key: "automation.health_hours", label: "Provider checks: every N hours (0 = off)", hint: "Only providers you enabled with a key." },
   { key: "automation.research_days", label: "Research checks: every N days (0 = off)", hint: "Drift check and market study, only when there are new matches." },
   { key: "automation.candidate_days", label: "Candidate model: every N days (0 = off)", hint: "Trained for comparison only. It is never activated automatically." },
+  { key: "automation.holdout", label: "Locked test on future matches: collect results once a week", type: "bool", hint: "Results of the 22 locked leagues (football-data.co.uk). It is evaluated only on the checkpoint days." },
   { key: "automation.daily_report", label: "Daily report", type: "bool" },
   { key: "automation.report_hour", label: "Daily report hour (Europe/Belgrade, 0–23)" },
   { key: "automation.max_api_calls_per_day", label: "External calls per day by scheduled jobs (hard cap)", hint: "A scheduled job that could exceed it does not start. Manual runs are counted too." },
@@ -89,7 +90,7 @@ function Jobs({ refreshKey }: { refreshKey: number }) {
   return (
     <Section title="Job history" actions={<select value={kind} onChange={(e) => setKind(e.target.value)}>
       <option value="">all kinds</option>
-      {["analysis", "fixtures", "admiralbet_feed", "data_refresh", "settlement", "odds_watch", "provider_health", "daily_report", "research"].map((k) => <option key={k} value={k}>{k}</option>)}
+      {["analysis", "fixtures", "admiralbet_feed", "data_refresh", "settlement", "odds_watch", "provider_health", "daily_report", "holdout", "research"].map((k) => <option key={k} value={k}>{k}</option>)}
     </select>}>
       <ErrorBox error={error} />
       {!data ? <Loading /> : data.length === 0 ? <Empty>No jobs yet.</Empty> : (

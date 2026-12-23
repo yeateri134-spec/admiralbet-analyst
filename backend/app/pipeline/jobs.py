@@ -70,6 +70,7 @@ POLICIES = {
     "daily_report": Policy(3, 300, 300, True),
     "research-studies": Policy(1, 0, 3600),
     "research": Policy(1, 0, 7200),
+    "holdout": Policy(2, 1800, 3600),
 }
 
 

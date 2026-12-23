@@ -34,7 +34,8 @@ LOW_MARGIN = [OfferedOdd("1X2", "1", None, 2.10), OfferedOdd("1X2", "X", None, 3
 
 
 def ev_sig(w, lo, hi):
-    return {"1X2": {"n": 5000, "optimal_blend_weight": w, "w_ci95": [lo, hi], "significant": True}}
+    return {"1X2": {"n": 5000, "optimal_blend_weight": w, "w_ci95": [lo, hi], "significant": True,
+                    "holdout": {"passed": True}}}
 
 
 def event(eid=1, hours=24, league="E0", now=NOW):

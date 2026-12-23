@@ -206,5 +206,15 @@ Redosled prati direktivu. Posle svake faze idu testovi i kratak izveštaj.
 | 8. Kontrolna tabla | odvojeno Real, Manual, Simulated, Historical, Unverified; definicija uz svaki broj | V10 |
 | 9. Testovi i dokumentacija | novi jedinični, integracioni i e2e testovi, Windows provera, završni izveštaj | sve, V18, D1–D5 |
 
+### Stanje posle faze 3
+
+| Nalaz | Šta je urađeno | Provera |
+|---|---|---|
+| V4 | MARKET-VALIDATED i težina u kapiji traže prolaz zaključanog testa za tu verziju i to tržište; stari zapis se prikazuje kao NOT | testovi u `backend/tests/test_future_holdout.py` |
+| V11 | protokol `holdout-1` sa SHA-256; ocenjuju se samo mečevi od 24.12.2026; jedna ocena po kontrolnoj tački | isti fajl |
+| V12 | papirna provera samo na 500, 1.000, 2.000 i 4.000 opklada, interval 99,6%, CLV interval iznad nule | simulacija sa nultom vrednošću: 12,6% → 0,5% (4.000 ponavljanja) |
+| V13 | Pinnacle nije ni referenca ni merilo budućeg testa; varijante B i C su označene kao neproverljive | protokol, `price_rules.not_testable` |
+| V22 | u zaključanim modelima nema osobine iz `context.py`; raspored gleda samo unazad | test promene budućih rezultata |
+
 **Pravila izmena:** postojeća baza i rezultati se ne brišu; nijedan prag se ne spušta; svaka izmena ima test; nema novih zavisnosti; nema plaćenih izvora bez
 odobrenja vlasnika.

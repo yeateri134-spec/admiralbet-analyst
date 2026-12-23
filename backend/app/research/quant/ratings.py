@@ -75,12 +75,42 @@ def performance(x: float, y: float) -> float:
     return float(np.tril(M, -1).sum() + 0.5 * np.trace(M))
 
 
-def add_ratings(d: pd.DataFrame, k: dict | None = None) -> pd.DataFrame:
+class RatingState:
+    """Everything add_ratings remembers between matches (see residual_data.FeatureState)."""
+
+    def __init__(self, k: dict | None = None):
+        self.k = k = {**K_ELO, **(k or {})}
+        self.E = {"elo_basic": Elo(k["elo_basic"]), "elo_margin": Elo(k["elo_margin"]),
+                  "elo_venue": Elo(k["elo_venue"], venue_k=3.0), "elo_perf": Elo(k["elo_perf"])}
+        self.opp: dict = defaultdict(lambda: deque(maxlen=8))
+        self.form: pd.DataFrame | None = None        # the last FORM_N matches of every team: actual minus expected
+
+    def to_dict(self) -> dict:
+        return {"k": self.k, "E": {n: {"r": e.r, "off": {t: v for t, v in e.off.items() if v}, "ha": e.ha, "season": e.season,
+                                       "members": {a: sorted(b) for a, b in e.members.items()}} for n, e in self.E.items()},
+                "opp": {t: [float(v) for v in q] for t, q in self.opp.items() if q},
+                "form": [[t, str(x.date()), *(None if v != v else float(v) for v in r)] for t, x, *r in
+                         self.form[["team", "date", *_FORM_COLS]].itertuples(index=False, name=None)]}
+
+    @classmethod
+    def from_dict(cls, x: dict) -> "RatingState":
+        s = cls(x["k"])
+        for n, e in s.E.items():
+            q = x["E"][n]
+            e.r, e.ha, e.season = dict(q["r"]), dict(q["ha"]), dict(q["season"])
+            e.off = defaultdict(float, q["off"])
+            e.members = defaultdict(set, {a: set(b) for a, b in q["members"].items()})
+        for t, q in x["opp"].items():
+            s.opp[t].extend(q)
+        f = pd.DataFrame(x["form"], columns=["team", "date", *_FORM_COLS])
+        s.form = f.assign(date=pd.to_datetime(f["date"]), **{c: f[c].astype(float) for c in _FORM_COLS})
+        return s
+
+
+def add_ratings(d: pd.DataFrame, k: dict | None = None, state: RatingState | None = None) -> pd.DataFrame:
     """d: output of residual_data.add_features (needs goals_sup/goals_tot, pxg_*, hpxg/apxg)."""
-    k = {**K_ELO, **(k or {})}
-    E = {"elo_basic": Elo(k["elo_basic"]), "elo_margin": Elo(k["elo_margin"]), "elo_venue": Elo(k["elo_venue"], venue_k=3.0),
-         "elo_perf": Elo(k["elo_perf"])}
-    opp: dict = defaultdict(lambda: deque(maxlen=8))
+    S = state or RatingState(k)
+    E, opp = S.E, S.opp
     out = {c: np.full(len(d), np.nan) for c in ELO + ["sos_h", "sos_a"]}
     cols = ["home", "away", "league", "season", "hg", "ag", "hpxg", "apxg"]
     pos = 0
@@ -109,10 +139,14 @@ def add_ratings(d: pd.DataFrame, k: dict | None = None) -> pd.DataFrame:
     d = d.copy()
     for c, v in out.items():
         d[c] = v
-    return _form(d)
+    return _form(d, S)
 
 
-def _form(d: pd.DataFrame, n: int = 5) -> pd.DataFrame:
+FORM_N = 5
+_FORM_COLS = ["ga", "gd", "xa", "xd"]
+
+
+def _form(d: pd.DataFrame, state: RatingState, n: int = FORM_N) -> pd.DataFrame:
     """Mean of (actual - expected) over a team's last n matches, attack and defence, for goals and pseudo-xG."""
     exp = {}
     for st, (x, y) in {"goals": ("hg", "ag"), "pxg": ("hpxg", "apxg")}.items():
@@ -120,7 +154,11 @@ def _form(d: pd.DataFrame, n: int = 5) -> pd.DataFrame:
         exp[st] = (d[x] - np.exp(base + d[f"{st}_sup"] / 2), d[y] - np.exp(base - d[f"{st}_sup"] / 2))
     long = pd.concat([pd.DataFrame({"i": d.index, "side": s, "team": d[t], "date": d["date"],
                                     "ga": exp["goals"][u], "gd": exp["goals"][1 - u], "xa": exp["pxg"][u], "xd": exp["pxg"][1 - u]})
-                      for u, (s, t) in enumerate((("h", "home"), ("a", "away")))]).sort_values(["team", "date", "i"])
+                      for u, (s, t) in enumerate((("h", "home"), ("a", "away")))])
+    if state.form is not None:
+        long = pd.concat([state.form.assign(i=range(-len(state.form), 0), side="past"), long], ignore_index=True)
+    long = long.sort_values(["team", "date", "i"])
+    state.form = long.groupby("team", sort=True).tail(n)[["team", "date", *_FORM_COLS]].reset_index(drop=True)
     g = long.groupby("team", sort=False)
     for c, name in (("ga", "form_att"), ("gd", "form_def"), ("xa", "xform_att"), ("xd", "xform_def")):
         long[name] = g[c].transform(lambda s: s.shift(1).rolling(n, min_periods=3).mean()).fillna(0.0)
@@ -146,5 +184,8 @@ def fill_missing_shots(d: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
-def prepare(wide: pd.DataFrame) -> pd.DataFrame:
-    return fill_missing_shots(add_ratings(rd.add_features(wide)))
+def prepare(wide: pd.DataFrame, states: tuple[rd.FeatureState, RatingState] | None = None,
+            coef: tuple[float, float] | None = None) -> pd.DataFrame:
+    """states: continue after these saved states (they are updated in place); coef: their pseudo-xG coefficients."""
+    f, r = states or (None, None)
+    return fill_missing_shots(add_ratings(rd.add_features(wide, state=f, coef=coef), state=r))

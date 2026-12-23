@@ -213,6 +213,22 @@ def data_refresh_fn(log) -> dict:
     return {"downloaded": len(got), "files": fd.available()["n_files"]}
 
 
+def holdout_fn(log) -> dict:
+    """Locked test on future matches: collect, and evaluate a checkpoint on its day (research/holdout)."""
+    from ..data_collection.http import SourceBlocked, SourceError
+    from ..research.holdout import job
+    from ..research.holdout.protocol import HoldoutError
+    from .jobs import RetryableError
+    try:
+        return job.run(get_db(), log)
+    except SourceBlocked as e:
+        return {"error": f"refused, not retrying: {e}"}
+    except SourceError as e:
+        raise RetryableError(f"results download failed: {e}") from e
+    except HoldoutError as e:
+        return {"error": str(e)}
+
+
 # ------------------------------------------------------------------------------------------------ settlement
 def _file_mtimes(d) -> dict:
     return {p.name: p.stat().st_mtime for p in d.glob("*.csv")}

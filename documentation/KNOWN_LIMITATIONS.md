@@ -36,6 +36,10 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
      papirnih pravila je pozitivan, a interval sadrži nulu.
    * Podaci su iz jednog izvora i kvote nisu AdmiralBet. Kontekst (postave, vrednost ekipa) postoji samo za 11 prvih liga i do jula
      2026.
+   * **Budući test još nema rezultat.** Prva ocena je u julu 2027. Na prvoj tački je mala šansa da se dokaže i prednost koja
+     stvarno postoji (`FUTURE_HOLDOUT_PROTOCOL.md`, odeljak 8). Test ne proverava AdmiralBet kvote ni model koji aplikacija sama obučava.
+   * Računar mora bar jednom nedeljno da ima uključenu aplikaciju ili pozadinski rad. Propuštena nedelja nije problem, jer se skida ceo
+     fajl sezone. Problem nastaje samo ako izvor prestane da objavljuje fajlove.
 3d. **Research tiketi nisu predlozi.** Prikazuju se samo da bi se merili i nemaju ulog. Najčešće imaju negativan EV posle ispravki.
 3e. **Ticket Quality Score nije verovatnoća.** Težine sedam delova su izabrane, nisu naučene iz podataka.
 

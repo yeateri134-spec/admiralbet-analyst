@@ -75,14 +75,26 @@ uzimaju kvote preko 5,00. Ta granica je izabrana posle rezultata i zato je mera 
 
 ### Registar i provere
 
-* Stanja: ACTIVE, CANDIDATE, RETIRED, i odvojeno NOT MARKET-VALIDATED / MARKET-VALIDATED. MARKET-VALIDATED traži i bolju
-  prognozu od tržišta u obe faze i dokazan prinos. Od 63 modela: 0.
+* Stanja: ACTIVE, CANDIDATE, RETIRED, i odvojeno NOT MARKET-VALIDATED / MARKET-VALIDATED. Od 0.5.2 MARKET-VALIDATED daje samo
+  prolaz na zaključanom budućem testu (vidi ispod). Dobar rezultat na starim mečevima nije dovoljan. Od 63 modela: 0.
 * Provere protiv varanja sebe: samo ranije sezone, forma i rejting bez istog dana, provera duplih kolona, isti mečevi za
   model i poređenje, zatvarajuća cena samo kao merilo, jedna definicija tržišta. Testovi: `test_football_quant_study.py`.
 * Pri pisanju testova nađeno je da je forma tima mogla da vidi raniji meč **istog dana**. Ispravljeno. U podacima nema nijednog
   tima sa dva meča u danu, pa su stare i nove vrednosti iste na svih 111.169 mečeva i rezultati se nisu promenili.
 * Prva verzija studije je imala grešku (preklopljena imena kolona izbacila su 57% mečeva). Ti brojevi su odbačeni, a studija
   je ponovljena u celini.
+
+## Zaključan budući test (od 0.5.2)
+
+Ceo opis je u `FUTURE_HOLDOUT_PROTOCOL.md`. Ukratko:
+
+* Protokol `holdout-1` je zaključan 23.12.2026. Ocenjuju se samo mečevi od 24.12.2026. iz 22 lige.
+* Porede se cena tržišta, statički Dixon-Coles, Elo, postojeći ansambl, cena ispravljena modelom i cena ispravljena
+  razlikama među kladionicama. Merilo je uvek cena tržišta, nikad drugi model.
+* Kontrolne tačke su u julu 2027, 2028. i 2029. Svaka se ocenjuje jednom. **Rezultata još nema.**
+* Kapija za predloge ima novi status `backtest_only`: tržište je imalo značajan rezultat na starim mečevima, ali nema
+  prolaz na budućem testu. Takav model ne može da stvori predlog. Model koji aplikacija sama obučava ostaje u tom stanju.
+* Kod: `backend/app/research/holdout/`. API: `GET /api/holdout`. Posao u automatizaciji: `holdout`, jednom nedeljno.
 
 ## Aktivni fudbalski model
 * **Dixon-Coles** (bivarijantni Poisson + korekcija niskih rezultata ρ), vremensko opadanje težina (ξ=0.0019/dan,
@@ -133,7 +145,8 @@ marža (izbor de-viga). Na 12.881 stvarnom meču (Bet365 1X2) raspon fer verovat
 0,58 p.p., ali 3,18 p.p. kod favorita sa implied ≥ 0,8, pa sam izbor metode može da obriše edge od 3 p.p.
 Kapija validacije je **uvek uključena** (prekidač `filter.require_backtest` je uklonjen, stara sačuvana vrednost se
 ignoriše). Selekcija se kvalifikuje samo ako važi **sve**:
-* tržište ima dokaz sa statusom `validated`: n ≥ 500, `significant = True` i donja granica CI > 0, w ≥ 0.05;
+* tržište ima dokaz sa statusom `validated`: n ≥ 500, `significant = True`, donja granica CI > 0, w ≥ 0.05 **i prolaz na
+  zaključanom budućem testu** za tu verziju modela (bez njega je status `backtest_only`);
   dokaz bez intervala (`no_interval`), sa w = 0 (`not_significant`) ili bez dokaza (`no_evidence`) ne kvalifikuje;
 * EV i **EV na donjoj granici težine** su pozitivni i iznad praga; edge ≥ min;
 * data quality i confidence iznad praga, kvota u opsegu, sirovi model EV > 0, razlika model−tržište ≤ 12 p.p.;
@@ -191,16 +204,20 @@ confidence ≥ 40, min kvota < max kvota). Nevažeća vrednost se odbija sa HTTP
 * Originalni zapis je zamrznut (hash lanac v2 sa konzervativnom verovatnoćom, de-vig metodom i fer kvotom); okidač
   odbija izmenu. Rešenje opklade ide u zasebnu tabelu `paper_settlements` sa sopstvenim hash lancem, jednom po opkladi.
 * Status strategije je **NOT VALIDATED** dok ne važi sve: ≥ 500 rešenih opklada, CLV pokriven na ≥ 80% opklada i
-  prosečan CLV > 0, yield > 0 i donja granica 95% CI (nedeljni blok-bootstrap) > 0, nijedna liga nema > 50% opklada i
+  prosečan CLV > 0 i donja granica njegovog intervala > 0, yield > 0 i donja granica njegovog intervala > 0, nijedna liga nema > 50% opklada i
   yield ostaje pozitivan bez najbolje lige, obe hronološke polovine imaju pozitivan yield, strategija je bolja od
   tržišnog benchmarka. Tek tada status postaje „PASSED MINIMUM CRITERIA“, što i dalje nije garancija.
+* Od 0.5.2 se to proverava samo na 500, 1.000, 2.000 i 4.000 rešenih opklada, uvek na prvih toliko opklada, sa intervalom od 99,6%
+  (nedeljni blok-bootstrap ili t-interval po nedeljama, širi od ta dva). Ranije se proveravalo posle svake opklade sa 95%, pa je pravilo
+  bez vrednosti u simulaciji nekad „prošlo“ u 12,6% slučajeva; sada u 0,5%.
 * Dok strategija nije validirana, svaki predlog uloga nosi oznaku **EXPERIMENTAL**.
 
 ## Model registry (od faze 1)
 * Prvi model sporta postaje aktivna istraživačka osnova.
 * Novi model postaje aktivan samo ako je **značajno bolji** od aktivnog: upareni nedeljni blok-bootstrap razlike
   log loss-a po meču na zajedničkim mečevima (≥ 1.000), gornja granica 95% CI < 0.
-* Uz model se čuva oznaka `MARKET-VALIDATED` / `NOT MARKET-VALIDATED` (iz dokaza o težini prema tržištu).
+* Uz model se čuva oznaka `MARKET-VALIDATED` / `NOT MARKET-VALIDATED`. Od 0.5.2 je daje samo zaključan budući test. Stari zapis
+  bez njega se prikazuje kao NOT MARKET-VALIDATED.
 * Ručna aktivacija traži obrazloženje (≥ 10 znakova) i upisuje se u `audit_log`.
 * Od 22.12.2026. **svaka** registracija ostavlja zapis u `audit_log` (`model.activate` ili `model.candidate`): kriterijumi,
   poređenje, broj mečeva, ko je pokrenuo i SHA-256 fajla modela.

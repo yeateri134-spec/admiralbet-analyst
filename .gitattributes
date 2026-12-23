@@ -1,0 +1,2 @@
+# hashes of the locked holdout files are checked: never convert their line ends
+backend/app/research/holdout/locked/** -text

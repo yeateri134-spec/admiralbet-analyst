@@ -16,8 +16,9 @@ OUT = Path(__file__).resolve().parents[1] / "published" / "football_quant.json"
 PART_NAMES = ("nomarket_1x2", "nomarket_ou25", "market_1x2", "market_ou25", "distribution", "context", "movement")
 PH = ("discovery", "confirmation")
 RULE = ("Better than the reference means: Holm-corrected p below 0.05 in the discovery seasons and again in the confirmation "
-        "seasons. MARKET-VALIDATED needs that against the market price, and in addition a positive closing line value and a "
-        "yield whose 95% interval lies above zero in the confirmation seasons.")
+        "seasons. `history_passed` needs that against the market price, and in addition a positive closing line value and a "
+        "yield whose 95% interval lies above zero in the confirmation seasons. MARKET-VALIDATED cannot come from old seasons: it "
+        "needs the locked test on future matches (research/holdout).")
 FAMILY = {"dixon_coles": "Dixon-Coles", "dixon_coles_shots": "Dixon-Coles", "dynamic_dixon_coles": "Dixon-Coles",
           "dynamic_dixon_coles_plus": "Dixon-Coles", "elo_basic": "Elo", "elo_margin": "Elo", "elo_venue": "Elo",
           "elo_perf": "Elo", "elo_all": "Elo", "logistic_regression": "Machine learning", "xgb": "Machine learning",
@@ -56,7 +57,9 @@ def paid(m: dict | None) -> bool:
 
 def registry(parts: dict) -> list[dict]:
     rows = []
-    valid = lambda m, cash: "MARKET-VALIDATED" if proven(m) and paid(cash) else "NOT MARKET-VALIDATED"
+    # a study of old seasons can no longer give MARKET-VALIDATED (0.5.2): the confirmation seasons were used by many tests. A model
+    # that passes both phases and the money check is marked as a candidate for a locked test on future matches
+    valid = lambda m, cash: {"validation": "NOT MARKET-VALIDATED", "history_passed": bool(proven(m) and paid(cash))}
     close_cash = {"team+books": parts["movement"]["money"]["predicted_closing"]["0.02"],
                   "books": parts["movement"]["money"]["predicted_closing_books_only"]["0.02"]}
     for mk, name in (("1x2", "1X2"), ("ou25", "O/U 2.5")):
@@ -71,7 +74,7 @@ def registry(parts: dict) -> list[dict]:
             if n == "market":
                 continue
             rows.append({"model": n, "family": "Market-aware", "market": name, "uses_market_price": True, "status": "CANDIDATE",
-                         "validation": valid(m, parts[f"market_{mk}"]["money"].get(n)), "better_than_market": proven(m),
+                         **valid(m, parts[f"market_{mk}"]["money"].get(n)), "better_than_market": proven(m),
                          "why": "not proven better than the market price it starts from" if not proven(m) else
                          "better forecast than the market price in both phases; money side not proven",
                          "phases": phase(m, "market price")})
@@ -85,7 +88,7 @@ def registry(parts: dict) -> list[dict]:
     for n, m in parts["movement"]["result"]["models"].items():
         if n != "market":
             rows.append({"model": f"expected_close:{n}", "family": "Expected closing price", "market": "1X2",
-                         "uses_market_price": True, "status": "CANDIDATE", "validation": valid(m, close_cash.get(n)),
+                         "uses_market_price": True, "status": "CANDIDATE", **valid(m, close_cash.get(n)),
                          "better_than_market": proven(m),
                          "why": "better forecast than the average price in both phases; money side not proven" if proven(m) else
                          "not proven better than the average price in the confirmation seasons", "phases": phase(m, "market price")})

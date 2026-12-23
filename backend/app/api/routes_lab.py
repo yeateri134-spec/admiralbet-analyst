@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 
 from ..db import get_db
 from ..pipeline.jobs import RUNNER
+from ..learning.registry import shown_validation
 from ..research import lab
 from ..research.studies import latest_study
 
@@ -49,6 +50,13 @@ def lab_run(key: str):
     return RUNNER.start("research", lambda log: lab.run(get_db(), key, "manual", log), trigger="manual")
 
 
+@router.get("/api/holdout")
+def holdout():
+    """The locked test on future matches: protocol, number of collected matches, stored checkpoint results."""
+    from ..research.holdout import job
+    return job.view(get_db())
+
+
 @router.get("/api/quant")
 def quant():
     """Football quant study 0.5.0 (computed during development, shipped with the app) and the registry of every model:
@@ -59,8 +67,8 @@ def quant():
     db, st = get_db(), lab.published("football_quant") or {}
     local = []
     for v in db.query("SELECT version, status, created_at, metrics_json, validation_json FROM model_versions WHERE sport='football' ORDER BY id DESC"):
-        m, val = json.loads(v["metrics_json"] or "{}"), json.loads(v["validation_json"] or "{}")
-        local.append({"model": v["version"], "status": v["status"].upper(), "validation": val.get("status") or "NOT MARKET-VALIDATED",
+        m, val = json.loads(v["metrics_json"] or "{}"), shown_validation(db, v["version"], v["validation_json"])
+        local.append({"model": v["version"], "status": v["status"].upper(), "validation": val["status"],
                       "why": val.get("note"), "created_at": v["created_at"], "log_loss": m.get("log_loss"), "n": m.get("n_eval")})
     c = closing_model.load()
     return {"study": {k: v for k, v in st.items() if k != "registry"}, "registry": st.get("registry", []), "local_models": local,

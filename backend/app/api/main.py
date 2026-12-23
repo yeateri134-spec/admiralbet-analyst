@@ -28,7 +28,7 @@ from ..data_collection import odds_quality
 from ..data_collection.store import upcoming_events
 from ..db import get_db
 from ..domain import MARKETS, selection_label
-from ..learning.registry import promote
+from ..learning.registry import promote, shown_validation
 from ..learning.reports import INSUFFICIENT, performance
 from ..odds_monitor.monitor import detect_moves, odds_history
 from ..pipeline import context
@@ -107,17 +107,6 @@ app.add_middleware(SecurityHeadersMiddleware)   # outermost: also covers the 403
 
 def _j(s: str | None, default: Any = None):
     return json.loads(s) if s else default
-
-
-LEGACY_VALIDATION = {"status": "NOT MARKET-VALIDATED", "significant_markets": [],
-                     "note": "no validation record: this version was registered before market validation was stored, "
-                             "so it is treated as not validated (NO BET)"}
-
-
-def _validation(raw: str | None) -> dict:
-    """Default-deny: a model without a stored validation record is shown as NOT MARKET-VALIDATED."""
-    v = _j(raw, None)
-    return v if isinstance(v, dict) and v.get("status") else dict(LEGACY_VALIDATION)
 
 
 def _pred_row(p: dict) -> dict:
@@ -376,7 +365,7 @@ def overview():
                   "validation_failed": ps["validation"]["failed"], "chain_ok": ps["chain"]["ok"]},
         "total_predictions": perf["total_predictions"], "settled_qualified": perf["settled_qualified"],
         "recent_results": perf["recent_results"][:10],
-        "active_models": [{**m, "metrics": _j(m.pop("metrics_json"), {}), "validation": _validation(m.pop("validation_json"))}
+        "active_models": [{**m, "metrics": _j(m.pop("metrics_json"), {}), "validation": shown_validation(db, m["version"], m.pop("validation_json"))}
                           for m in models],
         "data": context.dataset_status(),
         "risk": RiskManager(db).status(),
@@ -648,7 +637,7 @@ def models():
     rows = get_db().query("SELECT sport, version, status, created_at, metrics_json, validation_json FROM model_versions "
                           "ORDER BY id DESC")
     for r in rows:
-        r["validation"] = _validation(r.pop("validation_json"))
+        r["validation"] = shown_validation(get_db(), r["version"], r.pop("validation_json"))
     return rows
 
 

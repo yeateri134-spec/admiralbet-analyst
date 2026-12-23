@@ -32,8 +32,10 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+from scipy.stats import t as student
 
-from ..backtesting.metrics import MIN_BETS_FOR_CLAIMS, block_bootstrap_ci, bootstrap_ci, max_drawdown
+from ..backtesting.metrics import (MIN_BETS_FOR_CLAIMS, block_bootstrap_ci, block_bootstrap_means, bootstrap_ci,
+                                   max_drawdown)
 from ..db import Database, utcnow
 from .closing import DEFAULT_MAX_GAP_MINUTES, closing_line, kickoff_for_closing
 
@@ -56,6 +58,11 @@ EXPERIMENTAL_STAKE = "EXPERIMENTAL \u00b7 model not validated: stake suggestions
 
 # Minimum criteria before a paper strategy may be called anything but NOT VALIDATED (master directive).
 VALIDATION_MIN_BETS = 500
+# The criteria are looked at only at these numbers of settled bets, always on the first N of them. Looking after every bet lets a
+# worthless rule pass at some moment (measured in V052_FORENSIC_AUDIT.md: 14% instead of 2.7%).
+VALIDATION_CHECKPOINTS = (500, 1000, 2000, 4000)
+# One-sided error of one look at one strategy: 2.5% for everything, divided by 4 checkpoints and 3 strategies.
+VALIDATION_ALPHA = 0.025 / (len(VALIDATION_CHECKPOINTS) * len(STRATEGIES))
 VALIDATION_MIN_CLV_COVERAGE = 0.8      # share of settled bets that have a valid closing line
 VALIDATION_MAX_LEAGUE_SHARE = 0.5      # no single league may carry more than half of the bets
 
@@ -241,9 +248,41 @@ def _week(s: str) -> str:
     return str(pd.Timestamp(s[:10]).to_period("W"))
 
 
+def _lower(x: np.ndarray, blocks: list[str]) -> tuple[float, float]:
+    """Interval of the mean at the level of one look: a weekly block bootstrap, and a t interval on weekly clusters where that
+    is wider (few weeks make the bootstrap too narrow)."""
+    if len(x) < 2:
+        return float("nan"), float("nan")
+    m = block_bootstrap_means(x, blocks, n_boot=20000)
+    lo, hi = np.percentile(m, [100 * VALIDATION_ALPHA, 100 * (1 - VALIDATION_ALPHA)])
+    g = pd.Series(x).groupby(np.asarray(blocks)).agg(["sum", "count"])
+    W = len(g)
+    if W > 1:
+        r = g["sum"].to_numpy() - x.mean() * g["count"].to_numpy()
+        w = float(student.ppf(1 - VALIDATION_ALPHA, W - 1) * np.sqrt(W / (W - 1) * (r ** 2).sum()) / len(x))
+        lo, hi = min(lo, x.mean() - w), max(hi, x.mean() + w)
+    return float(lo), float(hi)
+
+
+def checkpoint_sample(settled: list[dict]) -> tuple[list[dict], int | None, int | None]:
+    """(bets that count now in the order of their matches, checkpoint reached, next checkpoint). The first N bets are the first N
+    that were settled: that order is written once and cannot change later."""
+    n = len(settled)
+    reached = max((c for c in VALIDATION_CHECKPOINTS if c <= n), default=None)
+    nxt = min((c for c in VALIDATION_CHECKPOINTS if c > n), default=None)
+    if reached is None:
+        return settled, None, nxt
+    first = sorted(settled, key=lambda r: (r.get("settled_at") or r["start_time"], r.get("id") or 0))[:reached]
+    return sorted(first, key=lambda r: (r["start_time"], r.get("id") or 0)), reached, nxt
+
+
 def validation_status(settled: list[dict]) -> dict:
-    """Minimum criteria of the master directive. Returns NOT VALIDATED with every failed criterion, or
-    PASSED MINIMUM CRITERIA (which is not a guarantee of future profit)."""
+    """Minimum criteria of the master directive, at the last checkpoint reached. Returns NOT VALIDATED with every failed
+    criterion, or PASSED MINIMUM CRITERIA (which is not a guarantee of future profit)."""
+    total = len(settled)
+    settled, reached, nxt = checkpoint_sample(settled)
+    look = {"checkpoint": reached, "next_checkpoint": nxt, "checkpoints": list(VALIDATION_CHECKPOINTS), "settled_total": total,
+            "level": 1 - 2 * VALIDATION_ALPHA}
     n = len(settled)
     checks: list[dict] = []
 
@@ -252,23 +291,24 @@ def validation_status(settled: list[dict]) -> dict:
 
     check("sample", n >= VALIDATION_MIN_BETS, f"{n} resolved paper bets (need >= {VALIDATION_MIN_BETS})")
     if n == 0:
-        return {"status": "NOT VALIDATED", "checks": checks,
+        return {"status": "NOT VALIDATED", "checks": checks, **look,
                 "failed": [c["criterion"] for c in checks if not c["passed"]]}
     odds = np.array([r["odds_taken"] for r in settled], float)
     won = np.array([r["status"] == "won" for r in settled])
     pnl = np.where(won, odds - 1, -1.0)
     weeks = [_week(r["start_time"]) for r in settled]
-    lo, hi = block_bootstrap_ci(pnl, weeks) if n > 1 else (float("nan"), float("nan"))
+    lv = f"{1 - 2 * VALIDATION_ALPHA:.1%}"
+    lo, hi = _lower(pnl, weeks)
     clv = np.array([r["clv"] for r in settled if r["clv"] is not None], float)
     cov = len(clv) / n
-    clv_lo = block_bootstrap_ci(clv, [weeks[i] for i, r in enumerate(settled) if r["clv"] is not None])[0] \
-        if len(clv) > 1 else float("nan")
+    clv_lo = _lower(clv, [weeks[i] for i, r in enumerate(settled) if r["clv"] is not None])[0]
     check("clv_coverage", cov >= VALIDATION_MIN_CLV_COVERAGE,
           f"{cov:.0%} of bets have a valid closing line (need >= {VALIDATION_MIN_CLV_COVERAGE:.0%})")
-    check("clv_positive", len(clv) > 1 and clv.mean() > 0,
-          f"mean CLV {clv.mean():+.2%} (95% CI lower {clv_lo:+.2%})" if len(clv) > 1 else "no CLV data")
+    check("clv_positive", len(clv) > 1 and clv.mean() > 0, f"mean CLV {clv.mean():+.2%}" if len(clv) > 1 else "no CLV data")
+    check("clv_ci_above_zero", len(clv) > 1 and clv_lo > 0,
+          f"CLV {lv} interval starts at {clv_lo:+.2%}" if len(clv) > 1 else "no CLV data")
     check("yield_positive", pnl.mean() > 0, f"flat yield {pnl.mean():+.2%}")
-    check("yield_ci_above_zero", n > 1 and lo > 0, f"yield 95% CI (weekly blocks) [{lo:+.2%}, {hi:+.2%}]")
+    check("yield_ci_above_zero", n > 1 and lo > 0, f"yield {lv} interval (weekly blocks) [{lo:+.2%}, {hi:+.2%}]")
     leagues = Counter((r["league"] or "?") for r in settled)
     top_league, top_n = leagues.most_common(1)[0]
     check("not_concentrated_league", top_n / n <= VALIDATION_MAX_LEAGUE_SHARE,
@@ -294,7 +334,7 @@ def validation_status(settled: list[dict]) -> dict:
             "note": ("Passing the minimum criteria is not a guarantee of future profit." if not failed else
                      "Until every criterion passes, recommendations are research output and stake suggestions "
                      "are experimental."),
-            "checks": checks, "failed": failed}
+            "checks": checks, "failed": failed, **look}
 
 
 def strategy_validated(db: Database) -> bool:

@@ -584,8 +584,28 @@ def _m13(conn: sqlite3.Connection) -> None:
                          f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END")
 
 
+def _m14(conn: sqlite3.Connection) -> None:
+    """0.5.2: results of the locked future holdout. Every run is kept, also refused and incomplete ones; a checkpoint has one result."""
+    _script(conn, """
+    CREATE TABLE IF NOT EXISTS holdout_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        protocol TEXT NOT NULL,
+        protocol_sha256 TEXT NOT NULL,
+        checkpoint INTEGER,
+        status TEXT NOT NULL CHECK (status IN ('EVALUATED','INCOMPLETE','REFUSED')),
+        app_version TEXT NOT NULL,
+        result_json TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_holdout_once ON holdout_runs(protocol, checkpoint) WHERE status='EVALUATED'
+    """)
+    for op in ("UPDATE", "DELETE"):
+        conn.execute(f"CREATE TRIGGER IF NOT EXISTS holdout_runs_no_{op.lower()} BEFORE {op} ON holdout_runs "
+                     "BEGIN SELECT RAISE(ABORT, 'holdout_runs is append-only'); END")
+
+
 MIGRATIONS = [(2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _m7), (8, _m8), (9, _m9), (10, _m10),
-              (11, _m11), (12, _m12), (13, _m13)]
+              (11, _m11), (12, _m12), (13, _m13), (14, _m14)]
 LATEST = MIGRATIONS[-1][0]
 
 

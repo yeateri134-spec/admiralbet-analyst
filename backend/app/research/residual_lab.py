@@ -105,9 +105,9 @@ class ResidualLogit:
         return P / P.sum(1, keepdims=True)
 
 
-def _boost(kind: str, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, X_te, o_te, K: int, max_trees: int = 250):
-    """Boosted trees on top of an offset (zeros when the model must not see the market). Number of trees from the
-    validation season (0 allowed), then refitted on all training rows."""
+def boost_fit(kind: str, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, K: int, max_trees: int = 250):
+    """(model, number of trees). The number of trees comes from the validation rows; the model is then refitted on all
+    training rows. (None, 0) when no number of trees beats the offset alone."""
     lr = 0.03
     if kind == "xgb":
         import xgboost as xgb
@@ -121,9 +121,8 @@ def _boost(kind: str, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, X_te, o_te, K
         sc = h["v"]["mlogloss"]
         n = int(np.argmin(sc)) + 1
         if min(sc) >= ll_rows(_soft(ov), yv).mean():
-            return _soft(o_te), 0
-        m = xgb.train(par, xgb.DMatrix(X_all, label=y_all, base_margin=o_all.ravel()), n)
-        return m.predict(xgb.DMatrix(X_te, base_margin=o_te.ravel())).reshape(-1, K), n
+            return None, 0
+        return xgb.train(par, xgb.DMatrix(X_all, label=y_all, base_margin=o_all.ravel()), n), n
     if kind == "lgbm":
         import lightgbm as lgb
         par = {"objective": "multiclass", "num_class": K, "learning_rate": lr, "num_leaves": 8, "verbosity": -1,
@@ -136,9 +135,8 @@ def _boost(kind: str, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, X_te, o_te, K
         sc = h["valid_0"]["multi_logloss"]
         n = int(np.argmin(sc)) + 1
         if min(sc) >= ll_rows(_soft(ov), yv).mean():
-            return _soft(o_te), 0
-        m = lgb.train(par, lgb.Dataset(X_all, y_all, init_score=o_all.T.ravel()), n)
-        return _soft(m.predict(X_te, raw_score=True) + o_te), n
+            return None, 0
+        return lgb.train(par, lgb.Dataset(X_all, y_all, init_score=o_all.T.ravel()), n), n
     if kind == "catboost":
         import catboost as cb
         par = dict(loss_function="MultiClass", learning_rate=lr, depth=4, l2_leaf_reg=10.0, random_seed=7,
@@ -148,11 +146,26 @@ def _boost(kind: str, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, X_te, o_te, K
         sc = m.get_evals_result()["validation"]["MultiClass"]
         n = int(np.argmin(sc)) + 1
         if min(sc) >= ll_rows(_soft(ov), yv).mean():
-            return _soft(o_te), 0
+            return None, 0
         m = cb.CatBoostClassifier(iterations=n, **par)
-        m.fit(cb.Pool(X_all, y_all, baseline=o_all))
-        return _soft(m.predict(cb.Pool(X_te, baseline=o_te), prediction_type="RawFormulaVal")), n
+        return m.fit(cb.Pool(X_all, y_all, baseline=o_all)), n
     raise KeyError(kind)
+
+
+def boost_predict(kind: str, m, X, off) -> np.ndarray:
+    if kind == "xgb":
+        import xgboost as xgb
+        return m.predict(xgb.DMatrix(X, base_margin=off.ravel())).reshape(-1, off.shape[1])
+    if kind == "lgbm":
+        return _soft(m.predict(X, raw_score=True) + off)
+    import catboost as cb
+    return _soft(m.predict(cb.Pool(X, baseline=off), prediction_type="RawFormulaVal"))
+
+
+def _boost(kind: str, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, X_te, o_te, K: int, max_trees: int = 250):
+    """Boosted trees on top of an offset (zeros when the model must not see the market)."""
+    m, n = boost_fit(kind, Xt, ot, yt, Xv, ov, yv, X_all, o_all, y_all, K, max_trees)
+    return (_soft(o_te), 0) if m is None else (boost_predict(kind, m, X_te, o_te), n)
 
 
 def _soft(s: np.ndarray) -> np.ndarray:

@@ -262,13 +262,14 @@ def test_self_test_notices_a_missing_data_file(db, monkeypatch, tmp_path):
         closing_model.load.cache_clear()
 
 
-def test_every_data_file_of_the_package_is_json_so_the_build_takes_it():
-    """aba-backend.spec bundles app/**/*.json. Another kind of data file must be added there first."""
+def test_the_build_takes_every_data_file_of_the_package():
+    """aba-backend.spec bundles these patterns. Another kind of data file must be added there first."""
     from pathlib import Path
 
     import app
     root = Path(app.__file__).resolve().parent
     files = [p for p in root.rglob("*") if p.is_file() and p.suffix not in (".py", ".pyc") and p.name != ".gitkeep"]
     assert {"catalogue.json", "closing_model.json", "football_quant.json"} <= {p.name for p in files}
-    assert [p for p in files if p.suffix != ".json"] == []
-    assert 'rglob("*.json")' in (root.parent / "aba-backend.spec").read_text(encoding="utf-8")
+    kinds = ("*.json", "locked/*/*.npz", "locked/*/*.json.gz")
+    assert set(files) == {p for k in kinds for p in root.rglob(k)}
+    assert f"for x in {kinds!r}".replace("'", '"') in (root.parent / "aba-backend.spec").read_text(encoding="utf-8")

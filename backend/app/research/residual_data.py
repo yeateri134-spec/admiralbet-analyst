@@ -198,23 +198,68 @@ def pseudo_xg_coef(df: pd.DataFrame, season: str = WARMUP_SEASON) -> tuple[float
 SCALES = {"goals": 1.4, "sot": 4.5, "shots": 12.0, "corners": 5.0, "pxg": 1.4}
 
 
-def add_features(df: pd.DataFrame, k: dict | None = None) -> pd.DataFrame:
-    """Adds pre-match features. All matches of a date are read before any of them updates the state."""
-    k = {**{"goals": 0.035, "sot": 0.05, "shots": 0.05, "corners": 0.04, "pxg": 0.05}, **(k or {})}
-    a, b = pseudo_xg_coef(df)
+class FeatureState:
+    """Everything add_features remembers between matches. With a saved state the features of later matches can be computed
+    without the full history (locked models of research/holdout)."""
+
+    def __init__(self, k: dict | None = None):
+        self.k = {**{"goals": 0.035, "sot": 0.05, "shots": 0.05, "corners": 0.04, "pxg": 0.05}, **(k or {})}
+        self.R = {s: OnlineRatings(self.k[s]) for s in STATS}
+        self.elo: dict[str, float] = {}
+        self.elo_season: dict[str, str] = {}
+        self.elo_members: dict[str, set] = defaultdict(set)
+        self.dates: dict[str, deque] = defaultdict(lambda: deque(maxlen=60))
+        self.luck: dict[str, deque] = defaultdict(lambda: deque(maxlen=10))
+        self.seen_league: dict[tuple, set] = defaultdict(set)
+        self.played: dict[tuple, int] = defaultdict(int)
+
+    def to_dict(self) -> dict:
+        """JSON-ready. Kept: the last 10 dates per team (rest days, matches in 14 days), the last two seasons per league."""
+        last: dict[str, list[str]] = {}
+        for lg, s in self.seen_league:
+            last[lg] = sorted({*last.get(lg, []), s})[-2:]
+        return {"k": self.k,
+                "R": {n: {"att": r.att, "dfn": r.dfn, "level": r.level, "home": r.home, "season": r.season,
+                          "members": {a: sorted(b) for a, b in r.members.items()}} for n, r in self.R.items()},
+                "elo": self.elo, "elo_season": self.elo_season, "elo_members": {a: sorted(b) for a, b in self.elo_members.items()},
+                "dates": {t: [str(pd.Timestamp(x).date()) for x in list(q)[-10:]] for t, q in self.dates.items() if q},
+                "luck": {t: list(q) for t, q in self.luck.items() if q},
+                "seen_league": [[lg, s, sorted(v)] for (lg, s), v in self.seen_league.items() if s in last[lg]],
+                "played": [[t, s, n] for (t, s), n in self.played.items() if any(s == x[-1] for x in last.values())]}
+
+    @classmethod
+    def from_dict(cls, x: dict) -> "FeatureState":
+        st = cls(x["k"])
+        for n, r in st.R.items():
+            q = x["R"][n]
+            r.att, r.dfn, r.level, r.home, r.season = (dict(q[c]) for c in ("att", "dfn", "level", "home", "season"))
+            r.members = defaultdict(set, {a: set(b) for a, b in q["members"].items()})
+        st.elo, st.elo_season = dict(x["elo"]), dict(x["elo_season"])
+        st.elo_members = defaultdict(set, {a: set(b) for a, b in x["elo_members"].items()})
+        for t, q in x["dates"].items():
+            st.dates[t].extend(pd.Timestamp(v) for v in q)
+        for t, q in x["luck"].items():
+            st.luck[t].extend(q)
+        for lg, s, v in x["seen_league"]:
+            st.seen_league[(lg, s)] = set(v)
+        for t, s, n in x["played"]:
+            st.played[(t, s)] = n
+        return st
+
+
+def add_features(df: pd.DataFrame, k: dict | None = None, state: FeatureState | None = None,
+                 coef: tuple[float, float] | None = None) -> pd.DataFrame:
+    """Adds pre-match features. All matches of a date are read before any of them updates the state.
+    state/coef: continue after a saved state with its pseudo-xG coefficients instead of starting from nothing."""
+    a, b = coef or pseudo_xg_coef(df)
     d = df.copy()
     d["hpxg"] = a * d["hst"] + b * (d["hs"] - d["hst"])
     d["apxg"] = a * d["ast"] + b * (d["as"] - d["ast"])
     cols = {"goals": ("hg", "ag"), "sot": ("hst", "ast"), "shots": ("hs", "as"), "corners": ("hc", "ac"),
             "pxg": ("hpxg", "apxg")}
-    R = {s: OnlineRatings(k[s]) for s in STATS}
-    elo: dict[str, float] = {}
-    elo_season: dict[str, str] = {}
-    elo_members: dict[str, set] = defaultdict(set)
-    dates: dict[str, deque] = defaultdict(lambda: deque(maxlen=60))
-    luck: dict[str, deque] = defaultdict(lambda: deque(maxlen=10))
-    seen_league: dict[tuple, set] = defaultdict(set)
-    played: dict[tuple, int] = defaultdict(int)
+    S = state or FeatureState(k)
+    R, elo, elo_season, elo_members = S.R, S.elo, S.elo_season, S.elo_members
+    dates, luck, seen_league, played = S.dates, S.luck, S.seen_league, S.played
     out = []
     for date, day in d.groupby("date", sort=True):
         rows = day.to_dict("records")

@@ -17,8 +17,9 @@ from ..probability_engine.monte_carlo import bankroll_paths, nearest_psd
 
 SIMS = 100_000
 SERIES = 100                 # number of equal bets in the large-loss simulation
-STATUS_TEXT = {"validated": "the model weight for this market is validated out of sample",
+STATUS_TEXT = {"validated": "the model beat the market in the locked test on future matches",
                "not_significant": "the model shows no significant information beyond the market for this kind of bet",
+               "backtest_only": "the model looked better than the market on old matches only; the locked test on future matches is not passed",
                "no_interval": "the evidence for this market has no confidence interval", "no_evidence": "this market was never tested out of sample"}
 WEIGHTS = {"model": 0.20, "strategy": 0.20, "conservative_ev": 0.20, "data": 0.12, "odds": 0.12, "correlation": 0.08, "sample": 0.08}
 TITLES = {"model": "Model quality", "strategy": "Validation of the strategy", "conservative_ev": "EV after corrections", "data": "Data quality",
@@ -104,7 +105,7 @@ def simulate(probs: list[float], odds: list[float], corr: np.ndarray | None = No
 # --------------------------------------------------------------------------------------------------- quality score
 def quality_score(legs: list, e: dict, deps: list[dict], paper_validated: bool) -> dict:
     worst = lambda f: min(f(c) for c in legs)
-    st = {"validated": 100, "not_significant": 0, "no_interval": 25, "no_evidence": 0}
+    st = {"validated": 100, "not_significant": 0, "backtest_only": 25, "no_interval": 25, "no_evidence": 0}
     n_ev = worst(lambda c: float((c.details or {}).get("evidence_n") or 0))
     known = [c for c in legs if _market(c).get("reference_prob") is not None]
     agree = [c for c in known if _market(c).get("ev_vs_reference", 0) > 0]

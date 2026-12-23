@@ -12,6 +12,7 @@ from app.data_collection import archive
 from app.db import utcnow
 from app.learning import paper
 from app.probability_engine.football import market_goals
+from app.research.holdout import evaluate as holdout
 from app.ticket_builder.check import check
 import test_quant_feed
 from test_quant_feed import NOW, THREE, _admiral, _market_event
@@ -113,6 +114,8 @@ def test_an_edge_is_proven_only_by_validated_paper_bets(db, monkeypatch):
     assert e["study"]["market_validated"] == 0 and e["study"]["proven_profit"] is False
     db.insert("model_versions", dict(sport="football", version="v9", created_at=utcnow(), status="active", metrics_json="{}", params_json="{}",
                                      validation_json=json.dumps({"status": "MARKET-VALIDATED"})))
+    assert dashboard.edge_status(db)["model_beats_market"] is False    # a stored status without the test on future matches does not count
+    monkeypatch.setattr(holdout, "proofs", lambda d, version: {"1X2": {"passed": True}} if version == "v9" else {})
     e = dashboard.edge_status(db)
     assert e["model_beats_market"] is True and e["proven"] is False    # a better forecast alone is not a proven profit
     real = paper.paper_stats

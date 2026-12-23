@@ -197,38 +197,53 @@ def fit_rho(lam, mu, hg, ag) -> float:
 ATT = ["goals", "sot", "pxg"]
 
 
+def dynamic_design(f: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Inputs of the expected-goals regression for the home side and for the away side."""
+    lh = {s: (f[f"{s}_tot"] + f[f"{s}_sup"] / 2).to_numpy() for s in ATT}
+    la = {s: (f[f"{s}_tot"] - f[f"{s}_sup"] / 2).to_numpy() for s in ATT}
+    e = f[["elo_margin", "elo_perf"]].to_numpy()
+    form = lambda a, b: f[[f"form_att_{a}", f"xform_att_{a}", f"form_def_{b}", f"xform_def_{b}"]].to_numpy()
+    hs = f[["has_shots"]].to_numpy()
+    H = np.hstack([np.stack([lh[s] for s in ATT], 1), e, form("h", "a"), hs, np.ones((len(f), 1))])
+    A = np.hstack([np.stack([la[s] for s in ATT], 1), -e, form("a", "h"), hs, np.zeros((len(f), 1))])
+    return H, A
+
+
+def poisson_rates(X: np.ndarray, m: dict) -> np.ndarray:
+    return np.exp((X - np.asarray(m["mean"])) / np.asarray(m["sd"]) @ np.asarray(m["coef"]) + m["intercept"])
+
+
+def fit_dynamic(H, A, hg, ag) -> dict:
+    """Ridge Poisson regression of the goals of both sides, and the low-score correction for its expected goals."""
+    from sklearn.linear_model import PoissonRegressor
+    X, g = np.vstack([H, A]), np.concatenate([hg, ag])
+    m, s = X.mean(0), X.std(0) + 1e-9
+    r = PoissonRegressor(alpha=1e-3, max_iter=500).fit((X - m) / s, g)
+    out = {"mean": m.tolist(), "sd": s.tolist(), "coef": r.coef_.tolist(), "intercept": float(r.intercept_)}
+    return {**out, "rho": fit_rho(poisson_rates(H, out), poisson_rates(A, out), hg, ag)}
+
+
 def dynamic_rates(f: pd.DataFrame, tests: list[str], plus: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
     """Expected goals from the online attack/defence ratings. plus=False: the goal ratings themselves. plus=True: a ridge
     Poisson regression of goals on the goal, shots-on-target and pseudo-xG ratings, Elo and opponent-adjusted form, refitted
     per season on earlier seasons. The home advantage is learned online per league inside the ratings."""
-    from sklearn.linear_model import PoissonRegressor
     seas = f["season"].to_numpy()
     hg, ag = f["hg"].to_numpy(dtype=float), f["ag"].to_numpy(dtype=float)
-    lh = {s: (f[f"{s}_tot"] + f[f"{s}_sup"] / 2).to_numpy() for s in ATT}
-    la = {s: (f[f"{s}_tot"] - f[f"{s}_sup"] / 2).to_numpy() for s in ATT}
-    lam, mu = np.exp(lh["goals"]) * rd.SCALES["goals"], np.exp(la["goals"]) * rd.SCALES["goals"]
+    lam = np.exp((f["goals_tot"] + f["goals_sup"] / 2).to_numpy()) * rd.SCALES["goals"]
+    mu = np.exp((f["goals_tot"] - f["goals_sup"] / 2).to_numpy()) * rd.SCALES["goals"]
     rho, info = np.full(len(f), np.nan), {}
     if plus:
-        e = f[["elo_margin", "elo_perf"]].to_numpy()
-        form = lambda a, b: f[[f"form_att_{a}", f"xform_att_{a}", f"form_def_{b}", f"xform_def_{b}"]].to_numpy()
-        hs = f[["has_shots"]].to_numpy()
-        H = np.hstack([np.stack([lh[s] for s in ATT], 1), e, form("h", "a"), hs, np.ones((len(f), 1))])
-        A = np.hstack([np.stack([la[s] for s in ATT], 1), -e, form("a", "h"), hs, np.zeros((len(f), 1))])
+        H, A = dynamic_design(f)
         lam, mu = np.full(len(f), np.nan), np.full(len(f), np.nan)
     for S in tests:
         te, tr = seas == S, seas < S
         if not te.any():
             continue
         if plus:
-            X, g = np.vstack([H[tr], A[tr]]), np.concatenate([hg[tr], ag[tr]])
-            m, s = X.mean(0), X.std(0) + 1e-9
-            r = PoissonRegressor(alpha=1e-3, max_iter=500).fit((X - m) / s, g)
-            pl = lambda Z: r.predict((Z - m) / s)
-            lam[te], mu[te] = pl(H[te]), pl(A[te])
-            tl, tm = pl(H[tr]), pl(A[tr])
+            m = fit_dynamic(H[tr], A[tr], hg[tr], ag[tr])
+            lam[te], mu[te], rho[te] = poisson_rates(H[te], m), poisson_rates(A[te], m), m["rho"]
         else:
-            tl, tm = lam[tr], mu[tr]
-        rho[te] = fit_rho(tl, tm, hg[tr], ag[tr])
+            rho[te] = fit_rho(lam[tr], mu[tr], hg[tr], ag[tr])
         info[S] = f"rho={rho[te][0]:+.3f}"
     return lam, mu, rho, info
 
@@ -294,24 +309,29 @@ def part_nomarket(d: pd.DataFrame, market: str, log=print) -> dict:
     return r
 
 
+def stack_weights(G: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """G: (models, matches, outcomes) log probabilities, all out-of-sample."""
+    n, ix = len(G), np.arange(len(y))
+
+    def f(w):
+        s = np.tensordot(w, G, 1)
+        s = s - s.max(1, keepdims=True)
+        p = np.exp(s) / np.exp(s).sum(1, keepdims=True)
+        g = np.array([-(G[k][ix, y] - (p * G[k]).sum(1)).mean() for k in range(n)])
+        return -np.log(p[ix, y]).mean() + 1e-3 * ((w - 1 / n) ** 2).sum(), g + 2e-3 * (w - 1 / n)
+    return minimize(f, np.full(n, 1 / n), jac=True, bounds=[(0, 2)] * n, method="L-BFGS-B").x
+
+
 def stack(G: np.ndarray, y, seas, tests, fallback) -> tuple[np.ndarray, dict]:
     """Weights of the base models' log probabilities, fitted on out-of-sample predictions of EARLIER test seasons only.
     Non-negative weights; the first test season uses the plain mean."""
     out, ch = fallback.copy(), {}
-    n = len(G)
     for i, S in enumerate(tests):
         tr, te = np.isin(seas, tests[:i]) & np.isfinite(G).all((0, 2)), seas == S
         if i == 0 or not te.any():
             ch[S] = "mean"
             continue
-
-        def f(w):
-            s = np.tensordot(w, G[:, tr], 1)
-            s = s - s.max(1, keepdims=True)
-            p = np.exp(s) / np.exp(s).sum(1, keepdims=True)
-            g = np.array([-(G[k][tr][np.arange(tr.sum()), y[tr]] - (p * G[k][tr]).sum(1)).mean() for k in range(n)])
-            return -np.log(p[np.arange(tr.sum()), y[tr]]).mean() + 1e-3 * ((w - 1 / n) ** 2).sum(), g + 2e-3 * (w - 1 / n)
-        w = minimize(f, np.full(n, 1 / n), jac=True, bounds=[(0, 2)] * n, method="L-BFGS-B").x
+        w = stack_weights(G[:, tr], y[tr])
         out[te] = rl._soft(np.tensordot(w, G[:, te], 1))
         ch[S] = [round(float(x), 2) for x in w]
     return out, ch

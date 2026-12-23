@@ -123,7 +123,7 @@ class WeightInfo:
     w: float           # model weight (point estimate x confidence / 100)
     w_lo: float        # lower 95% bound of the weight x confidence / 100 (0 unless validated)
     source: str
-    status: str        # validated | not_significant | no_interval | no_evidence
+    status: str        # validated | backtest_only | not_significant | no_interval | no_evidence
     w_hi: float = 0.0  # upper end of the weight range (95% bound when validated; the point weight otherwise)
 
     @property
@@ -136,7 +136,10 @@ def model_weight(settings: dict, evidence: dict | None, market: str, confidence:
     """Model weight for one market and line. Evidence is keyed per market and line (e.g. 'OU:2.5'):
     validating over 2.5 says nothing about over 3.5.
 
-    * validated: n >= MIN_EVIDENCE_N and the bootstrap 95% interval of w lies above zero;
+    * validated: n >= MIN_EVIDENCE_N, the bootstrap 95% interval of w lies above zero, AND this model version passed the locked
+      future holdout for this market (`holdout`, attached by research.holdout.evaluate.attach from the append-only results);
+    * backtest_only: the same backtest result without that proof. The history was looked at many times, so a good backtest alone
+      is a candidate for a test on new matches, not a reason to bet. The point weight is shown for research only;
     * not_significant: the interval includes zero -> the model gets weight 0 (a point estimate on noise
       would create fake edges);
     * no_interval: legacy evidence without a bootstrap interval -> not validated, point weight shown for
@@ -147,6 +150,10 @@ def model_weight(settings: dict, evidence: dict | None, market: str, confidence:
     if ev and ev.get("n", 0) >= MIN_EVIDENCE_N and ev.get("optimal_blend_weight") is not None:
         w_pt, n = float(ev["optimal_blend_weight"]), ev["n"]
         ci = ev.get("w_ci95")
+        proof = ev.get("holdout") or {}
+        if ev.get("significant") is True and ci and float(ci[0]) > 0 and proof.get("passed") is not True:
+            return WeightInfo(min(1.0, w_pt * scale), 0.0, f"walk-forward backtest (n={n}): w={w_pt:.2f}, 95% CI [{ci[0]:.2f}, "
+                              f"{ci[1]:.2f}], not confirmed on the locked future holdout", "backtest_only", min(1.0, w_pt * scale))
         if ev.get("significant") is True and ci and float(ci[0]) > 0:
             return WeightInfo(min(1.0, w_pt * scale), min(1.0, float(ci[0]) * scale),
                               f"walk-forward backtest (n={n}): w={w_pt:.2f}, 95% CI [{ci[0]:.2f}, {ci[1]:.2f}]",
@@ -336,6 +343,9 @@ def _evaluate_selection(event, o: OfferedOdd, market, line, fp: FairPrice, pred:
     if wi.status == "no_evidence":
         G.fail("model_validation", f"{UNVALIDATED_TAG}: market {ek} has no out-of-sample backtest evidence "
                                    f"(n>={MIN_EVIDENCE_N}).")
+    elif wi.status == "backtest_only":
+        G.fail("model_validation", f"{UNVALIDATED_TAG}: the backtest for {ek} looks better than the market, but this model version has not "
+                                   "passed the locked test on future matches.")
     elif wi.status == "no_interval":
         G.fail("model_validation", f"{UNVALIDATED_TAG}: backtest evidence for {ek} has no bootstrap interval; a "
                                    "point estimate of the model weight is not evidence.")

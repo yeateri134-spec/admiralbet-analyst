@@ -27,7 +27,8 @@ from app.value_detection import engine
 from app.value_detection.engine import evaluate_event, model_weight
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
-EV_SIG = {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.4, 0.8], "significant": True}
+# "holdout": what research/holdout attaches after a passed test on future matches (without it nothing is validated)
+EV_SIG = {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.4, 0.8], "significant": True, "holdout": {"passed": True}}
 EVIDENCE = {k: dict(EV_SIG) for k in ("1X2", "DC", "OU:2.5")}
 
 
@@ -119,6 +120,7 @@ def test_c2_gate_cannot_be_switched_off(db):
     ({"n": 5000, "optimal_blend_weight": 0.3, "w_ci95": [0.0, 0.6], "significant": False}, "not_significant"),
     ({"n": 5000, "optimal_blend_weight": 0.3}, "no_interval"),
     ({"n": 100, "optimal_blend_weight": 0.3, "w_ci95": [0.1, 0.5], "significant": True}, "no_evidence"),
+    ({"n": 5000, "optimal_blend_weight": 0.3, "w_ci95": [0.1, 0.5], "significant": True}, "backtest_only"),
 ])
 def test_c2_only_significant_evidence_validates(evid, status):
     wi = model_weight(dict(DEFAULT_SETTINGS), {"1X2": evid}, "1X2", 100.0)
@@ -130,7 +132,8 @@ def test_c2_only_significant_evidence_validates(evid, status):
 
 # ----------------------------------------------------------------------------- H10: conservative probability
 def test_h10_value_must_survive_the_lower_bound_of_the_weight():
-    weak = {"1X2": {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.01, 0.9], "significant": True}}
+    weak = {"1X2": {"n": 5000, "optimal_blend_weight": 0.6, "w_ci95": [0.01, 0.9], "significant": True,
+                    "holdout": {"passed": True}}}
     c = [c for c in evaluate_event(event(), O_1X2, pred(P_1X2), dict(DEFAULT_SETTINGS), evidence=weak, now=NOW)
          if c.selection == "1"][0]
     assert c.ev > DEFAULT_SETTINGS["filter.min_ev"]              # the point estimate looks like value ...

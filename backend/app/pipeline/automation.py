@@ -65,6 +65,10 @@ TASKS = {
     "research": Task("research", "Research Lab",
                      "Drift check of the active model, repeat of the market study on new matches, a candidate model for "
                      "comparison. Stores every result; never activates a model.", "none (local data only)", 1800),
+    "holdout": Task("holdout", "Locked test on future matches",
+                    "Collects finished matches of the 22 locked leagues once a week. On a checkpoint day it evaluates the locked models "
+                    "once and stores the result. Before that it shows only the number of matches.",
+                    "football-data.co.uk (22 season files a week; older seasons once, before the first checkpoint)", 2400),
     "daily_report": Task("daily_report", "Daily report",
                          "One report per day: analysis, TRACKED, PAPER and REAL kept separate, jobs, external calls.",
                          "none", 90),
@@ -73,6 +77,7 @@ TASKS = {
 
 FEED_CHECK_S = 20 * 60          # how often the feed task looks whether a refresh or a closing price is due
 DATA_REFRESH_S = 24 * 3600
+HOLDOUT_CHECK_S = 12 * 3600
 RESEARCH_CHECK_S = 6 * 3600     # how often the Research Lab looks whether an experiment is due
 
 
@@ -96,6 +101,8 @@ def interval_s(key: str, s: dict) -> float | None:
         return max(MIN_ODDS_WATCH_MINUTES, m) * 60 if m > 0 else None
     if key == "research":
         return RESEARCH_CHECK_S if int(s["automation.research_days"]) or int(s["automation.candidate_days"]) else None
+    if key == "holdout":
+        return HOLDOUT_CHECK_S if s["automation.holdout"] else None
     if key == "provider_health":
         h = int(s["automation.health_hours"])
         return h * 3600 if h > 0 else None
@@ -116,6 +123,8 @@ def schedule_text(key: str, s: dict) -> str:
         return "off"
     if key == "admiralbet_feed":
         return f"every {int(s['automation.feed_hours'])} h, plus closing prices"
+    if key == "holdout":
+        return "once a week"
     if key == "research":
         r, c = int(s["automation.research_days"]), int(s["automation.candidate_days"])
         return ", ".join(([f"every {r} days with new matches"] if r else []) + ([f"candidate model every {c} days"] if c else []))
@@ -132,6 +141,9 @@ def needed_calls(key: str, db: Database, s: dict) -> int:
     if key == "admiralbet_feed":
         from ..providers import admiralbet_feed
         return admiralbet_feed.refresh_cost(db, s) if admiralbet_feed.usable(db, s)[0] else 0
+    if key == "holdout":
+        from ..research.holdout import job
+        return job.needed_calls(db)
     if key == "provider_health":
         from ..providers import registry
         return sum(1 for k in registry.CHECKABLE if registry.configured_and_enabled(db, k))
@@ -162,6 +174,9 @@ def has_work(key: str, db: Database, s: dict) -> tuple[bool, str]:
         from ..research import lab
         exp, why = lab.due(db, s)
         return exp is not None, f"{lab.EXPERIMENTS[exp].title}: {why}" if exp else why
+    if key == "holdout":
+        from ..research.holdout import job
+        return job.due(db)
     if key == "daily_report":
         from ..learning.daily_report import get
         day = api_usage.today()
@@ -187,6 +202,8 @@ def job_fn(key: str, trigger: str, day: str | None = None) -> Callable:
         return tasks.provider_health_fn
     if key == "research":
         return tasks.research_fn(trigger)
+    if key == "holdout":
+        return tasks.holdout_fn
     if key == "daily_report":
         return tasks.daily_report_fn(day)
     raise KeyError(key)

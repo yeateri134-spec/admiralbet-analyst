@@ -34,6 +34,7 @@ from ..probability_engine.tennis.model import TennisModel
 from ..providers import api_football, the_odds_api
 from ..providers.base import ProviderError, QuotaExceeded
 from ..providers.provenance import latest, record
+from ..research.holdout import evaluate as holdout
 from ..research.studies import correlation_studies
 from ..risk_management.risk import RiskManager
 from ..ticket_builder.builder import EXPERIMENTAL_STAKE, NO_BET_MESSAGE, build_research_tickets, build_tickets, open_exposure
@@ -238,11 +239,11 @@ def _sport_agent(sport: str):
             offered = odds_quality.assess(ctx.db, ev, max_age_h=max_h, reference=consensus(ctx.db, ev["id"])).offered()
             if sport == "football":
                 pred = model.predict(mapping["league"], mapping["home"], mapping["away"], kickoff)
-                evidence = model.artifact.evidence
+                evidence = holdout.attach(ctx.db, ctx.get("model_versions").get("football"), model.artifact.evidence)
             elif sport == "tennis":
                 pred = model.predict(mapping.get("league"), mapping["home"], mapping["away"], kickoff,
                                      surface=mapping["surface"], best_of=mapping["best_of"])
-                evidence = models.get("tennis_evidence")
+                evidence = holdout.attach(ctx.db, None, models.get("tennis_evidence"))
             else:
                 lines = {"TOTAL": sorted({o.line for o in offered if o.market == "TOTAL"}),
                          "SPREAD": sorted({o.line for o in offered if o.market == "SPREAD"})}
@@ -268,7 +269,7 @@ for _sport, _title, _role in (
          "Experimental rating model. Never qualifies a bet until it has a walk-forward backtest.")):
     if _sport not in ACTIVE_SPORTS:
         continue
-    agent(name=f"{_sport}_intel", title=_title, role=_role, requires=("events", "models", "mapper"),
+    agent(name=f"{_sport}_intel", title=_title, role=_role, requires=("events", "models", "mapper", "model_versions"),
           provides=(f"preds:{_sport}", f"skipped:{_sport}"), timeout_s=300)(_sport_agent(_sport))
 
 

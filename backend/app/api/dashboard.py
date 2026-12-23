@@ -11,6 +11,7 @@ from ..db import Database
 from ..data_collection.archive import complete_market, consensus
 from ..intelligence import catalogue
 from ..learning.paper import CONSENSUS_PRICE, PREDICTED_CLOSE, paper_stats
+from ..learning.registry import shown_validation
 from ..learning.reports import INSUFFICIENT
 from ..providers import registry
 from ..research import lab
@@ -72,7 +73,7 @@ def edge_status(db: Database) -> dict:
     s = st.get("summary") or {}
     v = db.one("SELECT version, status, validation_json, created_at FROM model_versions WHERE sport='football' AND status='active' "
                "ORDER BY id DESC LIMIT 1")
-    val = (json.loads(v["validation_json"] or "{}") or {}).get("status") if v else None
+    val = shown_validation(db, v["version"], v["validation_json"])["status"] if v else None
     strategies = []
     for key, name in (("model_value", "Model strategy"), (CONSENSUS_PRICE, "Price above the market consensus"),
                       (PREDICTED_CLOSE, "Price above the expected closing price")):

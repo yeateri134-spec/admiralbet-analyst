@@ -36,7 +36,7 @@ export function Registry() {
   return (<>
     <div className="grid g4">
       <Tile label="Models tested" value={s.models_tested} hint={`${data.study.dataset.matches.toLocaleString()} matches, ${data.study.dataset.leagues} leagues`} />
-      <Tile label="Market-validated" value={s.market_validated} hint="better than the market in both phases and profitable" />
+      <Tile label="Market-validated" value={s.market_validated} hint="only the locked test on future matches can give this status" />
       <Tile label="Better forecast than the average price" value={s.better_forecast_than_market.length} hint="expected closing price only, by a very small amount" />
       <Tile label="Proven profit" value={s.proven_profit ? "yes" : "NO"} hint="so the correct answer stays NO BET" />
     </div>

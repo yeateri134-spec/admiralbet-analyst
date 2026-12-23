@@ -20,7 +20,7 @@ from ..db import get_db
 
 # results before settlement, settlement before the analysis, the analysis before the report, research last
 ORDER = ("provider_health", "fixtures", "admiralbet_feed", "data_refresh", "settlement", "analysis", "odds_watch",
-         "daily_report", "research")
+         "daily_report", "holdout", "research")
 MAX_SECONDS = 110 * 60            # Task Scheduler ends the process after two hours
 STOP_GRACE_S = 10.0
 KEEP_RUNS = 30

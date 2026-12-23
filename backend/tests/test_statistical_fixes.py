@@ -48,6 +48,9 @@ def test_model_weight_zero_when_not_significant():
     assert wi.w == 0.0 and wi.status == "not_significant" and not wi.validated and "includes 0" in wi.source
     evid["1X2"]["significant"] = True
     evid["1X2"]["w_ci95"] = [0.1, 0.5]
+    wi = model_weight(s, evid, "1X2", 100.0)                 # old matches alone: shown, never used for a value
+    assert wi.w == 0.3 and wi.w_lo == 0.0 and wi.status == "backtest_only" and not wi.validated
+    evid["1X2"]["holdout"] = {"passed": True}
     wi = model_weight(s, evid, "1X2", 100.0)
     assert wi.w == 0.3 and wi.w_lo == 0.1 and wi.validated
     # legacy evidence without a bootstrap interval is NOT validated (point estimate shown for research only)
