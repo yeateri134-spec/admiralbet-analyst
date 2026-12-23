@@ -120,7 +120,7 @@ Procena iz rasipanja u staroj studiji, za najstroži korak Holm korekcije:
 | Bez budućih informacija | datumi se proveravaju pri svakoj oceni; test menja buduće rezultate i traži isto predviđanje |
 | Pragovi se ne menjaju | SHA-256 protokola je upisan i u kod i u ovaj dokument |
 | Isti skup se ne koristi više puta | jedna ocena po kontrolnoj tački, zabranjena i u bazi |
-| Čuvaju se svi pokušaji | tabela `holdout_runs`, samo dodavanje |
+| Čuvaju se svi pokušaji | tabela `holdout_runs`, samo dodavanje; rezultat ostaje i kad se vrati stariji backup baze |
 | Promena modela = nova verzija | novi protokol sa novim imenom i novim mečevima |
 
 Pre svake ocene program ponovo izračuna predviđanja za izmišljene probne mečeve i uporedi ih sa zaključanim. Ako se kod ili biblioteka ponašaju drugačije, ocena se odbija.

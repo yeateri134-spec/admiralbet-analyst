@@ -21,15 +21,16 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
   kill switch, izvoze i AI sažetak.
 * **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
 * **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
-* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.1
+* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.2
   **nije spremna za produkciju**: nema fizičkog Windows testa ni potpisa, a nijedan model nema dokazanu prednost.
-* **Izveštaj za 0.5.0 i 0.5.1:** [FOOTBALL_QUANT_V0_5_REPORT.md](FOOTBALL_QUANT_V0_5_REPORT.md).
+* **Završni izveštaj za 0.5.2:** [ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md](ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md). Raniji, za 0.5.0 i 0.5.1:
+  [FOOTBALL_QUANT_V0_5_REPORT.md](FOOTBALL_QUANT_V0_5_REPORT.md).
 * **Raniji audit svih komponenti:** [ELITE_AUDIT_REPORT.md](ELITE_AUDIT_REPORT.md), sekcija 19.
 
 ## Razvoj
 
 ```bash
-cd backend && pip install -r requirements.txt && python -m pytest -q     # 459 testova
+cd backend && pip install -r requirements.txt && python -m pytest -q     # 625 testova
 cd ../frontend && npm ci && npm run build
 cd ../backend && python -m app.cli serve        # API + UI na http://127.0.0.1:8000 (bez desktop ljuske)
 cd ../desktop && npm ci && ABA_DEV_BACKEND="$(pwd)/../backend" npm run dev   # Tauri ljuska nad izvornim kodom
@@ -68,6 +69,11 @@ AUDIT_REPORT.md      audit pre ove faze razvoja i status nalaza
 ELITE_AUDIT_REPORT.md  audit faza 0–7, nalazi, ispravke i tabela pet kategorija
 FOOTBALL_QUANT_AUDIT.md      audit i unapred zapisan plan studije 0.5.0
 FOOTBALL_QUANT_V0_5_REPORT.md  završni izveštaj 0.5.0
+ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md  završni izveštaj 0.5.2
+V052_FORENSIC_AUDIT.md       nalazi V1–V23 i D1–D5, i kako je svaki ispravljen
+FUTURE_HOLDOUT_PROTOCOL.md   zaključan test na budućim mečevima
+H10_FORENSIC_ANALYSIS.md     zašto pravilo cene nije potvrđeno
+QUANT_RESEARCH_A_E.md        58 ogleda sa pojedinačnim podacima, i neuspeli
 tools/audit_phase7/  nezavisne skripte za statističku proveru (faza 7)
 ```
 
@@ -76,6 +82,8 @@ tools/audit_phase7/  nezavisne skripte za statističku proveru (faza 7)
 * **Nema dokazane prednosti.** Studija 0.5.0 (111.169 mečeva, 22 lige) ispitala je 63 modela. Nijedan nema dokazanu prednost koja
   donosi novac, i nijedan nije uključen u aktivni model. Modeli koji ne vide cenu lošiji su od tržišta.
 * **Cena jedne kladionice iznad ostatka tržišta** (0.5.1) donosila je dobit do 2019, a posle toga ne. Nije dokazana.
+* **58 novih ogleda** (0.5.2: snaga tima, xG, sastavi, raspored, tržište) nije našlo nijedan podatak koji dokazano popravlja cenu.
+* **Budući test** (0.5.2) počinje 24.12.2026, a prva ocena je u julu 2027. Do tada nijedan model ne može da bude MARKET-VALIDATED.
 * **Autopilot** (0.5.1) jednim dugmetom pokreće sve osim klađenja. AdmiralBet cene traže vaš besplatan OddsPapi ključ.
 * **Zato je uobičajen rezultat NO BET**, odnosno *NO QUALIFIED TICKET*.
 * **Očekivana zatvarajuća cena** je jedina dala malo bolju prognozu od cene pre meča. Koristi se samo za prikaz i papirnu strategiju.

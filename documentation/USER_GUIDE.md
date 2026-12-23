@@ -221,6 +221,9 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
   vraćanje dok neki posao radi (na primer pola minuta posle pokretanja, kada aplikacija sama traži mečeve): sačekaj
   nekoliko sekundi i klikni ponovo. Pre vraćanja se automatski pravi sigurnosna kopija trenutne baze, a posle vraćanja
   se primenjuju migracije. Vraćanje zamenjuje celu bazu, i audit log; samo vraćanje se upisuje u audit log.
+* **Šta vraćanje ne briše (0.5.2):** rezultat budućeg testa ostaje, da se isti test ne bi ocenjivao dvaput. Ako backup nema neke
+  papirne opklade, poruka kaže koliko ih fali, i isto piše na *Paper Trading*. Dok fale, evidencija ne može da prođe proveru. Vraća ih
+  sigurnosna kopija napravljena pre vraćanja.
 
 #### Ažuriranje (od 0.3.0)
 
