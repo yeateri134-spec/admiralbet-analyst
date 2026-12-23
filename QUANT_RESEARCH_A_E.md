@@ -97,6 +97,8 @@ Rezultati ostalih osobina su tada već bili objavljeni. D6 u njima nije bio, jer
 - **Više testova:** Holm preko cele grupe D, sada 16 testova umesto 14. Raniji redovi se ne menjaju.
 - **Kontrola:** ista osobina izmešana među mečevima iste sezone ne sme da prođe.
 
+**Izmena izvora, zapisana 23.12.2026. pre preuzimanja podataka.** Wikidata je odbijala sve zahteve sa servera na kom se radi (odgovor 429, i posle sat vremena), pa odatle nije pročitan nijedan podatak. Koristi se javni spisak stadiona sa www.doogal.co.uk. On pokriva samo Englesku i Škotsku, pa se D6 ispituje na 9 liga (E0–E3, EC, SC0–SC3), a ne na svih 22. Umesto pravila o više stadiona važi: jedan red spiska po klubu. Sve ostalo iz ove dopune ostaje isto.
+
 ## 3. Rezultati
 
 Pokrenuto 23.12.2026. na zapisanom protokolu, bez izmene posle gledanja rezultata. Broj je promena log loss-a po meču kad se osobina doda ceni: **negativan je bolje od tržišta**. „Prošlo” znači p < 0,05 posle Holm korekcije.
