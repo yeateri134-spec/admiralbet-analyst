@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from ..db import Database, utcnow
-from .reports import INSUFFICIENT
+from .reports import COUNTS, INSUFFICIENT
 
 DISCLAIMER = ("Read-only research report. The system never places bets. Past results, paper or real, do not "
               "guarantee future profit.")
@@ -56,7 +56,7 @@ def build(db: Database, day: str, now: datetime | None = None) -> dict:
     tracked = {"label": "TRACKED - the system's selections (last pre-match state), flat 1 unit, not money",
                "qualified_predictions": perf["qualified_predictions"], "settled": perf["settled_qualified"],
                "yield": perf.get("yield", INSUFFICIENT), "win_rate": perf.get("win_rate", INSUFFICIENT),
-               "settled_24h": db.one("SELECT COUNT(*) n FROM predictions WHERE qualified=1 AND settled_at >= ?",
+               "settled_24h": db.one(f"SELECT COUNT(*) n FROM predictions WHERE qualified=1 AND settled_at >= ? AND {COUNTS}",
                                      (since,))["n"]}
 
     ps = paper_stats(db)

@@ -23,7 +23,7 @@
   on 127.0.0.1 for that start only).
 
 .EXAMPLE
-  pwsh -File windows-qa.ps1 -Installer ".\AdmiralBet Analyst_0.5.1_x64-setup.exe" -ExpectedVersion 0.5.1
+  pwsh -File windows-qa.ps1 -Installer ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" -ExpectedVersion 0.5.2
 #>
 param(
   [Parameter(Mandatory = $true)] [string]$Installer,
@@ -96,7 +96,7 @@ try {
   try { Invoke-RestMethod "http://127.0.0.1:$($a.Port)/api/overview" | Out-Null } catch { $tokenRefused = ($_.Exception.Response.StatusCode.value__ -eq 403) }
   Assert "API refuses calls without the per-launch token" $tokenRefused
   $schema = Db-Query "SELECT MAX(version) FROM schema_version"
-  Assert "database migrated to the current schema" ([int]$schema -ge 11) "schema v$schema"
+  Assert "database migrated to the current schema" ([int]$schema -ge 15) "schema v$schema"
   if ($upgradeTested) {
     $n = Db-Query "SELECT COUNT(*) FROM settings WHERE key='qa.upgrade-marker'"
     Assert "upgrade kept the existing database (marker row present)" ($n -eq "1") "markers: $n"

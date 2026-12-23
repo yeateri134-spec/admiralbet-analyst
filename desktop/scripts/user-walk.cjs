@@ -206,6 +206,26 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
     const min = ((Date.parse(a.job.finished_at) - Date.parse(a.job.started_at)) / 60000).toFixed(1);
     return `${min} min; training ${tries}; ${a.steps.map((x) => `${x.title}: ${x.detail}`).join(" | ").slice(0, 600)}`;
   });
+  await step("the dashboard keeps real, manual, simulated, historical and unverified data apart", async () => {
+    await go("/");
+    for (const t of ["Real data", "Manual data", "Simulated data", "Historical data", "Unverified data", "What the app decided"])
+      await page.getByRole("heading", { name: new RegExp("^" + t) }).first().waitFor();
+    const n = await page.evaluate(async () => (await fetch("/api/overview", { headers: { "X-ABA-Token": window.__ABA_TOKEN__ } })).json());
+    const v = Object.fromEntries(n.football.numbers.groups.flatMap((g) => g.items.map((x) => [x.key, x])));
+    need(Object.values(v).every((x) => x.definition), "a number has no definition");
+    need(v.admiralbet_verified.value === 0 && v.admiralbet_manual.value === 0, "no AdmiralBet price was entered, but one is counted");
+    need(v.results.value > 0, "the downloaded results are not counted");
+    return `${v.matches.value} matches, ${v.reference.value} with reference odds, 0 with AdmiralBet prices, ${v.results.value} finished matches`;
+  });
+  await step("Price quality and the locked future test open", async () => {
+    await go("/market?tab=quality");
+    await page.getByText("AdmiralBet prices by data status").waitFor();
+    await go("/models?tab=future");
+    await page.getByText("Models under test").waitFor();
+    const h = await page.evaluate(async () => (await fetch("/api/holdout", { headers: { "X-ABA-Token": window.__ABA_TOKEN__ } })).json());
+    need(h.evaluated === 0 && h.verdicts.every((x) => x.status === "NOT MARKET-VALIDATED"), JSON.stringify(h.verdicts).slice(0, 200));
+    return `${h.hypotheses} hypotheses, 0 evaluated`;
+  });
   check("no page errors", res.errors.length === 0, res.errors.join(" | "));
   finish();
 })().catch((e) => { console.error(e); process.exit(1); });

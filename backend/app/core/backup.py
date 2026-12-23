@@ -12,6 +12,9 @@ the result of SQLite's integrity check on the copy, and the heads of the paper-t
 * restore: refused on a checksum mismatch, on a failed integrity check and on a backup from a NEWER schema than
   this app (a downgrade would lose data); a safety copy of the current database is taken first, and after the
   copy the migrations run, so an older backup is brought up to the current schema before the app uses it.
+  Two things survive every restore: the results of the test on future matches (a checkpoint is evaluated once, and an
+  older backup must not give a second try) and the list of paper bets the backup does not have. As long as such bets are
+  missing, the paper record is incomplete and cannot be validated; restoring the safety copy brings them back.
 
 What the paper chain head does and does not prove: it pins the paper ledger as it was at backup time. Someone
 who can rewrite the whole database AND its backups AND the manifests can still forge a consistent history; for
@@ -224,6 +227,47 @@ def verify_backup(conn: sqlite3.Connection, name: str) -> dict:
     return {"name": name, **check_backup(_resolve(conn, name))}
 
 
+KEEP_ROWS = {"holdout_runs": "1=1", "audit_log": "action IN ('backup.restore', 'backup.gap')"}
+
+
+def _rows(conn: sqlite3.Connection, sql: str) -> list[dict]:
+    try:
+        cur = conn.execute(sql)
+    except sqlite3.OperationalError:            # a database from before the table existed
+        return []
+    names = [c[0] for c in cur.description]
+    return [dict(zip(names, r)) for r in cur.fetchall()]
+
+
+def _paper(conn: sqlite3.Connection) -> list[dict]:
+    return _rows(conn, "SELECT hash, strategy, status FROM paper_bets ORDER BY id")
+
+
+def _keep_evidence(conn: sqlite3.Connection, kept: dict[str, list[dict]], paper: list[dict]) -> dict:
+    """Writes back what a restore must not erase and records the paper bets that are missing now."""
+    n = {}
+    for table, where in KEEP_ROWS.items():
+        def content(r):
+            return tuple((k, v) for k, v in sorted(r.items()) if k != "id")
+        have = {content(r) for r in _rows(conn, f"SELECT * FROM {table} WHERE {where}")}
+        n[table] = 0
+        for r in kept[table]:
+            if content(r) not in have:
+                r = {k: v for k, v in r.items() if k != "id"}
+                n[table] += conn.execute(f"INSERT OR IGNORE INTO {table} ({','.join(r)}) VALUES ({','.join('?' for _ in r)})",
+                                         tuple(r.values())).rowcount
+    have = {r["hash"] for r in _paper(conn)}
+    lost = [r for r in paper if r["hash"] not in have]
+    if lost:
+        conn.execute("INSERT INTO audit_log(created_at, action, reason, payload_json) VALUES (?,?,?,?)",
+                     (datetime.now(timezone.utc).isoformat(timespec="seconds"), "backup.gap", "the restored backup is older than these paper bets",
+                      json.dumps({"bets": [[r["hash"], r["strategy"]] for r in lost]})))
+    if conn.in_transaction:
+        conn.commit()
+    return {"holdout_results_kept": n["holdout_runs"], "paper_bets_missing": len(lost),
+            "paper_bets_missing_settled": sum(r["status"] != "open" for r in lost)}
+
+
 def restore_backup(conn: sqlite3.Connection, name: str) -> dict:
     from .migrations import LATEST, migrate
 
@@ -235,14 +279,16 @@ def restore_backup(conn: sqlite3.Connection, name: str) -> dict:
         raise ValueError(f"backup not restored: it is from a newer version of the app (schema "
                          f"{chk['schema_version']} > {LATEST}); restoring it here could lose data")
     safety = create_backup(conn, "pre-restore")
+    kept, paper = {t: _rows(conn, f"SELECT * FROM {t} WHERE {w} ORDER BY id") for t, w in KEEP_ROWS.items()}, _paper(conn)
     src = sqlite3.connect(str(src_path))
     try:
         src.backup(conn)
     finally:
         src.close()
     applied = migrate(conn)       # an older backup is brought up to the schema this app expects
+    evidence = _keep_evidence(conn, kept, paper)
     after = conn.execute("PRAGMA integrity_check").fetchone()[0]
-    return {"restored": name, "safety_backup": safety["name"], "backup_status": chk["status"],
+    return {**evidence, "restored": name, "safety_backup": safety["name"], "backup_status": chk["status"],
             "migrations_applied": applied, "integrity_after": after}
 
 

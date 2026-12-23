@@ -276,7 +276,14 @@ def checkpoint_sample(settled: list[dict]) -> tuple[list[dict], int | None, int 
     return sorted(first, key=lambda r: (r["start_time"], r.get("id") or 0)), reached, nxt
 
 
-def validation_status(settled: list[dict]) -> dict:
+def missing_bets(db: Database, strategy: str) -> int:
+    """Paper bets of this strategy that a restored backup did not have and that are still missing (core.backup)."""
+    gone = {h for r in db.query("SELECT payload_json FROM audit_log WHERE action='backup.gap'")
+            for h, s in json.loads(r["payload_json"])["bets"] if s == strategy}
+    return len(gone - {r["hash"] for r in db.query("SELECT hash FROM paper_bets")}) if gone else 0
+
+
+def validation_status(settled: list[dict], missing: int = 0) -> dict:
     """Minimum criteria of the master directive, at the last checkpoint reached. Returns NOT VALIDATED with every failed
     criterion, or PASSED MINIMUM CRITERIA (which is not a guarantee of future profit)."""
     total = len(settled)
@@ -290,6 +297,8 @@ def validation_status(settled: list[dict]) -> dict:
         checks.append({"criterion": name, "passed": bool(ok), "detail": detail})
 
     check("sample", n >= VALIDATION_MIN_BETS, f"{n} resolved paper bets (need >= {VALIDATION_MIN_BETS})")
+    check("complete_record", missing == 0, "no recorded bet is missing" if not missing else
+          f"{missing} bet(s) are missing since an older backup was restored; the safety copy made before that restore has them")
     if n == 0:
         return {"status": "NOT VALIDATED", "checks": checks, **look,
                 "failed": [c["criterion"] for c in checks if not c["passed"]]}
@@ -344,7 +353,7 @@ def strategy_validated(db: Database) -> bool:
                        (MODEL_VALUE,))
     if len(settled) < VALIDATION_MIN_BETS:
         return False
-    return validation_status(settled)["status"] != "NOT VALIDATED"
+    return validation_status(settled, missing_bets(db, MODEL_VALUE))["status"] != "NOT VALIDATED"
 
 
 AWAITING = "AWAITING VERIFIED RESULT"
@@ -367,7 +376,7 @@ def paper_stats(db: Database, start_bank: float = 100.0, strategy: str = MODEL_V
            "n_total": len(rows), "n_open": sum(r["status"] == "open" for r in rows), "n_settled": len(settled),
            "n_void": sum(r["status"] == "void" for r in rows), "chain": verify_chain(db),
            "min_for_stats": MIN_FOR_STATS, "min_for_claims": MIN_BETS_FOR_CLAIMS,
-           "validation": validation_status(settled), "stake_label": EXPERIMENTAL_STAKE}
+           "validation": validation_status(settled, missing := missing_bets(db, strategy)), "n_missing": missing, "stake_label": EXPERIMENTAL_STAKE}
     if out["validation"]["status"] != "NOT VALIDATED":
         out["stake_label"] = "Stake suggestions follow the risk settings; past paper results do not guarantee profit."
     if len(settled) < MIN_FOR_STATS:

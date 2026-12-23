@@ -50,7 +50,7 @@ export default function PaperTrading() {
         <Tile label="Kelly track bank" small={!enough} value={enough ? `${num(s.kelly.end_bank, 1)}u` : INSUFFICIENT}
           hint={enough ? `max drawdown ${pct(s.kelly.max_drawdown_pct)}` : undefined} />
         <Tile label="Ledger integrity" value={chain.ok ? <Badge kind="good">verified</Badge> : <Badge kind="bad">BROKEN</Badge>}
-          hint={chain.ok ? `${chain.n} records, hash chain intact` : `record ${chain.broken_at_id}: ${chain.reason}`} />
+          hint={chain.ok ? `${chain.n} records, hash chain intact${s.n_missing ? ` · ${s.n_missing} bet(s) missing since a restore` : ""}` : `record ${chain.broken_at_id}: ${chain.reason}`} />
         <Tile label="Brier score" small={!enough} value={enough ? num(s.calibration.brier, 4) : INSUFFICIENT} />
       </div>
       <div className="card" style={{ marginTop: 14 }}>

@@ -242,9 +242,15 @@ def system_selftest():
         n = len(catalogue()["sources"])
         assert n, "the catalogue of data sources is empty"
         assert closing_model.load() is not None, "the closing price model is missing or changed"
-        for k in ("football_quant", "market_residual", "tennis_features"):
+        for k in ("football_quant", "market_residual", "tennis_features", "experiments_ae"):
             assert lab.published(k), f"the published study {k} is missing"
-        return f"{n} data sources, closing price model {closing_model.load()['model']['version']}, 3 studies"
+        return f"{n} data sources, closing price model {closing_model.load()['model']['version']}, 4 studies"
+
+    def future_test():
+        # the locked files are complete and unchanged, and this computer gets the same predictions from them as on the day of the lock
+        from ..research.holdout import protocol
+        p = protocol.load()
+        return f"{p['name']} locked on {p['locked_on']}, largest difference {protocol.check_behaviour():.1e}"
 
     def first_page():
         o = overview()
@@ -252,6 +258,7 @@ def system_selftest():
 
     run("database", db_rw)
     run("data_files", data_files)
+    run("future_test", future_test)
     run("first_page", first_page)
     run("ai_client", ai_client)
     run("dixon_coles", dixon_coles)
@@ -306,8 +313,8 @@ def backups_restore(name: str):
     context.invalidate()
     if automation_mod.CURRENT is not None:
         automation_mod.CURRENT.reconfigure()    # the restored database carries its own automation settings
-    audit(db, "backup.restore", {k: r[k] for k in ("restored", "safety_backup", "backup_status",
-                                                "migrations_applied")})
+    audit(db, "backup.restore", {k: r[k] for k in ("restored", "safety_backup", "backup_status", "migrations_applied",
+                                                "holdout_results_kept", "paper_bets_missing", "paper_bets_missing_settled")})
     return r
 
 

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*", "claude/football-quant-*"]
+    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*", "claude/football-quant-*", "claude/quant-052-*"]
     paths-ignore: ["**.md"]        # a change of the documentation alone does not change the installer
 
 permissions:
@@ -86,7 +86,7 @@ jobs:
           if (-not $h) { Get-Content smoke-err.log; Stop-Process -Id $p.Id -Force; throw "frozen backend never became healthy" }
           $s = Invoke-RestMethod http://127.0.0.1:8765/api/system/selftest
           $s | ConvertTo-Json -Depth 6
-          foreach ($u in "overview","autopilot","intel/catalogue","feed","matches","providers","automation","lab","quant") {
+          foreach ($u in "overview","autopilot","intel/catalogue","feed","matches","providers","automation","lab","quant","holdout","experiments-ae","odds/quality","sources") {
             try { [void](Invoke-RestMethod "http://127.0.0.1:8765/api/$u") }
             catch { Get-Content smoke-err.log; Stop-Process -Id $p.Id -Force; throw "GET /api/$u failed: $_" }
           }
@@ -105,13 +105,13 @@ jobs:
           npm ci
           npx tauri build --bundles nsis
 
-      - name: Fetch the previous installer (0.4.0) for the upgrade test
+      - name: Fetch the previous installer (0.5.1) for the upgrade test
         id: prev
         continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_RUN_ID: "51032034084"   # run that built AdmiralBet Analyst 0.4.0 (branch claude/quant-engine-*)
+          PREVIOUS_RUN_ID: "51085926645"   # run that built AdmiralBet Analyst 0.5.1 (branch claude/football-quant-*)
         run: |
           gh run download $env:PREVIOUS_RUN_ID --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D "$env:RUNNER_TEMP\prev"
           $prev = Get-ChildItem "$env:RUNNER_TEMP\prev\*.exe" | Select-Object -First 1

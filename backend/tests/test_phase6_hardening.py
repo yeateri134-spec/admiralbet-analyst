@@ -191,7 +191,8 @@ def test_no_job_can_start_between_the_check_and_the_restore(client, monkeypatch)
 
     def restore(conn, n):
         seen.append(conn.execute("SELECT COUNT(*) FROM jobs WHERE kind='late'").fetchone()[0])
-        return {"restored": n, "safety_backup": "x", "backup_status": "ok", "migrations_applied": []}
+        return {"restored": n, "safety_backup": "x", "backup_status": "ok", "migrations_applied": [], "holdout_results_kept": 0,
+                "paper_bets_missing": 0, "paper_bets_missing_settled": 0}
 
     monkeypatch.setattr(db, "query", query)
     monkeypatch.setattr(backup, "restore_backup", restore)

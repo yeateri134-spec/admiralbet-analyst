@@ -142,9 +142,10 @@ function SystemPanel() {
               if (!window.confirm(`Restore ${b.name}? The file is verified first; the current database is backed up, then replaced.`)) return;
               const r = await post(`/system/backups/${encodeURIComponent(b.name)}/restore`); reloadBackups(); refreshAll();
               alertOk(`Restored ${b.name} (${r.backup_status}). Safety copy of the previous database: ${r.safety_backup}.` +
-                (r.migrations_applied?.length ? ` Upgraded to the current schema (migrations ${r.migrations_applied.join(", ")}).` : ""));
+                (r.migrations_applied?.length ? ` Upgraded to the current schema (migrations ${r.migrations_applied.join(", ")}).` : "") +
+                (r.paper_bets_missing ? ` ${r.paper_bets_missing} paper bet(s) made after this backup are missing now, so the paper record cannot be validated. They are in the safety copy.` : ""));
             })}>Restore</button></td></tr>))}</tbody></table>)}
-      <div className="tiny muted" style={{ marginTop: 6 }}>Each backup records its SHA-256 and the paper-ledger chain head when it is made; Verify re-hashes the file and runs SQLite's integrity check. A restore is refused for a damaged or changed file and for a backup from a newer app version. Restoring replaces everything, including the audit log and the paper ledger, with the backup's state.</div>
+      <div className="tiny muted" style={{ marginTop: 6 }}>Each backup records its SHA-256 and the paper-ledger chain head when it is made; Verify re-hashes the file and runs SQLite's integrity check. A restore is refused for a damaged or changed file and for a backup from a newer app version. Restoring replaces everything, including the audit log and the paper ledger, with the backup's state. Only two things stay: the results of the test on future matches, and a note of the paper bets the backup does not have.</div>
     </Section>
   );
 }
