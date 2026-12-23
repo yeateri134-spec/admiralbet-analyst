@@ -8,7 +8,7 @@ ili ospori na mečevima koji još nisu odigrani.
 
 | Pitanje | Stanje |
 |---|---|
-| Implementirano | faze 1–9 iz direktive; izuzeci su u tački 11 |
+| Implementirano | faze 1–9 iz direktive; izuzeci su u tački 11, stavke 1, 2, 7 i 8 |
 | Pokriveno testovima | 625 automatskih testova, od toga 147 novih |
 | Provereno stvarnim podacima | istraživanje na 111.169 mečeva, preuzimanje i analiza sa football-data.co.uk |
 | Provereno samo simulacijom | svaki put kojim AdmiralBet kvota ulazi u aplikaciju, i sva tri konektora sa ključem |
@@ -177,7 +177,8 @@ Testovi koji namerno pokušavaju da prekrše pravilo:
 5. **Ručno unetu cenu** aplikacija ne može da uporedi sa sajtom. Samo nalazi protivrečnosti.
 6. **Vreme cena** iz football-data.co.uk se ne zna tačno, samo vreme objave fajla.
 7. **Povrede i sastavi** nemaju automatski izvor bez vašeg API-Football ključa.
-8. **Putovanje (D6)** nije ispitano: nema koordinata stadiona u podacima koje aplikacija koristi.
+8. **Putovanje (D6)** nije ispitano, jer nema koordinata stadiona. Wikidata je odbijala zahteve, a drugi sajt ima zaštitu od automatskog čitanja koju ne zaobilazimo.
+   Nisu ispitani ni xG bez penala, velike šanse, prekidi (osim preko kornera), povrede sa datumom i prve objavljene kvote: nema izvora.
 9. **Instaler nije potpisan** i nije proban na fizičkom računaru, samo na virtuelnom Windows-u.
 10. **Licenca podataka** dozvoljava samo privatnu upotrebu.
 
