@@ -84,6 +84,19 @@ Do ovog trenutka proveren je samo sadržaj osobina (broj mečeva, prosek, rasipa
 - D5 koristi samo već odigran evropski meč. Naredni evropski meč je izostavljen, jer raspored u skupu nije sačuvan kakav je bio tog dana.
 - Suspenzija znači crveni karton ili dva žuta na prošlom ligaškom meču. Zabrane zbog zbira žutih kartona nisu obuhvaćene.
 
+## 2b. Druga dopuna protokola: D6 putovanje, zapisana 23.12.2026. pre preuzimanja podataka
+
+Rezultati ostalih osobina su tada već bili objavljeni. D6 u njima nije bio, jer nije bilo koordinata stadiona. Sva pravila iz odeljaka 1 i 2 važe i ovde, uz sledeće:
+
+- **Podatak:** koordinate domaćeg stadiona kluba sa Wikidata (licenca CC0). Stadion se ne traži na osnovu rezultata ili kvota.
+- **Osobina:** jedan broj, `log(1 + km)`, gde je km vazdušna udaljenost od stadiona gosta do stadiona domaćina. Drugi oblici (kilometri bez logaritma, granice, posebne lige) se neće isprobavati.
+- **Hipoteza:** što je put gosta duži, to je domaćin jači nego što cena kaže. Test je isti kao za ostale osobine i prihvata oba smera.
+- **Spajanje klubova:** po imenu, u okviru zemlje. Ime koje se ne spoji jednoznačno ostaje bez podatka. Spajanje se pregleda ručno **pre** poređenja sa ishodima i posle toga se ne menja.
+- **Više stadiona:** uzima se onaj bez datuma završetka; ako ih ostane više, najnoviji. Klub koji se selio ima sadašnju adresu i za ranije sezone. Selidbe su najčešće u istom gradu.
+- **Faze:** otkrivanje 2014/15–2020/21, potvrda 2021/22–2026/27, sve lige koje imaju podatak. Tržišta: 1X2 i 2,5 gola. Cena: prosečna cena pre meča.
+- **Više testova:** Holm preko cele grupe D, sada 16 testova umesto 14. Raniji redovi se ne menjaju.
+- **Kontrola:** ista osobina izmešana među mečevima iste sezone ne sme da prođe.
+
 ## 3. Rezultati
 
 Pokrenuto 23.12.2026. na zapisanom protokolu, bez izmene posle gledanja rezultata. Broj je promena log loss-a po meču kad se osobina doda ceni: **negativan je bolje od tržišta**. „Prošlo” znači p < 0,05 posle Holm korekcije.
