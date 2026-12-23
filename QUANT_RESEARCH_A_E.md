@@ -68,3 +68,18 @@
 | E1 početne kvote | izvor daje jednu cenu pre meča i zatvarajuću, a ne prvu objavljenu |
 
 Rezultati se dodaju ispod posle pokretanja. Ovaj deo se posle toga ne menja.
+
+## 2. Dopuna protokola, zapisana 23.12.2026. posle pisanja koda, a pre pokretanja
+
+Do ovog trenutka proveren je samo sadržaj osobina (broj mečeva, prosek, rasipanje). Nijedna osobina nije upoređena sa ishodima.
+
+- Kod je `app/research/quant/experiments.py` i `lineup_features.py`, testovi su `tests/test_quant_experiments.py`.
+- Osobina ulazi kao razlika domaćin–gost i kao zbir. Izuzeci su A3 (jedan broj), A6 (dve razlike i dva zbira) i osobine E (po ishodu).
+- Zatvarajuća cena za više/manje postoji tek od 2019/20. C1, C4, C5 i C6 na tom tržištu zato imaju **samo fazu potvrde** i ne mogu da prođu. Poredi se sa prosečnom zatvarajućom cenom.
+- Osobine koje koriste Pinnacle cenu imaju potvrdu do 2024/25.
+- C i D imaju podatke do 2025/26, jer se otvoreni skup više ne osvežava.
+- E3 su dva testa (Bet365 prema proseku, Pinnacle prema proseku). Bootstrap ima 4.000 ponavljanja.
+- „Najmanja razlika koju test može da otkrije” je računata za prvi Holm korak i za slučaj da je jačina osobine tačno poznata. Stvarna granica je zato nešto viša.
+- B2 je samo opisno: učenje do 31.10.2026, provera od 01.11.2026. Nema druge sezone, pa ne može da prođe.
+- D5 koristi samo već odigran evropski meč. Naredni evropski meč je izostavljen, jer raspored u skupu nije sačuvan kakav je bio tog dana.
+- Suspenzija znači crveni karton ili dva žuta na prošlom ligaškom meču. Zabrane zbog zbira žutih kartona nisu obuhvaćene.
