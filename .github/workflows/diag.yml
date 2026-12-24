@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         code: [old, new]
-        n: [1, 2, 3, 4, 5, 6]
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,9 +41,3 @@ jobs:
           npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
           $i = Get-ChildItem setup/*.exe | Select-Object -First 1
           ./diag/app.ps1 -Installer $i.FullName -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -Backend "$PWD\backend\dist\aba-backend"
-      - if: matrix.code == 'new' && matrix.n <= 2
-        shell: pwsh
-        run: |
-          $p = 1..3 | ForEach-Object { Start-Process python -ArgumentList "diag\early.py","83$_$_","150" -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\o$_.txt" -RedirectStandardError "$env:RUNNER_TEMP\e$_.txt" }
-          $p | Wait-Process -Timeout 230 -ErrorAction SilentlyContinue
-          1..3 | ForEach-Object { Get-Content "$env:RUNNER_TEMP\o$_.txt","$env:RUNNER_TEMP\e$_.txt" | ForEach-Object { "DIAG early $_" } }
