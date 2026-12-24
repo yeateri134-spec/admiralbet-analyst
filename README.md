@@ -17,11 +17,13 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
 * **Instalacija:** [documentation/INSTALL.md](documentation/INSTALL.md). Instaler pravi GitHub Actions
   (`.github/workflows/desktop-windows.yml`): testovi → PyInstaller backend → NSIS instaler → tiha instalacija i
   provera pokretanja na Windows-u → artifact **AdmiralBet-Analyst-Windows-installer** sa SHA-256.
+* **Preuzimanje i ažuriranje:** [strana izdanja](https://github.com/yeateri134-spec/admiralbet-analyst/releases/latest). Od 0.5.3
+  aplikacija sama nalazi novu verziju i instalira je posle klika.
 * **Korišćenje:** [documentation/USER_GUIDE.md](documentation/USER_GUIDE.md) opisuje 12 fudbalskih strana, RUN FULL AI ANALYSIS,
   kill switch, izvoze i AI sažetak.
 * **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
 * **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
-* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.2
+* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.3
   **nije spremna za produkciju**: nema fizičkog Windows testa ni potpisa, a nijedan model nema dokazanu prednost.
 * **Završni izveštaj za 0.5.2:** [ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md](ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md). Raniji, za 0.5.0 i 0.5.1:
   [FOOTBALL_QUANT_V0_5_REPORT.md](FOOTBALL_QUANT_V0_5_REPORT.md).
@@ -30,7 +32,7 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
 ## Razvoj
 
 ```bash
-cd backend && pip install -r requirements.txt && python -m pytest -q     # 625 testova
+cd backend && pip install -r requirements.txt && python -m pytest -q     # 632 testa
 cd ../frontend && npm ci && npm run build
 cd ../backend && python -m app.cli serve        # API + UI na http://127.0.0.1:8000 (bez desktop ljuske)
 cd ../desktop && npm ci && ABA_DEV_BACKEND="$(pwd)/../backend" npm run dev   # Tauri ljuska nad izvornim kodom

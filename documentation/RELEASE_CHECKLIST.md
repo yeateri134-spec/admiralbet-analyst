@@ -1,11 +1,11 @@
-# Release checklist — AdmiralBet Analyst 0.5.2
+# Release checklist — AdmiralBet Analyst 0.5.3
 
-Stanje 23.12.2026, grana `claude/quant-052-1798024611`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
-menjani; ono što je novo označeno je sa **0.4.0**, **0.5.0**, **0.5.1** ili **0.5.2**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
+Stanje 24.12.2026, grana `claude/updates-053-1798107859`; izdanje ide sa grane `claude/release-0.5.3`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
+menjani; ono što je novo označeno je sa **0.4.0**, **0.5.0**, **0.5.1**, **0.5.2** ili **0.5.3**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
 
 Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
 
-**Zaključak: 0.5.2 nije spremna za produkciju i ne izdaje se kao takva.** Šta tačno fali piše u sekciji 6. Čak i
+**Zaključak: 0.5.3 nije spremna za produkciju i ne izdaje se kao takva.** Javno izdanje na GitHub-u služi vlasniku za instalaciju i ažuriranje. Šta tačno fali piše u sekciji 6. Čak i
 kada softverski deo bude spreman, sistem ostaje alat za istraživanje čiji je ispravan izlaz danas **NO BET**: nijedan
 model nema dokazanu prednost nad tržištem.
 
@@ -67,7 +67,7 @@ model nema dokazanu prednost nad tržištem.
 | Stavka | Status | Dokaz ili razlog |
 |---|---|---|
 | Potpis instalera (Authenticode) | ❌ 🔒 | nema sertifikata; SmartScreen upozorava. Korisnik proverava SHA-256 (INSTALL.md) |
-| Potpisana ažuriranja (Tauri updater) | ❌ 🔒 | nema ključa za potpis; ažuriranje je ručno i proverljivo (*Settings → Check for updates* daje samo link) |
+| Potpisana ažuriranja (Tauri updater), **0.5.3** | ⚠️ | ugrađeno; pravila su u `backend/tests/test_updates.py`, a pravo ažuriranje na Windows-u proverava `desktop/scripts/windows-update-test.ps1`. Izdanje se objavljuje samo ako taj test prođe |
 | WebView2 | ✅ | na mašini sa koje je WebView2 prethodno uklonjen, instaler ga je sam dodao (158 uklonjen → 159 instaliran; TESTING_REPORT 0g) |
 | Čista instalacija | ✅ | nova virtuelna mašina, čarobnjak prođen klikanjem, pokretanje iz Start menija (TESTING_REPORT 0g) |
 | Nadogradnja | ✅ | CI: 0.5.1 → 0.5.2, baza v12 → v15, probni red sačuvan. Ranije: 0.4.0 → 0.5.1, baza v11 → v12, probni red sačuvan. Ranije: 0.3.0 → 0.4.0, baza v10 → v11, probni red sačuvan, stari paketi uklonjeni. Ranije: 0.2.0 → 0.3.0 |
@@ -85,20 +85,19 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Napomena |
 |---|---|---|
-| Verzija | ✅ 0.5.2 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
-| Instaler i SHA-256 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 51339416787; SHA-256 `d5355af57d5b7126c9302daedb41f8eb8915ca7174507efe45f4cd105d3a77e8` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
-| GitHub Release | ❌ 🔒 | nije napravljen. Workflow na tag `v*` pravi samo nacrt (draft). Traži potvrdu vlasnika |
-| Beleške izdanja | ⚠️ | sadržaj postoji (ELITE_AUDIT_REPORT, KNOWN_LIMITATIONS); posebne beleške se pišu kada vlasnik odluči o izdanju |
+| Verzija | ✅ 0.5.3 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
+| Instaler i SHA-256, 0.5.2 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 51339416787; SHA-256 `d5355af57d5b7126c9302daedb41f8eb8915ca7174507efe45f4cd105d3a77e8` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
+| GitHub Release, **0.5.3** | ⚠️ | vlasnik je odobrio javno objavljivanje 24.12.2026. Pravi ga posao `publish`, tek posle svih Windows testova |
+| Beleške izdanja | ✅ | `desktop/release-notes/0.5.3.txt`; vide se na strani izdanja i u samoj aplikaciji |
 
 ## 6. Šta blokira „spremno za produkciju“
 
 1. **Fizički Windows test** na računaru sa Windows 10/11 (posebno: obaveštenje na ekranu). Ostali koraci prolaze na čistoj
    virtuelnoj mašini (TESTING_REPORT 0g).
 2. **Potpis instalera** (sertifikat za potpisivanje koda). Odluka vlasnika; sertifikat se plaća.
-3. **Potpisana ažuriranja** (ključ za Tauri updater). Odluka vlasnika; bez toga ažuriranje ostaje ručno.
-4. **Statistička validacija**: stvarne AdmiralBet kvote kroz ručni uvoz, pa najmanje 500 rešenih paper opklada sa
+3. **Statistička validacija**: stvarne AdmiralBet kvote kroz ručni uvoz, pa najmanje 500 rešenih paper opklada sa
    pozitivnim CLV-om, yield CI iznad 0 i tržišnim benchmarkom. Do tada je status NOT VALIDATED i izlaz NO BET.
-5. **AdmiralBet kvote automatski**: OddsPapi prema dokumentaciji ima `admiralbet.rs`, ali to nije potvrđeno pravim ključem.
+4. **AdmiralBet kvote automatski**: OddsPapi prema dokumentaciji ima `admiralbet.rs`, ali to nije potvrđeno pravim ključem.
    Besplatan nalog otvara vlasnik; test se pokreće na strani *Data Providers*.
 6. **Ostali provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Nalog
    otvara vlasnik; plaćeni planovi traže njegovu potvrdu. Aplikacija radi i bez njih.

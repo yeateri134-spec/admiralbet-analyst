@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 23.12.2026, verzija 0.5.2)
+# Poznata ograničenja (stanje 24.12.2026, verzija 0.5.3)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -187,10 +187,13 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 
 18. **Instaler nije potpisan** (nema Authenticode sertifikata). Windows SmartScreen upozorava pri instalaciji.
     Proverite SHA-256 sumu (INSTALL.md). Potpisivanje traži sertifikat koji vlasnik projekta mora da obezbedi.
-19. **Nema automatskog ažuriranja.** Strategija je ručna i proverljiva: *Settings → Check for updates* nudi samo link
-    na stranu izdanja ovog repozitorijuma, sa imenima i veličinama fajlova i uputstvom (preuzmi, proveri SHA-256,
-    instaliraj preko postojeće; podaci ostaju, a pre migracije se pravi backup). Tauri updater nije uključen jer traži
-    ključ za potpisivanje ažuriranja (odluka vlasnika).
+19. **Ažuriranje (od 0.5.3).** Aplikacija sama nalazi novu verziju i instalira je posle klika (INSTALL.md, tačka 7). Ograničenja:
+    * Verzije pre 0.5.3 to nemaju, pa se 0.5.3 instalira ručno.
+    * Potpis ažuriranja dokazuje da je fajl iz ovog projekta. Nije isto što i Windows sertifikat (stavka 18), pa SmartScreen i dalje
+      upozorava kad se instaler ručno preuzme.
+    * Ako se izgubi ključ za potpis, instalirane aplikacije ne mogu da prihvate novu verziju i sledeća se instalira ručno.
+    * Povratka na stariju verziju iz aplikacije nema. Baza iz novije verzije sa novijom šemom ne može da se koristi u starijoj.
+    * Radi samo na Windows-u.
 20. **Fizičko testiranje na Windows računaru nije urađeno.** Windows build se proverava samo u CI-ju (GitHub Actions,
     `windows-latest`) skriptom `desktop/scripts/windows-qa.ps1`, posle svakog build-a (rezultati: TESTING_REPORT): nadogradnja
     sa prethodne verzije, instalacija, WebView2 smoke test instalirane aplikacije (sve strane, CSP, token, ACL), zatvaranje,
