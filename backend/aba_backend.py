@@ -54,9 +54,11 @@ def main(argv=None) -> int:
 
     import faulthandler, app.core.backup as bk
     real = bk.create_backup
+    os.makedirs(data / "logs", exist_ok=True)
+    dump = open(data / "logs" / "diag.txt", "a", buffering=1, encoding="utf-8")
 
     def watched(conn, reason="manual"):
-        faulthandler.dump_traceback_later(4, repeat=True, file=sys.stderr)      # a C thread: works while the GIL is held
+        faulthandler.dump_traceback_later(4, repeat=True, file=dump)      # a C thread: works while the GIL is held
         try:
             return real(conn, reason)
         finally:
