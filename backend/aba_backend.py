@@ -52,6 +52,17 @@ def main(argv=None) -> int:
 
     from app.api.main import app  # imported after env is set: CONFIG reads it at import time
 
+    import faulthandler, app.core.backup as bk
+    real = bk.create_backup
+
+    def watched(conn, reason="manual"):
+        faulthandler.dump_traceback_later(4, repeat=True, file=sys.stderr)      # a C thread: works while the GIL is held
+        try:
+            return real(conn, reason)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+    bk.create_backup = watched
+
     config = uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning", access_log=False)
     server = uvicorn.Server(config)
 
