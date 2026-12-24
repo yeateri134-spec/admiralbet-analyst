@@ -1,0 +1,20 @@
+name: Backup diagnosis (temporary)
+on:
+  push:
+    branches: ["claude/diag-*"]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -q -r backend/requirements.txt
+      - shell: pwsh
+        run: ./diag/run.ps1
