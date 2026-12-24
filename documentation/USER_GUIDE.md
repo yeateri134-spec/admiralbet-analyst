@@ -156,7 +156,8 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
   * **Schedule**: devet zadataka.
     * *Match discovery* (na 6 h): sledeće kolo i cene drugih kladionica za poređenje, sa football-data.co.uk.
     * *AdmiralBet prices* (na 8 h i pred početak mečeva sa otvorenom paper opkladom): samo sa vašim OddsPapi ključem i
-      posle uspešnog testa na strani *Data Providers*.
+      posle uspešnog testa na strani *Data Providers*. Ako se čita više kladionica, razmak je duži jer se mesečna kvota deli
+      ravnomerno; na strani *Data Providers* piše **Next automatic refresh**.
     * *Results and statistics* (na 24 h): rezultati iz kojih fudbalski model uči.
     * *Analysis* (na 4 h, samo ako se nešto promenilo).
     * *Results and settlement* (na 6 h; preuzima rezultate samo kad neki meč čeka rešenje).

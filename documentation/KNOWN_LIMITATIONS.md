@@ -1,4 +1,4 @@
-# Poznata ograničenja (stanje 24.12.2026, verzija 0.5.3)
+# Poznata ograničenja (stanje 24.12.2026, verzija 0.5.4)
 
 Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno u aplikaciji.
 
@@ -48,15 +48,17 @@ Ovaj spisak je deo isporuke. Ništa sa ovog spiska nije prikazano kao završeno 
 
 ## Podaci i izvori
 
-4. **Automatske AdmiralBet kvote još nisu potvrđene.** Konektor za OddsPapi postoji i testiran je simuliranim
-   odgovorima, ali nikad sa pravim ključem. Dok test ugovora ne prođe sa vašim ključem, aplikacija piše
-   `ADMIRALBET AUTOMATED FEED UNAVAILABLE` i kvote se unose ručno.
+4. **Automatske AdmiralBet kvote su potvrđene jednom, ne i kroz duži rad.** 24.12.2026. test ugovora je prošao sa pravim ključem i vlasnik je
+   uporedio uzorak sa sajtom. Nije provereno kako se izvor ponaša danima, ni čitanje drugih kladionica pravim ključem (ono je testirano
+   simuliranim odgovorima). Na novoj instalaciji piše `ADMIRALBET AUTOMATED FEED UNAVAILABLE` dok test ne prođe sa njenim ključem.
    * Spisak u dokumentaciji izvora nije dokaz. I kad test prođe, samo vi možete uporediti uzorak sa sajtom.
    * Uvoz proverava zbir kvota, nemoguće kvote, konflikte i duplikate. Pogrešno prepisana kvota koja izgleda verovatno
      (npr. 2.10 umesto 2.01) ne može se otkriti bez drugog izvora.
    * Sajt admiralbet.rs se ne čita: uslovi zabranjuju automatizovane alate.
 5. **Besplatna kvota je mala.** 250 zahteva mesečno je oko 8 dnevno: dovoljno za nekoliko osvežavanja dnevno i cene pred
    početak mečeva sa otvorenom papirnom opkladom, ne i za praćenje svakog pomaka. Pomaci između dva čitanja se ne vide.
+   * Sa četiri druge kladionice i osam liga osvežavanje je moguće oko svakih 37 sati. Između dva osvežavanja AdmiralBet cene zastare i
+     tada ne učestvuju u predlozima ni u papirnim opkladama.
 5a. **Automatski se nalaze samo fudbalski mečevi**, i to kad football-data.co.uk objavi kolo (oko dva puta nedeljno).
    Drugi sportovi se od 0.5.0 ne analiziraju.
 5b. **Konsenzus drugih kladionica može biti star nekoliko dana**, jer potiče iz tog fajla. Vreme cene piše uz njega.

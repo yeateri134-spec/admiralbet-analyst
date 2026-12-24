@@ -20,7 +20,7 @@ Instaler pravi GitHub Actions na Windows mašini, posle testova. Nijedan instale
 2. U delu **Assets** preuzmite `AdmiralBet-Analyst_<verzija>_x64-setup.exe`.
 3. (Preporučeno) Proverite kontrolnu sumu u PowerShell-u:
    ```powershell
-   (Get-FileHash ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash ".\AdmiralBet-Analyst_0.5.4_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
    ```
    Rezultat mora biti isti kao SHA-256 na strani izdanja i u `.sha256` fajlu.
 
@@ -29,7 +29,7 @@ ostaje u **Actions** → **Desktop installer (Windows)** → **Artifacts**; on n
 
 ## 3. Instalacija
 
-1. Pokrenite `AdmiralBet-Analyst_0.5.3_x64-setup.exe`.
+1. Pokrenite `AdmiralBet-Analyst_0.5.4_x64-setup.exe`.
 2. **Windows SmartScreen** će verovatno prikazati „Windows protected your PC“. Razlog: instaler **nije digitalno
    potpisan** (sertifikat za potpisivanje koda nije nabavljen). Ako ste proverili SHA-256 sumu, kliknite
    **More info → Run anyway**.
@@ -135,7 +135,7 @@ Actions posle svakog build-a.
 ```powershell
 # PowerShell 7; za WebView2 smoke test još Node.js i: npm install --prefix C:\aba-qa playwright-core@1
 pwsh -File desktop\scripts\windows-qa.ps1 `
-  -Installer ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -ExpectedVersion 0.5.3 `
+  -Installer ".\AdmiralBet-Analyst_0.5.4_x64-setup.exe" -ExpectedVersion 0.5.4 `
   -PreviousInstaller ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" `
   -SmokeScript desktop\scripts\webview-smoke.cjs -NodeModules C:\aba-qa\node_modules -OutDir qa-evidence
 ```
@@ -148,7 +148,7 @@ ponovnu instalaciju. Odbija da radi ako aplikacija ili njeni podaci već postoje
 
 ```powershell
 pwsh -File desktop\scripts\windows-user-test.ps1 `
-  -Installer ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -ExpectedVersion 0.5.3 `
+  -Installer ".\AdmiralBet-Analyst_0.5.4_x64-setup.exe" -ExpectedVersion 0.5.4 `
   -NodeModules C:\aba-qa\node_modules -OutDir user-test-evidence
 ```
 

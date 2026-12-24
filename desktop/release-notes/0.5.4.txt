@@ -1,0 +1,5 @@
+- Probne opklade porede AdmiralBet samo sa kladionicama čije su kvote pročitane u razmaku do 6 sati. Jedna stara kvota više ne sprečava upis.
+- Data Providers → Advanced: spisak kladionica koje vaš OddsPapi ključ pokriva. Klikom na ime uključujete ili isključujete čitanje.
+- Mesečna kvota se troši ravnomerno i kada se čita više kladionica. Strana pokazuje kada je sledeće osvežavanje.
+- Kontrolna tabla više ne piše „works“ za kvote drugih kladionica dok one stvarno ne stignu.
+- Pragovi, model i zaštite od rizika su isti. Aplikacija ne postavlja opklade i nijedan model još nije dokazano bolji od tržišta.

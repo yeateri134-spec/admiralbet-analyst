@@ -453,17 +453,30 @@ def budget(db: Database, settings: dict, now: datetime | None = None) -> dict:
                    (SOURCE, day.isoformat()))["n"]
     reserve = min(int(settings["providers.oddspapi.reserve_requests"]), limit // 2)
     allowance = max(0, (remaining + today - reserve) // days_left)
+    first = day.replace(day=1)
+    # an even use of the month: when as many requests should be gone as really are
+    on_plan = first + (nxt - first) * min(1.0, used / (limit - reserve)) if limit > reserve else nxt
     return {"limit": limit, "used": used, "remaining": remaining, "reserve": reserve, "days_left": days_left,
             "used_today": today, "allowance_today": int(allowance), "exhausted": remaining == 0,
-            "resets_at": nxt.isoformat()}
+            "at": now.isoformat(), "on_plan_at": on_plan.isoformat(), "resets_at": nxt.isoformat()}
 
 
 def may_spend(b: dict, n: int, purpose: str = "refresh") -> tuple[bool, str]:
-    """purpose: refresh (within today's share) | closing (may use the reserve) | manual (started by the user)."""
+    """purpose: refresh (within today's share) | closing (may use the reserve) | manual (started by the user).
+    A refresh that costs more than a whole day's share (several bookmakers, many leagues) could never fit into a day. It is
+    allowed when the month is not ahead of an even use, so such refreshes come every few days from the 1st on, instead of
+    not at all until the share of the last days has grown enough. The reserve stays untouched in both cases."""
     if b["remaining"] < n:
         return False, (f"OddsPapi quota: {b['remaining']} of {b['limit']} requests left this month, {n} needed; it "
                        f"renews on {b['resets_at'][:10]}")
-    if purpose == "refresh" and b["used_today"] + n > b["allowance_today"]:
+    if purpose == "refresh" and n > b["allowance_today"]:
+        if b["remaining"] - n < b["reserve"]:
+            return False, (f"OddsPapi pacing: {b['remaining']} requests left, {b['reserve']} of them are kept for closing prices and a "
+                           f"refresh needs {n}; the quota renews on {b['resets_at'][:10]}")
+        if datetime.fromisoformat(b["at"]) < datetime.fromisoformat(b["on_plan_at"]):
+            return False, (f"OddsPapi pacing: a refresh needs {n} requests, more than one day's share of {b['allowance_today']}; the "
+                           f"next one is possible from {b['on_plan_at'][:16].replace('T', ' ')} UTC (so that the monthly quota lasts)")
+    elif purpose == "refresh" and b["used_today"] + n > b["allowance_today"]:
         return False, (f"OddsPapi pacing: {b['used_today']} requests used today, today's share is "
                        f"{b['allowance_today']} (so that the monthly quota lasts)")
     return True, f"{b['remaining']} of {b['limit']} OddsPapi requests left this month"

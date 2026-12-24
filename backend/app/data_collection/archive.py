@@ -219,16 +219,20 @@ def latest_market(db: Database, event_id: int) -> list[dict]:
 
 
 def consensus(db: Database, event_id: int, *, max_age_h: float | None = None, now: datetime | None = None,
-              min_books: int = MIN_CONSENSUS_BOOKS) -> dict | None:
+              min_books: int = MIN_CONSENSUS_BOOKS, near: datetime | None = None, max_gap_h: float = 6.0) -> dict | None:
     """Mean of the de-vigged prices of the bookmakers that quote a complete market (the definition used in the
     soft-book study). None when no market has `min_books` bookmakers. `as_of` is the OLDEST price used. A bookmaker counts
-    for a market only with all its selections from ONE source, seen within ALIGN_MINUTES, and with a sum of at least 1."""
+    for a market only with all its selections from ONE source, seen within ALIGN_MINUTES, and with a sum of at least 1.
+    `near`: only prices seen at most `max_gap_h` hours before or after that moment (the paper rules ask for the market at the
+    time of AdmiralBet's price; an older price of one more bookmaker must not decide about it)."""
     now = now or datetime.now(timezone.utc)
     by: dict[tuple, dict[str, dict]] = {}
     for r in latest_market(db, event_id):
         if r["bookmaker"] in NOT_A_BOOK or r["market"] not in COMPLETE:
             continue
         if max_age_h is not None and now - dt(r["last_seen_at"]) > timedelta(hours=max_age_h):
+            continue
+        if near is not None and abs(dt(r["last_seen_at"]) - near) > timedelta(hours=max_gap_h):
             continue
         by.setdefault((r["market"], r["line"]), {}).setdefault((r["bookmaker"], r["provider"]), {})[r["selection"]] = r
     out, books, seen = {}, set(), []

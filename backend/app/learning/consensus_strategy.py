@@ -16,7 +16,13 @@ its closing line value is positive and its yield is not proven to be above zero,
 Version 2 of both rules (0.5.1) adds a limit on the odds. The test H10 (research/quant/price_rule.py) found that bets of this
 kind above odds of 7 won less often than their price promised, in both periods and all variants. The limit was chosen after
 that result, so it is a precaution and not a proof. It makes the rule stricter; no bet of version 1 was ever recorded on a
-real AdmiralBet price."""
+real AdmiralBet price.
+
+Version 3 (0.5.4) changes which prices are compared, not how they are judged. Version 2 took the newest price of every
+bookmaker and refused the match when the OLDEST of them was more than 6 hours away from AdmiralBet's. One old price (the
+public file of the previous day) therefore refused every match, although enough other bookmakers had been read in the same
+minute. Now bookmakers outside the 6 hours do not take part at all. Every limit is the same. The change was made before any
+result existed: the only installation with real AdmiralBet prices had recorded no bet."""
 from __future__ import annotations
 
 import json
@@ -31,15 +37,15 @@ from .paper import CONSENSUS_PRICE, PREDICTED_CLOSE, insert_bet
 
 CONSENSUS_MIN_EV = 0.02
 MAX_ODDS = 5.0          # the app's own default limit for a selection; fixed here so that a changed setting cannot change the rule
-RULE = {"version": "consensus-2", "market": "1X2", "min_books": MIN_CONSENSUS_BOOKS, "min_ev": CONSENSUS_MIN_EV,
+RULE = {"version": "consensus-3", "market": "1X2", "min_books": MIN_CONSENSUS_BOOKS, "min_ev": CONSENSUS_MIN_EV,
         "max_ev": 0.15, "max_odds": MAX_ODDS, "max_gap_hours": 6.0, "max_price_age_hours": 6.0, "one_bet_per_match": True, "stake": "1 unit"}
 RULE_TEXT = (f"1X2 only. At least {MIN_CONSENSUS_BOOKS} other bookmakers. AdmiralBet odds x consensus probability - 1 "
              f"between {RULE['min_ev']:.0%} and {RULE['max_ev']:.0%} (above that a price error is more likely). Odds up to "
-             f"{MAX_ODDS:.2f}. Both prices "
-             f"read at most {RULE['max_gap_hours']:g} h apart and AdmiralBet's at most {RULE['max_price_age_hours']:g} h "
-             "old. One bet per match, 1 unit.")
+             f"{MAX_ODDS:.2f}. Only bookmakers "
+             f"read at most {RULE['max_gap_hours']:g} h before or after AdmiralBet take part, and AdmiralBet's price is at most "
+             f"{RULE['max_price_age_hours']:g} h old. One bet per match, 1 unit.")
 
-CLOSE_RULE = {**RULE, "version": "predicted-close-2", "min_quoted_books": closing_model.MIN_BOOKS}
+CLOSE_RULE = {**RULE, "version": "predicted-close-3", "min_quoted_books": closing_model.MIN_BOOKS}
 CLOSE_RULE_TEXT = ("The same rule, but the consensus is first moved towards the expected closing price: average price of the "
                    "market, corrected by what the Betfair exchange, bet365, bwin and BetVictor show at the same moment "
                    f"(at least {closing_model.MIN_BOOKS} of them). 1X2 only, one bet per match, 1 unit.")
@@ -77,17 +83,29 @@ def evaluate_close(db: Database, event: dict, now: datetime | None = None, refer
     e = expected_close(db, event["id"], now)
     if e is None:
         return {"bet": None, "best": None, "reason": "no expected closing price (average and two of the needed books missing)"}
-    ref = reference or consensus(db, event["id"], now=now)
+    ref = consensus(db, event["id"], now=now, near=dt(e["as_of"]), max_gap_h=CLOSE_RULE["max_gap_hours"])
     n = min((((ref or {}).get("consensus") or {}).get(("1X2", s, None)) or {"n_books": 0})["n_books"] for s in ("1", "X", "2"))
     moved = {"consensus": {("1X2", s, None): {"prob": e["probs"][s], "n_books": n, "spread": 0.0} for s in e["probs"]},
              "as_of": e["as_of"], "books": e["books_used"], "source": e["provider"]}
     return evaluate(db, event, now, moved, CLOSE_RULE, PREDICTED_CLOSE,
-                    {"average_prob": e["average"], "expected_close": e["probs"], "closing_model": e["version"]})
+                    {"average_prob": e["average"], "expected_close": e["probs"], "closing_model": e["version"]}, chosen=True)
+
+
+def _at_the_same_time(db: Database, event_id: int, now: datetime, seen: datetime, given: dict | None, rule: dict) -> dict | None:
+    """The other bookmakers around the moment of AdmiralBet's price: from the archive, or the consensus of the analysis when
+    that one is newer and inside the same hours (The Odds API). When there are not enough of them, the older consensus is
+    returned: it cannot open a bet, it only lets the answer say how far apart the prices were."""
+    ref = consensus(db, event_id, now=now, near=seen, max_gap_h=rule["max_gap_hours"])
+    if given and abs(dt(given["as_of"]) - seen) <= timedelta(hours=rule["max_gap_hours"]) and \
+            (ref is None or dt(given["as_of"]) > dt(ref["as_of"])):
+        return given
+    return ref or given
 
 
 def evaluate(db: Database, event: dict, now: datetime | None = None, reference: dict | None = None, rule: dict = RULE,
-             strategy: str = CONSENSUS_PRICE, extra: dict | None = None) -> dict:
-    """{"bet": row or None, "reason": why not, "best": the closest selection}. Reads only stored prices."""
+             strategy: str = CONSENSUS_PRICE, extra: dict | None = None, chosen: bool = False) -> dict:
+    """{"bet": row or None, "reason": why not, "best": the closest selection}. Reads only stored prices.
+    chosen: `reference` is already the one to compare with (the expected closing price), so it is not replaced."""
     now = now or datetime.now(timezone.utc)
     ref = reference or consensus(db, event["id"], now=now)
     q = odds_quality.assess(db, event, now=now, max_age_h=rule["max_price_age_hours"], reference=ref)
@@ -103,6 +121,8 @@ def evaluate(db: Database, event: dict, now: datetime | None = None, reference: 
         return {"bet": None, "best": None, "reason": f"AdmiralBet price {bad['status']}: {'; '.join(bad['why'])}"}
     if not q.markets[("1X2", None)].comparable:
         return {"bet": None, "best": None, "reason": "AdmiralBet 1X2 prices were not seen together or contradict each other"}
+    if not chosen:
+        ref = _at_the_same_time(db, event["id"], now, seen, ref, rule)
     probs = {s: ((ref or {}).get("consensus") or {}).get(("1X2", s, None)) for s in ("1", "X", "2")}
     if not all(probs.values()) or min(p["n_books"] for p in probs.values()) < rule["min_books"]:
         return {"bet": None, "best": None, "reason": f"fewer than {rule['min_books']} other bookmakers"}

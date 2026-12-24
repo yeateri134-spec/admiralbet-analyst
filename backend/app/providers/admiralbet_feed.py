@@ -4,7 +4,8 @@ States shown to the user:
   UNAVAILABLE  no key, switched off, the contract test has not passed, or the user saw that the prices differ
   CONNECTED    the contract test passed with the user's own key; the user has not compared the sample with the site
   CONFIRMED    the user compared the sample prices with admiralbet.rs and confirmed them
-  DEGRADED     it worked before, but the last refresh failed or the prices are old
+  DEGRADED     it worked before, but the last refresh failed or the prices are old. Waiting for the next day of the
+               monthly quota plan is not a fault: the state stays, and `waiting` says until when
 
 Only a CONNECTED/CONFIRMED/DEGRADED feed is ever refreshed. The contract test decides that, not documentation.
 """
@@ -64,7 +65,8 @@ def status(db: Database, settings: dict | None = None, now: datetime | None = No
     out = {"provider": oddspapi.INFO.name, "bookmaker": ADMIRALBET, "configured": key,
            "enabled": bool(s["providers.oddspapi.enabled"]), "contract": contract, "confirmation": confirm,
            "last_refresh": last, "last_price_at": seen, "last_admiralbet_price_at": any_seen,
-           "last_price_source": None, "budget": oddspapi.budget(db, s, now) if key else None}
+           "last_price_source": None, "budget": oddspapi.budget(db, s, now) if key else None, "waiting": None,
+           "plan_bookmakers": [x for x in (oddspapi.account_cached(db) or {}).get("bookmakers") or [] if "admiral" not in x]}
     if any_seen:
         out["last_price_source"] = db.one("SELECT source FROM odds_snapshots WHERE COALESCE(last_seen_at, captured_at)=? "
                                           "ORDER BY id DESC LIMIT 1", (any_seen,))["source"]
@@ -85,14 +87,34 @@ def status(db: Database, settings: dict | None = None, now: datetime | None = No
     if last and not last.get("ok"):
         return {**out, "state": "DEGRADED", "text": "ADMIRALBET FEED DEGRADED",
                 "reason": "the last refresh failed: " + str(last.get("error"))}
+    wait = ""
     if last and now - dt(last["at"]) > timedelta(hours=limit_h):
-        return {**out, "state": "DEGRADED", "text": "ADMIRALBET FEED DEGRADED",
-                "reason": f"the last refresh was {(now - dt(last['at'])).total_seconds() / 3600:.0f} h ago"}
+        ago = f"the last refresh was {(now - dt(last['at'])).total_seconds() / 3600:.0f} h ago"
+        out["waiting"] = _waits_for_quota(db, s, out["budget"])
+        if not out["waiting"]:
+            return {**out, "state": "DEGRADED", "text": "ADMIRALBET FEED DEGRADED", "reason": ago}
+        wait = f"; {ago}. {out['waiting']}"
     if confirm and confirm["ok"]:
         return {**out, "state": "CONFIRMED", "text": "ADMIRALBET FEED ACTIVE",
-                "reason": "contract test passed and sample prices confirmed by you"}
+                "reason": "contract test passed and sample prices confirmed by you" + wait}
     return {**out, "state": "CONNECTED", "text": "ADMIRALBET FEED CONNECTED",
-            "reason": "contract test passed; compare the sample prices with the site to confirm them"}
+            "reason": "contract test passed; compare the sample prices with the site to confirm them" + wait}
+
+
+def _waits_for_quota(db: Database, s: dict, b: dict | None) -> str | None:
+    """Why the next refresh waits, when the reason is the plan for the month and not a fault or a used-up quota."""
+    if not b or b["exhausted"]:
+        return None
+    ok, why = oddspapi.may_spend(b, refresh_cost(db, s), "refresh")
+    return None if ok or b["remaining"] <= b["reserve"] else why
+
+
+def reference_books(db: Database, settings: dict) -> tuple[list[str], list[str]]:
+    """(read, not covered): the chosen other bookmakers, split by the list the user's own plan names. Without that list all
+    are tried, because only the answer of the service can decide."""
+    chosen = [x for x in dict.fromkeys(settings["providers.oddspapi.reference_bookmakers"]) if "admiral" not in x]
+    plan = (oddspapi.account_cached(db) or {}).get("bookmakers") or []
+    return [x for x in chosen if not plan or x in plan], [x for x in chosen if plan and x not in plan]
 
 
 def usable(db: Database, settings: dict) -> tuple[bool, str]:
@@ -225,7 +247,7 @@ def due(db: Database, settings: dict, now: datetime | None = None) -> tuple[str 
 
 
 def refresh_cost(db: Database, settings: dict) -> int:
-    n_books = 1 + len(settings["providers.oddspapi.reference_bookmakers"])
+    n_books = 1 + len(reference_books(db, settings)[0])
     fx, at = _cache_get(db, "fixtures")
     fresh = at is not None and datetime.now(timezone.utc) - at < timedelta(hours=FIXTURES_MAX_AGE_H)
     tids = _targets(fx or [], datetime.now(timezone.utc), HORIZON_H) if fresh else None
@@ -258,7 +280,7 @@ def refresh(db: Database, *, purpose: str = "refresh", mapper=None, client: Clie
     if not out.get("skipped"):
         _cache_set(db, "last_refresh", {"at": iso(now), "ok": True, "purpose": purpose,
                                         **{k: out[k] for k in ("matches", "new_prices", "unchanged_prices", "withdrawn",
-                                                               "rejected", "requests")}})
+                                                               "rejected", "requests", "books", "book_issues")}})
     return out
 
 
@@ -276,7 +298,8 @@ def _refresh(db, s, purpose, mapper, client, now, log) -> dict:
                                        s["providers.oddspapi.tournament_ids"])
     code_of = {v["id"]: k for k, v in res["map"].items()}
     out = {"purpose": purpose, "matches": 0, "new_events": 0, "linked": 0, "moved": [], "new_prices": 0,
-           "unchanged_prices": 0, "withdrawn": 0, "rejected": 0, "reference_prices": 0, "unmapped": [], "issues": [],
+           "unchanged_prices": 0, "withdrawn": 0, "rejected": 0, "reference_prices": 0, "books": {}, "book_issues": [],
+           "unmapped": [], "issues": [],
            "unresolved_leagues": res["unresolved"], "requests": 0}
     fx, at = _cache_get(db, "fixtures")
     if fx is None or now - at > timedelta(hours=FIXTURES_MAX_AGE_H):
@@ -297,18 +320,20 @@ def _refresh(db, s, purpose, mapper, client, now, log) -> dict:
         out["requests"] = meter.used
         return out
     aliases = load_user_aliases().get("teams", {})
-    books = [ADMIRALBET] + ([] if purpose == "closing" else
-                            [x for x in s["providers.oddspapi.reference_bookmakers"] if "admiral" not in x])
+    others, missing = ([], []) if purpose == "closing" else reference_books(db, s)
+    out["books"] = {x: 0 for x in others}
+    out["book_issues"] = [f"{x}: not covered by your OddsPapi plan, so no request was spent on it" for x in missing]
     events: dict[str, tuple[int, str, datetime]] = {}
-    for i in range(0, len(tids), MAX_TOURNAMENTS):
-        batch = tids[i:i + MAX_TOURNAMENTS]
-        for book in books:
+    # AdmiralBet first in every league: when a limit is reached, only a reference bookmaker can be missing
+    for book in [ADMIRALBET] + others:
+        for i in range(0, len(tids), MAX_TOURNAMENTS):
+            batch = tids[i:i + MAX_TOURNAMENTS]
             try:
                 got = c.odds(batch, index, book)
             except ProviderError as e:
                 if book == ADMIRALBET:
                     raise
-                out["issues"].append(f"{book}: {e}")               # a reference source never stops the feed
+                out["book_issues"].append(f"{book}: {e}")          # a reference source never stops the feed
                 continue
             at_call = iso(datetime.now(timezone.utc) if client is None else now)
             for o in got:
@@ -345,10 +370,13 @@ def _refresh(db, s, purpose, mapper, client, now, log) -> dict:
                     out["withdrawn"] += r["withdrawn"]
                     out["rejected"] += r["rejected"]
                     out["issues"] += [f"{label}: {x}" for x in r["issues"]]
-                else:
+                elif rows:
                     out["reference_prices"] += store_market(db, eid, provider=SOURCE, bookmaker=book, prices=rows,
                                                             seen_at=at_call, response_id=o.fixture_id)["new"]
+                    out["books"][book] += 1
     out["requests"] = meter.used
+    out["book_issues"] = out["book_issues"][:10]
+    out["issues"] += out["book_issues"]
     out["duplicates"] = mark_duplicates(db, now)
     out["issues"] = out["issues"][:30]
     log(f"AdmiralBet feed: {out['matches']} matches, {out['new_prices']} new prices, {out['unchanged_prices']} unchanged, "

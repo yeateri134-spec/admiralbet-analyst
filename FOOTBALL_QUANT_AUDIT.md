@@ -219,6 +219,10 @@ C u potvrdi: očekivano 11,0% dobitnih, stvarno 6,1%, prinos −48%). Bez kvota 
 **Šta je promenjeno u 0.5.1:** obe papirne strategije bez modela dobile su gornju granicu kvote 5,00, istu koju aplikacija već ima za predloge, i nove
 oznake verzije (`consensus-2`, `predicted-close-2`). Pravilo je time strože. Nijedna opklada po starom pravilu nije bila upisana na stvarnoj AdmiralBet ceni.
 
+**Šta je promenjeno u 0.5.4** (`consensus-3`, `predicted-close-3`): porede se samo kladionice pročitane najviše 6 sati pre ili posle AdmiralBet-a. Ranije je
+jedna starija cena odbijala ceo meč, i kad su tri druge kladionice pročitane u istom minutu. Sve granice su iste. Izmena je napravljena pre bilo kakvog rezultata:
+u jedinoj instalaciji sa stvarnim AdmiralBet cenama bilo je 0 upisanih opklada.
+
 **Koliko traje dokaz:** po pravilu A sa tom granicom jedna kladionica je u poslednjih pet punih sezona davala obično oko 56 opklada po sezoni, u sve 22
 lige. Za 500 rešenih opklada tim tempom treba više godina. AdmiralBet može da odstupa češće ili ređe; to se zna tek kad cene stignu.
 

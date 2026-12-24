@@ -1,10 +1,31 @@
-# Testing report — AdmiralBet Analyst 0.5.3
+# Testing report — AdmiralBet Analyst 0.5.4
 
-Date: 2026-12-24 · branch `claude/release-0.5.3` (section 0k). Section 0j was written on `claude/quant-052-1798024611`, section 0i on
+Date: 2026-12-24 · branch `claude/release-0.5.4` (section 0l), `claude/release-0.5.3` (section 0k). Section 0j was written on `claude/quant-052-1798024611`, section 0i on
 `claude/football-quant-1797941961`, section 0h on
 `claude/quant-engine-1797921914`. Older sections were written on
 `claude/elite-desktop-1797775683` and `claude/quant-audit-1797775683` and are kept as they were. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0l. Version 0.5.4 (prices compared at the same time, monthly quota), 2026-12-24
+
+| Check | Result |
+|---|---|
+| Backend tests on Linux (parallel parts, every test file) | **655 passed, 0 failed** (17 new, `backend/tests/test_reference_timing.py`) |
+| `tsc`, frontend build, `pyflakes` | clean |
+| Changed page in a browser, **SIMULATED** OddsPapi answers | bookmakers chosen from the list of the key, saved, read; one outside the plan is named and costs no request |
+
+**Real data.** On 2026-12-24 the contract test of the OddsPapi connector passed with the owner's real key in version 0.5.3: 8 of 8 leagues, 49 matches
+with a complete 1X2 under the name `admiralbet.rs`, margin 5.6% to 8.1%. The owner compared the sample with the site and confirmed it. The first refresh stored
+22 matches and 423 prices. This is what the owner's screen showed; it was not run in CI.
+
+**The fault this version removes.** Today's real file of football-data.co.uk in a temporary database, with SIMULATED AdmiralBet prices and SIMULATED prices of four bookmakers
+read 16 hours later: the paper rule refused 20 of 20 matches ("read 17 h apart"), with and without the four fresh bookmakers. With 0.5.4 all 20 are compared with the
+four fresh ones; the file alone still refuses all 20.
+
+**The quota.** Simulated 31-day month, 250 requests, 30 kept: a refresh of 11 requests is possible from the 1st, at least 19 times, at most 48 hours apart, and never uses the
+reserve. Before, the first one was possible on the 12th.
+
+**Not tested:** reading other bookmakers with a real key, and several days of real operation.
 
 ## 0k. Version 0.5.3 (automatic updates), 2026-12-24
 

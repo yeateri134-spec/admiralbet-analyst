@@ -153,13 +153,13 @@ jobs:
           npm ci
           npx tauri build --bundles nsis
 
-      - name: Fetch the previous installer (0.5.2) for the upgrade test
+      - name: Fetch the previous installer (0.5.3) for the upgrade test
         id: prev
         continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_RUN_ID: "51339416787"   # run that built AdmiralBet Analyst 0.5.2 (branch claude/quant-052-*)
+          PREVIOUS_RUN_ID: "51584200239"   # run that built and published AdmiralBet Analyst 0.5.3 (branch claude/release-0.5.3)
         run: |
           gh run download $env:PREVIOUS_RUN_ID --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D "$env:RUNNER_TEMP\prev"
           $prev = Get-ChildItem "$env:RUNNER_TEMP\prev\*.exe" | Select-Object -First 1
@@ -220,11 +220,11 @@ jobs:
           done
           mv ../update-test/other/latest.json ../update-test/www/latest-other-key.json
           rm -r ../update-test/other
-          PUB="$(cat "$t/www.key.pub")" node -p 'JSON.stringify({ version: "0.5.2",
+          PUB="$(cat "$t/www.key.pub")" node -p 'JSON.stringify({ version: "0.5.3",
             bundle: { windows: { nsis: { compression: "zlib" } } },
             plugins: { updater: { pubkey: process.env.PUB, endpoints: ["http://127.0.0.1:8799/latest.json"], dangerousInsecureTransportProtocol: true } } })' > "$t/old.json"
           npx tauri build --bundles nsis --config "$t/old.json"
-          mv src-tauri/target/release/bundle/nsis/*_0.5.2_x64-setup.exe ../update-test/old-test-setup.exe
+          mv src-tauri/target/release/bundle/nsis/*_0.5.3_x64-setup.exe ../update-test/old-test-setup.exe
           rm "$t"/*.key
 
       - uses: actions/upload-artifact@v4
@@ -255,7 +255,7 @@ jobs:
         run: |
           npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
           $ver = (Get-Content desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
-          pwsh -File desktop/scripts/windows-update-test.ps1 -OldInstaller update-test/old-test-setup.exe -OldVersion 0.5.2 `
+          pwsh -File desktop/scripts/windows-update-test.ps1 -OldInstaller update-test/old-test-setup.exe -OldVersion 0.5.3 `
             -NewVersion $ver -Www update-test/www -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -OutDir update-evidence -DisposableMachine
           if ($LASTEXITCODE -ne 0) { throw "update test failed (see update-evidence/windows-update-test.json)" }
 

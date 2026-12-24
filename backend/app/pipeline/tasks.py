@@ -43,12 +43,22 @@ def upcoming_priced_events(db, hours: int = 72) -> int:
     return len(usable_event_ids(db, hours=hours))
 
 
-def upcoming_events_n(db, hours: int = 72) -> int:
-    """Upcoming real matches. A match that exists only because of a test import does not start any automatic work."""
+def _upcoming(db, hours: int) -> list[dict]:
     from ..data_collection.odds_quality import SIM_SOURCE
     lo, hi = (_now() + timedelta(minutes=10)).isoformat(), (_now() + timedelta(hours=hours)).isoformat()
-    return db.one("SELECT COUNT(*) n FROM events WHERE status='scheduled' AND sport='football' AND duplicate_of IS NULL AND "
-                  "source<>? AND start_time > ? AND start_time <= ?", (SIM_SOURCE, lo, hi))["n"]
+    return db.query("SELECT id FROM events WHERE status='scheduled' AND sport='football' AND duplicate_of IS NULL AND "
+                    "source<>? AND start_time > ? AND start_time <= ?", (SIM_SOURCE, lo, hi))
+
+
+def upcoming_events_n(db, hours: int = 72) -> int:
+    """Upcoming real matches. A match that exists only because of a test import does not start any automatic work."""
+    return len(_upcoming(db, hours))
+
+
+def upcoming_with_reference(db, hours: int = 72) -> int:
+    """How many of those matches have a market priced by enough other bookmakers (the number on the dashboard)."""
+    from ..data_collection.archive import consensus
+    return sum(consensus(db, e["id"], now=_now()) is not None for e in _upcoming(db, hours))
 
 
 def input_state(db) -> dict:

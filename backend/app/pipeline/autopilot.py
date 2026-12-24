@@ -50,6 +50,7 @@ def status(db: Database) -> dict:
     stopped, paused = bool(s["risk.system_stopped"]), bool(s["automation.paused"])
     feed, model, bg, proof = admiralbet_feed.status(db, s), _active_model(db), windows_task.status(s), _proof(db)
     matches, priced = tasks.upcoming_events_n(db), tasks.upcoming_priced_events(db)
+    compared = tasks.upcoming_with_reference(db) if matches else 0
     job = db.one("SELECT id, status, started_at, finished_at, error FROM jobs WHERE kind=? ORDER BY created_at DESC, rowid DESC LIMIT 1", (KIND,))
     running = bool(job and job["status"] in ACTIVE)
     steps = []
@@ -60,12 +61,15 @@ def status(db: Database) -> dict:
     add("schedule", "Automatic schedule", "you" if stopped else "off" if paused else "ok",
         "the kill switch is on; only you can clear it in Settings" if stopped else "paused" if paused else
         "matches, results, analysis, settlement and reports start on time")
-    add("matches", "Matches and prices of other bookmakers", "ok" if matches else "wait",
-        f"{matches} match(es) in the next 72 h" if matches else "none found yet; looked up automatically")
+    add("matches", "Matches and prices of other bookmakers", "ok" if compared else "wait",
+        "none found yet; looked up automatically" if not matches else
+        f"{matches} match(es) in the next 72 h, " + (f"{compared} with prices of at least 3 other bookmakers" if compared else
+                                                    "none with prices of 3 other bookmakers yet; looked up automatically"))
     add("model", "Football model", "ok" if model else "wait",
         f"{model['version']} is active" if model else "not trained yet; the start button trains it")
     if feed["state"] in ("CONNECTED", "CONFIRMED"):
-        add("prices", "AdmiralBet prices", "ok", f"{priced} match(es) with a price" + (
+        add("prices", "AdmiralBet prices", "wait" if feed["waiting"] and not priced else "ok", f"{priced} match(es) with a price" + (
+            f"; {feed['waiting']}" if feed["waiting"] else "") + (
             "" if feed["state"] == "CONFIRMED" else "; compare the sample with admiralbet.rs on the Data Providers page"))
     elif feed["state"] == "DEGRADED":
         add("prices", "AdmiralBet prices", "wait", feed["reason"])

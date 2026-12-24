@@ -1,11 +1,11 @@
-# Release checklist — AdmiralBet Analyst 0.5.3
+# Release checklist — AdmiralBet Analyst 0.5.4
 
-Stanje 24.12.2026, grana `claude/release-0.5.3`; izdanje je objavljeno sa nje. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
-menjani; ono što je novo označeno je sa **0.4.0**, **0.5.0**, **0.5.1**, **0.5.2** ili **0.5.3**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
+Stanje 24.12.2026, grana `claude/release-0.5.4`; izdanje se objavljuje sa nje samo ako svi poslovi u CI-ju prođu. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
+menjani; ono što je novo označeno je sa **0.4.0**, **0.5.0**, **0.5.1**, **0.5.2**, **0.5.3** ili **0.5.4**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
 
 Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
 
-**Zaključak: 0.5.3 nije spremna za produkciju i ne izdaje se kao takva.** Javno izdanje na GitHub-u služi vlasniku za instalaciju i ažuriranje. Šta tačno fali piše u sekciji 6. Čak i
+**Zaključak: 0.5.4 nije spremna za produkciju i ne izdaje se kao takva.** Javno izdanje na GitHub-u služi vlasniku za instalaciju i ažuriranje. Šta tačno fali piše u sekciji 6. Čak i
 kada softverski deo bude spreman, sistem ostaje alat za istraživanje čiji je ispravan izlaz danas **NO BET**: nijedan
 model nema dokazanu prednost nad tržištem.
 
@@ -13,6 +13,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
+| Backend testovi (Linux), **0.5.4** | ✅ 655 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0l) |
 | Backend testovi (Linux), **0.5.3** | ✅ 638 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0k) |
 | Backend testovi (Linux), **0.5.2** | ✅ 625 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0j) |
 | Backend testovi (Linux), **0.5.1** | ✅ 478 passed | `backend/tests`, u petnaest delova paralelno (TESTING_REPORT 0i) |
@@ -87,7 +88,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Napomena |
 |---|---|---|
-| Verzija | ✅ 0.5.3 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
+| Verzija | ✅ 0.5.4 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
 | Instaler i SHA-256, **0.5.3** | ✅ | `AdmiralBet-Analyst_0.5.3_x64-setup.exe` na strani izdanja; SHA-256 `d4725867436d7bd5f4a8b7112c7cc271e9f11ab352477a9954e4465d908d1de9`. Nema Windows sertifikat |
 | Instaler i SHA-256, 0.5.2 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 51339416787; SHA-256 `d5355af57d5b7126c9302daedb41f8eb8915ca7174507efe45f4cd105d3a77e8` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
 | GitHub Release, **0.5.3** | ✅ | [v0.5.3](https://github.com/yeateri134-spec/admiralbet-analyst/releases/tag/v0.5.3), objavljeno 24.12.2026. uz odobrenje vlasnika, tek posle svih Windows testova. Javno preuzeti fajlovi su isti kao testirani |
@@ -100,8 +101,8 @@ model nema dokazanu prednost nad tržištem.
 2. **Potpis instalera** (sertifikat za potpisivanje koda). Odluka vlasnika; sertifikat se plaća.
 3. **Statistička validacija**: stvarne AdmiralBet kvote kroz ručni uvoz, pa najmanje 500 rešenih paper opklada sa
    pozitivnim CLV-om, yield CI iznad 0 i tržišnim benchmarkom. Do tada je status NOT VALIDATED i izlaz NO BET.
-4. **AdmiralBet kvote automatski**: OddsPapi prema dokumentaciji ima `admiralbet.rs`, ali to nije potvrđeno pravim ključem.
-   Besplatan nalog otvara vlasnik; test se pokreće na strani *Data Providers*.
+4. **AdmiralBet kvote automatski**: test ugovora je prošao pravim ključem 24.12.2026. i vlasnik je potvrdio uzorak. Ostaje da se proveri rad kroz
+   više dana i čitanje drugih kladionica pravim ključem.
 6. **Ostali provajderi sa pravim ključem** (The Odds API, API-Football, Anthropic): nisu testirani sa pravim nalogom. Nalog
    otvara vlasnik; plaćeni planovi traže njegovu potvrdu. Aplikacija radi i bez njih.
 7. **Uslovi korišćenja podataka**, **0.5.0**: football-data.co.uk dozvoljava samo privatnu upotrebu. Za javno izdanje treba dozvola ili

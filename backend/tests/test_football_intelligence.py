@@ -300,7 +300,7 @@ def test_predicted_close_strategy_is_a_separate_paper_strategy(db):
     r = consensus_strategy.record(db, [ev], {}, NOW)
     assert r["predicted_close"]["new"] == 1
     b = db.one("SELECT * FROM paper_bets WHERE strategy=?", (paper.PREDICTED_CLOSE,))
-    assert b["selection"] == "1" and json.loads(b["context_json"])["rule"]["version"] == "predicted-close-2"
+    assert b["selection"] == "1" and json.loads(b["context_json"])["rule"]["version"] == "predicted-close-3"
     assert b["ev"] == pytest.approx(ec["probs"]["1"] * 2.14 - 1, abs=1e-3)
     assert consensus_strategy.record(db, [ev], {}, NOW)["new"] == 0 and paper.verify_chain(db)["ok"]
     assert paper.paper_stats(db)["n_total"] == 0                         # the model strategy has no bet

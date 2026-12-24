@@ -18,7 +18,15 @@ router = APIRouter()
 
 @router.get("/api/feed")
 def feed_state():
-    return feed.status(get_db())
+    db = get_db()
+    s = db.get_settings()
+    st = feed.status(db, s)
+    off = "the automatic schedule is paused" if s["automation.paused"] or s["risk.system_stopped"] else \
+        "off (Automation page)" if not int(s["automation.feed_hours"]) else None
+    if st["state"] == "UNAVAILABLE" or off:
+        return {**st, "next": off if st["state"] != "UNAVAILABLE" else None}
+    purpose, why = feed.due(db, s)
+    return {**st, "next": f"due now: {why}" if purpose else why}
 
 
 class ContractBody(BaseModel):

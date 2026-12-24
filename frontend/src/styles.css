@@ -52,6 +52,7 @@ a:hover { text-decoration: underline; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; letter-spacing: .4px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
 .chip .d { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
 .chip.ok .d { background: var(--good); } .chip.bad .d { background: var(--critical); } .chip.warn .d { background: var(--warning); }
+button.chip { background: transparent; cursor: pointer; font-family: inherit; } button.chip:hover { border-color: var(--text-muted); }
 .chip.amber { color: var(--amber); border-color: rgba(242,163,58,.4); }
 .main { padding: 22px 28px 48px; max-width: 1480px; width: 100%; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }

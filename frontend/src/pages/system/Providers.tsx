@@ -76,25 +76,40 @@ function OddsApiSettings({ values, onSaved }: { values: any; onSaved: () => void
   </>);
 }
 
-/** Rarely needed: reference bookmakers read together with AdmiralBet, and tournament ids for unrecognised leagues. */
-function FeedAdvanced({ onSaved }: { onSaved: () => void }) {
+/** Reference bookmakers read together with AdmiralBet (chosen from the list of the user's own plan), and tournament ids for
+ *  unrecognised leagues. */
+function FeedAdvanced({ plan, onSaved }: { plan: string[]; onSaved: () => void }) {
   const { data } = useApi("/settings");
   const [v, setV] = useState<Record<string, string> | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [find, setFind] = useState("");
   const K = ["providers.oddspapi.reference_bookmakers", "providers.oddspapi.tournament_ids"];
   useEffect(() => { if (data) setV(Object.fromEntries(K.map((k) => [k, (data.values[k] || []).join(", ")]))); }, [data]);
   if (!v) return null;
+  const list = (k: string) => v[k].split(",").map((x) => x.trim()).filter(Boolean);
+  const books = list(K[0]);
+  const toggle = (b: string) => { setMsg(null); setV({ ...v, [K[0]]: (books.includes(b) ? books.filter((x) => x !== b) : [...books, b]).join(", ") }); };
+  const unknown = plan.length ? books.filter((b) => !plan.includes(b)) : [];
+  const shown = plan.filter((b) => books.includes(b) || b.includes(find.trim().toLowerCase()));
   const save = async () => {
-    try { await put("/settings", Object.fromEntries(K.map((k) => [k, v[k].split(",").map((x) => x.trim()).filter(Boolean)]))); setMsg("Saved."); onSaved(); }
+    try { await put("/settings", Object.fromEntries(K.map((k) => [k, list(k)]))); setMsg("Saved."); onSaved(); }
     catch (e: any) { setMsg(e.message); }
   };
   return (<details><summary>Advanced</summary><div className="form-grid" style={{ marginTop: 8 }}>
     <label className="field">Other bookmakers read at the same time
-      <input value={v[K[0]]} onChange={(e) => setV({ ...v, [K[0]]: e.target.value })} placeholder="e.g. pinnacle, bet365, unibet" />
-      <span className="tiny">Gives a consensus from the same minute. Each one costs as many requests as AdmiralBet itself.</span></label>
+      <input value={v[K[0]]} onChange={(e) => setV({ ...v, [K[0]]: e.target.value })} placeholder="e.g. bet365, bwin, unibet" />
+      <span className="tiny">Gives a consensus from the same minute; at least 3 are needed. Each one costs as many requests as AdmiralBet itself, so refreshes become rarer.</span></label>
     <label className="field">League codes set by hand
       <input value={v[K[1]]} onChange={(e) => setV({ ...v, [K[1]]: e.target.value })} placeholder="e.g. E0=17" />
       <span className="tiny">Only when the contract test did not recognise a league.</span></label></div>
+    {plan.length > 0 ? <div style={{ marginTop: 8 }}>
+      <div className="row tiny"><span>Bookmakers covered by your key ({plan.length}). Click a name to add or remove it, then Save.</span>
+        {plan.length > 20 && <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="find a bookmaker" aria-label="find a bookmaker" />}</div>
+      <div className="row tiny" style={{ marginTop: 6, maxHeight: 180, overflow: "auto" }}>{shown.map((b) => (
+        <button key={b} type="button" className={`chip ${books.includes(b) ? "amber" : ""}`} aria-pressed={books.includes(b)} onClick={() => toggle(b)}>{b}{books.includes(b) ? " ✓" : ""}</button>))}
+        {!shown.length && <span className="muted">No bookmaker of your plan has that in its name.</span>}</div>
+    </div> : <div className="tiny muted" style={{ marginTop: 8 }}>The list of bookmakers covered by your key appears here after “Check key (free)” or a refresh.</div>}
+    {unknown.length > 0 && <div className="banner warn" style={{ marginTop: 8 }}>Not covered by your key: {unknown.join(", ")}. No request is spent on them.</div>}
     <div className="row" style={{ marginTop: 8 }}><button className="btn small" onClick={save}>Save</button>{msg && <span className="tiny muted">{msg}</span>}</div></details>);
 }
 
@@ -115,6 +130,8 @@ function AdmiralFeed({ onChange }: { onChange: () => void }) {
       <span className="k">Source</span><span>{f.provider}: a licensed aggregator. The vendor's list alone is not accepted as proof.</span>
       <span className="k">Newest AdmiralBet price</span><span>{f.last_admiralbet_price_at ? `${when(f.last_admiralbet_price_at)} · ${f.last_price_source}` : "none stored"}</span>
       <span className="k">Last refresh</span><span>{!last ? "never" : last.ok ? `${when(last.at)} · ${last.matches} matches, ${last.new_prices} new prices, ${last.unchanged_prices} unchanged, ${last.withdrawn} withdrawn` : `${when(last.at)} · failed: ${last.error}`}</span>
+      {last?.ok && last.books && Object.keys(last.books).length > 0 && <><span className="k">Other bookmakers read</span><span>{Object.entries(last.books).map(([n, m]) => `${n}: ${m} matches`).join(" · ")}</span></>}
+      {f.next && <><span className="k">Next automatic refresh</span><span>{f.next}</span></>}
       {b && <><span className="k">Monthly quota</span><span>{b.used} of {b.limit} requests used · today {b.used_today} of {b.allowance_today} · {b.reserve} kept for closing prices · renews {b.resets_at.slice(0, 10)}</span></>}
     </div>
     <div className="row">
@@ -124,7 +141,8 @@ function AdmiralFeed({ onChange }: { onChange: () => void }) {
     </div>
     {f.state !== "UNAVAILABLE" && <div style={{ marginTop: 10 }}><JobButton kind="" label="Refresh AdmiralBet prices now" path="/feed/refresh" onDone={done} /></div>}
     <ErrorBox error={err} />
-    <FeedAdvanced onSaved={done} />
+    {last?.ok && last.book_issues?.length > 0 && <div className="banner warn" style={{ marginTop: 10 }}>{last.book_issues.map((x: string) => <div key={x}>{x}</div>)}</div>}
+    <FeedAdvanced plan={f.plan_bookmakers || []} onSaved={done} />
     {c && <div style={{ marginTop: 14 }}>
       <h3>Contract test {when(c.at)} · {c.ok ? <Badge kind="good">passed</Badge> : <Badge kind="bad">failed</Badge>}</h3>
       <div className="table-wrap"><table><tbody>{rep.checks.map((x: any) => (

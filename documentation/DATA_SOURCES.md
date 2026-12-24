@@ -10,7 +10,7 @@ Od 0.5.0 aplikacija koristi samo fudbal. Potpun spisak ispitanih izvora je i u a
 | football-data.co.uk | **povezano, stvarni podaci** | besplatno | 22 lige sa statistikom, u 18 i xG od sezone 2026/27, još 15 sa rezultatima i zatvarajućim cenama | fajlovi, dva puta nedeljno | **samo privatna lica**; izričito ne za komercijalne proizvode ni za proizvode za treniranje sa automatskim programima |
 | transfermarkt-datasets | **samo istraživanje, stvarni podaci** | besplatno | 11 prvih liga, stalo 6.7.2026. | fajlovi | CC0 prema repozitorijumu |
 | API-Football | konektor postoji, **nije proveren pravim ključem** | besplatno 100 zahteva dnevno ([cenovnik](https://www.api-football.com/pricing)) | zavisi od lige i plana | limit po analizi u aplikaciji | nalog i uslovi izvora |
-| OddsPapi | konektor postoji, **nije proveren pravim ključem** | besplatan plan | tekući mečevi | mesečni budžet u aplikaciji | nalog i uslovi izvora |
+| OddsPapi | **radi sa pravim ključem** (test ugovora 24.12.2026) | besplatan plan | tekući mečevi | mesečni budžet u aplikaciji | nalog i uslovi izvora |
 | The Odds API | konektor postoji, **nije proveren pravim ključem** | besplatan plan, veći se plaća | tekući mečevi, bez AdmiralBet Srbija | limit po analizi | nalog i uslovi izvora |
 | Sportmonks xG | nije povezano | xG Basic 19–99 € mesečno uz osnovni plan ([opis](https://www.sportmonks.com/blogs/xg-pricing-explained/)) | od 2024/25 ([pokrivenost](https://docs.sportmonks.com/v3/tutorials-and-guides/tutorials/expected/coverage)) | po planu | ugovor sa izvorom |
 | StatsBomb open data | nije povezano | besplatno | izabrane sezone, bez tekućih | — | istraživanje uz navođenje; klađenje nije jasno dozvoljeno |
@@ -72,7 +72,7 @@ Za svaki izvor se čuvaju svi uneti tipovi, vreme objave, kvota koju je naveo, t
 | football-data.co.uk niže lige (E2, E3, EC, SC0–SC3, B1, G1, T1, SP2, D2, I2, F2) | Isto kao glavne lige (rezultati, šutevi gde postoje, Bet365 pre-match i closing) | Istraživanje manje efikasnih liga (`app/research/football_lab.py`) | Ne koristi se u produkciji dok liga ne prođe validaciju |
 | football-data.co.uk „extra“ lige (`new/{KOD}.csv`: ARG, AUT, BRA, CHN, DNK, FIN, IRL, JPN, MEX, NOR, POL, ROU, SWE, SWZ, USA) | Rezultati + **samo closing** kvote (Pinnacle, Bet365, prosek, max) | Istraživanje | Nema šuteva ni pre-match kvota → poređenje samo sa closing tržištem |
 | AdmiralBet (ručni uvoz) | Aktuelne kvote koje korisnik prepiše | Value detekcija, monitoring | Tačnost zavisi od prepisa |
-| OddsPapi (`admiralbet.rs`) | AdmiralBet kvote pre meča, ako vaš ključ prođe test ugovora | Arhiva AdmiralBet kvota, value detekcija | **Nije testirano sa pravim ključem.** 250 zahteva mesečno u besplatnom planu (vidi ADMIRALBET_INTEGRATION.md) |
+| OddsPapi (`admiralbet.rs`) | AdmiralBet kvote pre meča, ako vaš ključ prođe test ugovora | Arhiva AdmiralBet kvota, value detekcija | **Test ugovora prošao sa pravim ključem 24.12.2026**; višednevni rad nije proveren. 250 zahteva mesečno u besplatnom planu (vidi ADMIRALBET_INTEGRATION.md) |
 | football-data.co.uk `fixtures.csv` | Mečevi sledećeg kola, vreme početka, 1X2 kvote 6 kladionica, prosek i maksimum | Automatsko otkrivanje mečeva, konsenzus tržišta | Objavljuje se oko dva puta nedeljno pred kolo; O/U 2,5 ima samo jedna kladionica, pa nema O/U konsenzusa |
 | AdmiralBet (sajt) | — | Ne čita se: uslovi sajta zabranjuju automatizovane alate | — |
 | Košarka (CSV `data/raw/basketball/games.csv`) | date, league, home, away, home_pts, away_pts | Eksperimentalni model | Nema ugrađenog besplatnog izvora |

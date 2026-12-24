@@ -23,7 +23,7 @@ Optimizovan je da prepozna kada **ne treba igrati** (**NO BET**).
   kill switch, izvoze i AI sažetak.
 * **Ograničenja:** [documentation/KNOWN_LIMITATIONS.md](documentation/KNOWN_LIMITATIONS.md). Obavezno pročitati.
 * **Testiranje:** [documentation/TESTING_REPORT.md](documentation/TESTING_REPORT.md).
-* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.3
+* **Spremnost za izdanje:** [documentation/RELEASE_CHECKLIST.md](documentation/RELEASE_CHECKLIST.md). Verzija 0.5.4
   **nije spremna za produkciju**: nema fizičkog Windows testa ni potpisa, a nijedan model nema dokazanu prednost.
 * **Završni izveštaj za 0.5.2:** [ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md](ADMIRALBET_ANALYST_0_5_2_FINAL_AUDIT.md). Raniji, za 0.5.0 i 0.5.1:
   [FOOTBALL_QUANT_V0_5_REPORT.md](FOOTBALL_QUANT_V0_5_REPORT.md).
@@ -91,6 +91,6 @@ tools/audit_phase7/  nezavisne skripte za statističku proveru (faza 7)
 * **Očekivana zatvarajuća cena** je jedina dala malo bolju prognozu od cene pre meča. Koristi se samo za prikaz i papirnu strategiju.
 * **Tenis, košarka i ostali sportovi** više se ne analiziraju. Stari podaci su sačuvani.
 * **Izvor rezultata i kvota drugih kladionica** (football-data.co.uk) dozvoljava samo privatnu upotrebu.
-* **AdmiralBet kvote** se unose ručnim uvozom. Sajt se ne čita. Konektor za OddsPapi postoji, ali nije proveren
-  pravim ključem.
+* **AdmiralBet kvote** stižu preko OddsPapi (vaš besplatan ključ) ili ručnim uvozom. Sajt se ne čita. Test ugovora je prošao pravim
+  ključem 24.12.2026; višednevni rad još nije proveren.
 * **LLM** nikad ne daje verovatnoće. Postoji samo opcioni tekstualni sažetak sa zaštitom od izmišljenih brojeva.
