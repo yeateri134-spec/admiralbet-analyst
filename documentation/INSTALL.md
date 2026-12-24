@@ -97,7 +97,8 @@ Vidi [USER_GUIDE.md](USER_GUIDE.md). Ukratko:
 
 1. Broj verzije se menja u fajlovima iz `documentation/RELEASE_CHECKLIST.md` (sekcija 5), a beleške se pišu u
    `desktop/release-notes/<verzija>.txt`.
-2. Ista izmena se šalje na granu `claude/release-<verzija>` (ili tag `v<verzija>`). Workflow prvo proveri ključ, zatim pravi
+2. Ista izmena se šalje na granu `claude/release-<verzija>` (ili tag `v<verzija>`). Slanje samo `.md` fajlova ne pokreće
+   workflow. Workflow prvo proveri ključ, zatim pravi
    instaler i pušta sve Windows testove. Samo ako svi prođu, potpisuje taj isti instaler i objavljuje izdanje.
 3. Ključ za potpis je samo u GitHub tajni `TAURI_SIGNING_PRIVATE_KEY`. Nikad nije u kodu ni u logovima. **Sačuvajte njegovu
    kopiju na sigurnom mestu:** bez njega instalirane aplikacije ne mogu da prihvate nijednu novu verziju, pa bi sledeća morala

@@ -23,7 +23,7 @@
   on 127.0.0.1 for that start only).
 
 .EXAMPLE
-  pwsh -File windows-qa.ps1 -Installer ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" -ExpectedVersion 0.5.2
+  pwsh -File windows-qa.ps1 -Installer ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -ExpectedVersion 0.5.3
 #>
 param(
   [Parameter(Mandatory = $true)] [string]$Installer,

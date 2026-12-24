@@ -8,7 +8,7 @@
 # Two more jobs then use that installer on fresh machines: one clicks through the app like a user
 # (desktop/scripts/windows-user-test.ps1), one lets an older test build update itself to it (windows-update-test.ps1).
 #
-# RELEASE: only a push to claude/release-<version> or the tag v<version>, and only after all three Windows jobs passed. The job
+# RELEASE: only a push to claude/release-<version> (with a change outside *.md, see paths-ignore) or the tag v<version>, and only after all three Windows jobs passed. The job
 # "publish" signs the tested installer with the project's update key (secret TAURI_SIGNING_PRIVATE_KEY, used only there and
 # in "release-check", which tries the key first) and creates a public GitHub release. Installed apps read latest.json from the newest release.
 # The installer has no Windows code-signing certificate: SmartScreen will warn when a person downloads and starts it.
