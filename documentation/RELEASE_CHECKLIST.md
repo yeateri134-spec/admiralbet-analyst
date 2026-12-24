@@ -1,6 +1,6 @@
 # Release checklist — AdmiralBet Analyst 0.5.3
 
-Stanje 24.12.2026, grana `claude/updates-053-1798107859`; izdanje ide sa grane `claude/release-0.5.3`. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
+Stanje 24.12.2026, grana `claude/release-0.5.3`; izdanje je objavljeno sa nje. Redovi bez drugog datuma važe od faze 7 audita (0.3.0) i nisu
 menjani; ono što je novo označeno je sa **0.4.0**, **0.5.0**, **0.5.1**, **0.5.2** ili **0.5.3**. Svaka stavka ima dokaz: komandu, test ili CI run. Ono što nije pokrenuto piše se kao nepokrenuto, uz razlog.
 
 Legenda: ✅ urađeno i dokazano · ⚠️ delimično · ❌ nije urađeno · 🔒 traži odluku, nalog ili sertifikat vlasnika.
@@ -13,11 +13,13 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
+| Backend testovi (Linux), **0.5.3** | ✅ 638 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0k) |
 | Backend testovi (Linux), **0.5.2** | ✅ 625 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0j) |
 | Backend testovi (Linux), **0.5.1** | ✅ 478 passed | `backend/tests`, u petnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.5.0** | ✅ 459 passed | `backend/tests`, u četrnaest delova paralelno (TESTING_REPORT 0i) |
 | Backend testovi (Linux), **0.4.0** | ✅ 410 passed | `python -m pytest -q` u `backend/`, u četiri paralelna dela (TESTING_REPORT 0h) |
 | Backend testovi (Linux), 0.3.0 | ✅ 306 passed | `python -m pytest -q` u `backend/` (TESTING_REPORT 0f). Prvi od pet run-ova imao je 1 pad; uzrok (trka u retry-u posla i u samom testu) je ispravljen, vidi sekciju 0f |
+| Backend testovi i QA instalera na Windows-u (CI), **0.5.3** | ✅ | Run 51584200239 (commit d43d55f): **638 passed**, QA instalera **45/45**, pravo ažuriranje **31/31**, korisnički test klikanjem **39/39 izvršenih, 1 nije izvršena** (obaveštenje na ekranu). Raniji run 51569566228 je pao na dugmetu za rezervnu kopiju, vidi TESTING_REPORT 0k |
 | Backend testovi i QA instalera na Windows-u (CI), **0.5.2** | ✅ | Run 51339416787 (commit d5a10e2): **625 passed**, QA instalera **45/45**, korisnički test klikanjem **39/39 izvršenih, 1 nije izvršena** (obaveštenje na ekranu) |
 | Backend testovi i QA instalera na Windows-u (CI), **0.5.1** | ✅ | Run 51085926645 (commit 6208fdf): **478 passed**, QA instalera **45/45**, korisnički test klikanjem **37/37 izvršenih, 1 nije izvršena** (obaveštenje na ekranu). Dva ranija run-a su pala i otkrila greške, vidi TESTING_REPORT 0i |
 | Backend testovi i QA instalera na Windows-u (CI), **0.4.0** | ✅ | Run 51032034084 (commit a6f540a): **410 passed**, QA instalera **45/45**, korisnički test klikanjem **36/36 izvršenih, 1 nije izvršena** (obaveštenje na ekranu). Tri ranija run-a su pala i otkrila greške, vidi TESTING_REPORT 0h |
@@ -67,10 +69,10 @@ model nema dokazanu prednost nad tržištem.
 | Stavka | Status | Dokaz ili razlog |
 |---|---|---|
 | Potpis instalera (Authenticode) | ❌ 🔒 | nema sertifikata; SmartScreen upozorava. Korisnik proverava SHA-256 (INSTALL.md) |
-| Potpisana ažuriranja (Tauri updater), **0.5.3** | ⚠️ | ugrađeno; pravila su u `backend/tests/test_updates.py`, a pravo ažuriranje na Windows-u proverava `desktop/scripts/windows-update-test.ps1`. Izdanje se objavljuje samo ako taj test prođe |
+| Potpisana ažuriranja (Tauri updater), **0.5.3** | ✅ | run 51584200239: pravo ažuriranje na Windows-u 31/31 (`desktop/scripts/windows-update-test.ps1`), pravila u `backend/tests/test_updates.py`. Test koristi adresu na istoj mašini; put od GitHub-a do instalirane aplikacije može da se proveri tek sa sledećim izdanjem |
 | WebView2 | ✅ | na mašini sa koje je WebView2 prethodno uklonjen, instaler ga je sam dodao (158 uklonjen → 159 instaliran; TESTING_REPORT 0g) |
 | Čista instalacija | ✅ | nova virtuelna mašina, čarobnjak prođen klikanjem, pokretanje iz Start menija (TESTING_REPORT 0g) |
-| Nadogradnja | ✅ | CI: 0.5.1 → 0.5.2, baza v12 → v15, probni red sačuvan. Ranije: 0.4.0 → 0.5.1, baza v11 → v12, probni red sačuvan. Ranije: 0.3.0 → 0.4.0, baza v10 → v11, probni red sačuvan, stari paketi uklonjeni. Ranije: 0.2.0 → 0.3.0 |
+| Nadogradnja | ✅ | CI: 0.5.2 → 0.5.3, baza ostaje v15, probni red sačuvan. Ranije: 0.5.1 → 0.5.2, baza v12 → v15, probni red sačuvan. Ranije: 0.4.0 → 0.5.1, baza v11 → v12, probni red sačuvan. Ranije: 0.3.0 → 0.4.0, baza v10 → v11, probni red sačuvan, stari paketi uklonjeni. Ranije: 0.2.0 → 0.3.0 |
 | Autopilot u instaliranoj aplikaciji, **0.5.2** | ✅ | CI, stvarna preuzimanja: prvi krug za 3,7 minuta, model istreniran, analiza završena. Bez AdmiralBet cena, jer nema ključa |
 | Rad u pozadini na Windows-u, **0.4.0** | ✅ / ⚠️ | CI: zadatak napravljen iz aplikacije, Windows ga pokreće dok je aplikacija zatvorena, ništa ne ostaje da radi, deinstalacija ga briše. Nije provereno višednevno na pravom računaru |
 | Deinstalacija | ✅ | CI: fajlovi i registry uklonjeni, korisnička baza ostaje; i klikanjem, gde je brisanje podataka ponuđeno i podrazumevano isključeno |
@@ -86,8 +88,9 @@ model nema dokazanu prednost nad tržištem.
 | Stavka | Status | Napomena |
 |---|---|---|
 | Verzija | ✅ 0.5.3 | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `APP_VERSION` u `backend/app/config.py`. `frontend/package.json` ostaje 0.1.0: privatni paket, broj se nigde ne prikazuje |
+| Instaler i SHA-256, **0.5.3** | ✅ | `AdmiralBet-Analyst_0.5.3_x64-setup.exe` na strani izdanja; SHA-256 `d4725867436d7bd5f4a8b7112c7cc271e9f11ab352477a9954e4465d908d1de9`. Nema Windows sertifikat |
 | Instaler i SHA-256, 0.5.2 | ✅ | artefakt `AdmiralBet-Analyst-Windows-installer` u CI run-u 51339416787; SHA-256 `d5355af57d5b7126c9302daedb41f8eb8915ca7174507efe45f4cd105d3a77e8` (i u `.sha256` fajlu uz instaler). Artefakt nije izdanje: nepotpisan je |
-| GitHub Release, **0.5.3** | ⚠️ | vlasnik je odobrio javno objavljivanje 24.12.2026. Pravi ga posao `publish`, tek posle svih Windows testova |
+| GitHub Release, **0.5.3** | ✅ | [v0.5.3](https://github.com/yeateri134-spec/admiralbet-analyst/releases/tag/v0.5.3), objavljeno 24.12.2026. uz odobrenje vlasnika, tek posle svih Windows testova. Javno preuzeti fajlovi su isti kao testirani |
 | Beleške izdanja | ✅ | `desktop/release-notes/0.5.3.txt`; vide se na strani izdanja i u samoj aplikaciji |
 
 ## 6. Šta blokira „spremno za produkciju“

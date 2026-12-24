@@ -1,10 +1,43 @@
-# Testing report — AdmiralBet Analyst 0.5.2
+# Testing report — AdmiralBet Analyst 0.5.3
 
-Date: 2026-12-23 · branch `claude/quant-052-1798024611` (section 0j). Section 0i was written on
+Date: 2026-12-24 · branch `claude/release-0.5.3` (section 0k). Section 0j was written on `claude/quant-052-1798024611`, section 0i on
 `claude/football-quant-1797941961`, section 0h on
 `claude/quant-engine-1797921914`. Older sections were written on
 `claude/elite-desktop-1797775683` and `claude/quant-audit-1797775683` and are kept as they were. Every result below comes from a command that was run. Anything that was not run is
 listed under "Not tested".
+
+## 0k. Version 0.5.3 (automatic updates), 2026-12-24
+
+| Check | Result |
+|---|---|
+| Backend tests on Linux (parallel parts, every test file) | **638 passed, 0 failed** |
+| Backend tests on Windows | **638 passed, 0 failed** (run [51584200239](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51584200239), commit `d43d55f`) |
+| Installer QA on Windows | **45 of 45 passed, 0 not run**, with the upgrade 0.5.2 → 0.5.3; the test row written before the upgrade is still there |
+| Real update on Windows | **31 of 31 passed** |
+| Click-through on a clean Windows machine | **39 passed, 0 failed, 1 not run** (notification drawn on the screen: that machine draws none). "Create backup now" took 0.3 s |
+| Installer | `AdmiralBet-Analyst_0.5.3_x64-setup.exe`, SHA-256 `d4725867436d7bd5f4a8b7112c7cc271e9f11ab352477a9954e4465d908d1de9`. Signed with the key of the updater, not with a Windows certificate |
+| Public release | [v0.5.3](https://github.com/yeateri134-spec/admiralbet-analyst/releases/tag/v0.5.3); the files downloaded from the public address are identical to the tested ones |
+| `tsc`, frontend build | clean |
+
+**What the update test does.** It installs an older test build that trusts a key made for the test and looks for updates on an address of the same
+machine. It must refuse an update signed with another key, a file changed after signing and a file whose signed version differs from the announced one.
+Then it installs the right one: it waits for a running job, can be cancelled, stores a backup, closes, installs, opens the new version, and the data is
+still there. The way from GitHub to an installed copy is not part of it: it can be tried only after the first two public releases exist.
+
+**The fault the first release run showed (run 51569566228).** All checks passed except the click-through: "Create backup now" gave no answer, and the
+release was not published. The test did not record what the page said, so the exact cause of that one failure is not known. Repeating the click in the
+installed app about 3,200 times, and the same requests against the packaged program, showed three weaknesses. All three were already in 0.5.2.
+
+| Weakness | Evidence | Now |
+|---|---|---|
+| The backup, the backup list and the version used the shared database connection without its lock. Two requests at once could read each other's rows, and the page showed error 500 | 163 errors in 5,505 backups under load on Windows with the old code | 0 server errors in 5,476 with the new code; `test_requests_at_the_same_time_do_not_mix_up_their_answers` |
+| A backup waited as long as a job kept writing | a test with a writing job: no end with the old code | `test_a_backup_does_not_wait_for_a_job_that_is_writing` |
+| One backup waited for the disk ten times. The disk of the test machines slows down now and then (12 of 12 at the same moment, old and new code) | thread dumps: the backup stood in the write to the disk while nothing else ran | one wait per backup; `test_a_backup_is_on_the_disk_before_its_manifest_says_it_is_good`. Slowest backup in the installed app: 3.1 s in 104 starts. Old code in 101 starts: 8.3 s, and one that stood for more than 4 s before the measuring probe itself ended the program. A slow disk still makes a backup slow |
+
+One machine of that comparison also reported 142 requests that never reached the program. The test opened a new connection for every request there; with
+connections that stay open this did not come back (1,836 backups; the only failures were the first request of each of the 42 starts, which the test sent
+over a connection to the program it had just ended). A failed backup now tells its reason on the page and in the log, and the click-through reports the
+time and the message of the page.
 
 ## 0j. Version 0.5.2, 2026-12-23
 
