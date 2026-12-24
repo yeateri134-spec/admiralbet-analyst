@@ -139,13 +139,13 @@ def _version_tuple(v: str) -> tuple:
 
 @app.get("/api/system/update-check")
 def update_check():
-    """Manual update check against the configured GitHub repository's latest release. Never downloads or installs
-    anything: the user downloads the new installer themselves. Nothing about the user is sent."""
+    """Update check for a browser or Linux: the latest release page of the configured GitHub repository. Never downloads or
+    installs anything. The installed Windows app updates itself instead (desktop/src-tauri/src/updates.rs)."""
     import requests
     repo = str(get_db().get_settings().get("update.repo") or "")
     base = {"current": APP_VERSION, "repo": repo,
-            "note": "Updates are installed manually from the release page. Signed automatic updates are not "
-                    "enabled (they need a project signing key; see documentation/INSTALL.md)."}
+            "note": "Here a new version is installed by hand from the release page. The installed Windows app "
+                    "updates itself after a click."}
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         return {**base, "status": "not_configured", "message": "update.repo must look like owner/name"}
     try:
@@ -265,6 +265,20 @@ def system_selftest():
     run("scikit_learn", sklearn_lr)
     run("xgboost", xgb)
     return {"ok": all(c["ok"] for c in checks), "checks": checks}
+
+
+@app.post("/api/system/update/prepare")
+def update_prepare():
+    """Called by the desktop shell right before it starts the installer of a new version (after the user's click): refuses
+    while a job is running and stores a verified backup. The app is not updated without both."""
+    db = get_db()
+    busy = db.query("SELECT kind FROM jobs WHERE status='running'")
+    if busy:
+        raise HTTPException(409, "Waiting for a running job to finish: " + ", ".join(sorted({b["kind"] for b in busy})))
+    try:
+        return {"ok": True, "backup": backup_mod.create_backup(db._conn, "pre-update")["name"]}
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(500, str(e))
 
 
 @app.get("/api/system/backups")

@@ -1,6 +1,6 @@
 [package]
 name = "admiralbet-analyst"
-version = "0.5.2"
+version = "0.5.3"
 description = "AdmiralBet Analyst - read-only sports research desktop app"
 edition = "2021"
 rust-version = "1.77"
@@ -20,6 +20,7 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.9"
+tauri-plugin-updater = "2"
 
 # Already part of tauri-plugin-notification; named here for the notifications of a background run (no Tauri app there).
 [target.'cfg(windows)'.dependencies]

@@ -144,7 +144,8 @@ def test_tauri_capabilities_stay_minimal():
     assert remote["remote"]["urls"] == ["http://127.0.0.1:*/*"]
     # the dashboard (remote origin) may not restart the backend or read the loading screen's state
     assert set(remote["permissions"]) == {"core:default", "allow-desktop-info", "allow-desktop-notify",
-                                          "allow-open-data-dir"}
+                                          "allow-open-data-dir", "allow-update-state", "allow-update-check",
+                                          "allow-update-install", "allow-update-cancel"}
     assert "remote" not in caps["loading-screen"]
     for c in caps.values():
         for perm in c["permissions"]:

@@ -8,6 +8,7 @@
 //! * keep the UI on 127.0.0.1 only (navigation guard); external links open in the system browser;
 //! * stop the backend when the app exits (and the backend also exits when our stdin pipe closes);
 //! * recover: "Retry" restarts the backend; logs go to <app data>/logs.
+//! * update itself after a click (updates.rs): signed installer from the project's public releases, backup first;
 //! * with --background-cycle (Windows Task Scheduler, only if the user turned it on): run the engine once without a
 //!   window or web server, show its notifications, exit.
 //!
@@ -24,6 +25,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
+
+mod updates;
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -376,14 +379,20 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend { child: Mutex::new(None), port: Mutex::new(0), token })
         .manage(Splash::default())
+        .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             retry_backend,
             splash_state,
             desktop_info,
             desktop_notify,
-            open_data_dir
+            open_data_dir,
+            updates::update_state,
+            updates::update_check,
+            updates::update_install,
+            updates::update_cancel
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -424,6 +433,7 @@ pub fn run() {
                 })
                 .build()?;
             log_line(&handle, "desktop shell started");
+            updates::remove_old_downloads(&handle);
             boot(handle);
             Ok(())
         })

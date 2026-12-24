@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.5.3"
 
 
 def _env_path(name: str, default: Path) -> Path:
@@ -151,7 +151,8 @@ DEFAULT_SETTINGS: dict = {
     "llm.max_calls_per_day": 10,               # hard daily cap on requests to the Anthropic API
     "llm.language": "en",                      # en | sr
     # --- desktop -----------------------------------------------------------
-    "update.repo": "yeateri134-spec/admiralbet-analyst",   # GitHub repo checked on "Check for updates" (manual only)
+    "update.auto_check": True,                 # desktop: look for a new version at start and every 6 hours; installing needs a click
+    "update.repo": "yeateri134-spec/admiralbet-analyst",   # release page used where the app cannot update itself (browser, Linux)
 }
 
 

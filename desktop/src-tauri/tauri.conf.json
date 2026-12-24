@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AdmiralBet Analyst",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "identifier": "com.admiralbetanalyst.desktop",
   "build": {
     "frontendDist": "../ui"
@@ -52,6 +52,18 @@
       },
       "webviewInstallMode": {
         "type": "embedBootstrapper"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3N0ZDQzZFQzk3M0EwN0UKUldSK29IUEpic3gvZDhRNUhGTk5mdy8ydmxWVVM0RmF6Wk5OMGRjdWtUNjlvdVM4U0d4QmZlbHgK",
+      "endpoints": [
+        "https://github.com/yeateri134-spec/admiralbet-analyst/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

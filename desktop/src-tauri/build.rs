@@ -8,6 +8,10 @@ fn main() {
             "desktop_info",
             "desktop_notify",
             "open_data_dir",
+            "update_state",
+            "update_check",
+            "update_install",
+            "update_cancel",
         ]),
     ))
     .expect("failed to run tauri-build");

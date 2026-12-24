@@ -109,6 +109,8 @@ tr.clickable:hover td { background: var(--surface-2); }
 .banner.warn { background: rgba(251,179,21,.07); border-color: rgba(251,179,21,.35); color: #f5d27d; }
 .banner.bad { background: rgba(220,60,61,.08); border-color: rgba(220,60,61,.45); color: #ff9c9d; }
 .banner.info { background: rgba(51,140,237,.07); border-color: rgba(51,140,237,.35); color: #a9cdf6; }
+.banner.update { position: sticky; top: 62px; z-index: 6; background: #0f1a28; }
+.banner.update.bad { background: #22141a; }
 
 .muted { color: var(--text-secondary); }
 .tiny { font-size: 12px; }

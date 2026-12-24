@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, desktop, isDesktop, post, put, when } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Page, Section, refreshAll, useApi } from "../../components/ui";
+import { updater } from "../../components/Update";
 
 export type Field = { key: string; label: string; hint?: string; step?: string; type?: "number" | "bool" | "pct" | "text" | "select"; options?: [string, string][] };
 
@@ -45,7 +46,8 @@ const AUTO: Field[] = [
   { key: "providers.oddspapi.reserve_requests", label: "OddsPapi: requests kept for closing prices" },
   { key: "sources.football_seasons_back", label: "Football seasons of history" },
   { key: "sources.tennis_years_back", label: "Tennis years of history" },
-  { key: "update.repo", label: "Update check: GitHub repository (owner/name)", type: "text" },
+  { key: "update.auto_check", label: "Look for a new version of the app", type: "bool", hint: "At start and every 6 hours. Only the public release list is read; installing needs your click." },
+  { key: "update.repo", label: "Release page for browser use: GitHub repository (owner/name)", type: "text" },
 ];
 
 export function Form({ fields, values, onChange }: { fields: Field[]; values: any; onChange: (k: string, v: any) => void }) {
@@ -93,7 +95,7 @@ function SystemPanel() {
       </div>}
       <div className="row">
         <button className="btn small" disabled={busy === "self"} onClick={() => run("self", async () => setSelf(await api("/system/selftest")))}>{busy === "self" ? "Testing…" : "Run self-test"}</button>
-        <button className="btn small" disabled={busy === "upd"} onClick={() => run("upd", async () => setUpd(await api("/system/update-check")))}>Check for updates</button>
+        <button className="btn small" disabled={busy === "upd"} onClick={() => run("upd", async () => setUpd(await updater("update_check") || await api("/system/update-check")))}>{busy === "upd" ? "Checking…" : "Check for updates"}</button>
         <button className="btn small" onClick={() => run("logs", async () => setLogs(await api("/system/logs?n=300")))}>Show recent logs</button>
         {isDesktop() && <>
           <button className="btn small" onClick={() => desktop("open_data_dir", {})}>Open data folder</button>
@@ -106,7 +108,10 @@ function SystemPanel() {
         <table style={{ marginTop: 6 }}><tbody>{self.checks.map((c: any) => (
           <tr key={c.check}><td>{c.check}</td><td>{c.ok ? <Badge kind="good">ok</Badge> : <Badge kind="bad">failed</Badge>}</td><td className="num tiny">{c.ms} ms</td><td className="tiny muted">{c.detail}</td></tr>))}</tbody></table></div>}
       {upd && <div className="banner info" style={{ marginTop: 10 }}><div>
-        {upd.status === "update_available" ? <>Version {upd.latest} is available (you have {upd.current}).{" "}
+        {upd.phase ? <>{upd.phase === "current" ? <>You have the latest version ({upd.current}).</>
+          : upd.phase === "unreachable" ? <>The check did not work. {upd.message}</>
+            : <>Version {upd.latest} is available: see the top of this page.</>}</>
+          : upd.status === "update_available" ? <>Version {upd.latest} is available (you have {upd.current}).{" "}
           {upd.url && <a href={upd.url} target={isDesktop() ? undefined : "_blank"} rel="noreferrer">Release page</a>}
           {upd.how_to && <ol className="tiny" style={{ margin: "6px 0 0 18px" }}>{upd.how_to.map((h: string) => <li key={h}>{h}</li>)}</ol>}</>
           : upd.status === "up_to_date" ? <>You have the latest release ({upd.current}).</>

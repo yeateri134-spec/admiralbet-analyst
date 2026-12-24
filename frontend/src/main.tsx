@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from "re
 import "./styles.css";
 import { api, isDesktop, notify, post, when } from "./api";
 import { REFRESH_EVENT, refreshAll } from "./components/ui";
+import { UpdateBanner } from "./components/Update";
 import Overview from "./pages/dashboard/Overview";
 import TodaysMatches from "./pages/football/TodaysMatches";
 import FootballIntelligence from "./pages/football/Intelligence";
@@ -322,6 +323,7 @@ function App() {
       <div className="content">
         <TopBar />
         <main className="main">
+          <UpdateBanner />
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/matches" element={<TodaysMatches />} />

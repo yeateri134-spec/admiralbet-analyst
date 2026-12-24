@@ -4,21 +4,25 @@
 # -> Tauri NSIS installer -> installer QA on the runner (desktop/scripts/windows-qa.ps1: upgrade from the previous
 # installer, install, WebView2 smoke test over CDP, graceful close, hard kill, failed start, background runs through
 # Task Scheduler, uninstall, reinstall)
-# -> uploaded as workflow artifacts (installer + QA evidence). Tags v* also create a DRAFT release.
-# A second job then takes that installer to a fresh machine without WebView2 and clicks through the app like a user
-# (desktop/scripts/windows-user-test.ps1).
-# The installer is NOT code-signed (no certificate configured): Windows SmartScreen will warn on a real PC.
+# -> uploaded as workflow artifacts (installer + QA evidence).
+# Two more jobs then use that installer on fresh machines: one clicks through the app like a user
+# (desktop/scripts/windows-user-test.ps1), one lets an older test build update itself to it (windows-update-test.ps1).
+#
+# RELEASE: only a push to claude/release-<version> or the tag v<version>, and only after all three Windows jobs passed. The job
+# "publish" signs the tested installer with the project's update key (secret TAURI_SIGNING_PRIVATE_KEY, used only there and
+# in "release-check", which tries the key first) and creates a public GitHub release. Installed apps read latest.json from the newest release.
+# The installer has no Windows code-signing certificate: SmartScreen will warn when a person downloads and starts it.
 name: Desktop installer (Windows)
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*", "claude/football-quant-*", "claude/quant-052-*"]
+    branches: ["claude/elite-desktop-*", "claude/quant-audit-*", "claude/quant-engine-*", "claude/football-quant-*", "claude/quant-052-*", "claude/updates-*", "claude/release-*"]
     paths-ignore: ["**.md"]        # a change of the documentation alone does not change the installer
 
 permissions:
-  contents: write   # only used by the draft-release step on tags
+  contents: read    # only the publish job may write
   actions: read     # download the previous installer artifact for the upgrade test
 
 concurrency:
@@ -26,6 +30,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A release is stopped here, within a minute, when it could not be published at the end.
+  release-check:
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/claude/release-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ver: ${{ steps.v.outputs.ver }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: This version may be released
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ver=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          case "$GITHUB_REF_NAME" in
+            "v$ver"|"claude/release-$ver") ;;
+            *) echo "::error::$GITHUB_REF_NAME does not match version $ver"; exit 1 ;;
+          esac
+          if gh release view "v$ver" > /dev/null 2>&1; then echo "::error::Version $ver is already released"; exit 1; fi
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Install the signing tool
+        working-directory: desktop
+        run: npm ci
+
+      - name: The saved key belongs to the key in the app (a small file is signed and checked)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          VER: ${{ steps.v.outputs.ver }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not saved in this repository"; exit 1; fi
+          echo test > "$RUNNER_TEMP/key-test_${VER}_x64-setup.exe"
+          node desktop/scripts/prepare-release.cjs --installer "$RUNNER_TEMP/key-test_${VER}_x64-setup.exe" --version "$VER" \
+            --notes "desktop/release-notes/$VER.txt" --url https://example.invalid \
+            --pubkey "$(jq -r .plugins.updater.pubkey desktop/src-tauri/tauri.conf.json)" --out "$RUNNER_TEMP/key-test"
+
   windows-installer:
     runs-on: windows-latest
     timeout-minutes: 90
@@ -105,13 +153,13 @@ jobs:
           npm ci
           npx tauri build --bundles nsis
 
-      - name: Fetch the previous installer (0.5.1) for the upgrade test
+      - name: Fetch the previous installer (0.5.2) for the upgrade test
         id: prev
         continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_RUN_ID: "51085926645"   # run that built AdmiralBet Analyst 0.5.1 (branch claude/football-quant-*)
+          PREVIOUS_RUN_ID: "51339416787"   # run that built AdmiralBet Analyst 0.5.2 (branch claude/quant-052-*)
         run: |
           gh run download $env:PREVIOUS_RUN_ID --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D "$env:RUNNER_TEMP\prev"
           $prev = Get-ChildItem "$env:RUNNER_TEMP\prev\*.exe" | Select-Object -First 1
@@ -154,14 +202,69 @@ jobs:
             desktop/src-tauri/target/release/bundle/nsis/*.sha256
           if-no-files-found: error
 
-      - name: Draft release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      # Last, because it reuses the build folder. The product has no test switch for updates; this second build differs in
+      # its settings only: an older version number, a local address and a key that exists for this run only.
+      - name: Older test build for the update test (never released)
+        working-directory: desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/updkeys"
+          mkdir -p "$t" ../update-test
+          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          setup=$(ls src-tauri/target/release/bundle/nsis/*"_${ver}_x64-setup.exe")
+          for k in www other; do
+            npx tauri signer generate --ci -p "" -w "$t/$k.key" > /dev/null
+            TAURI_SIGNING_PRIVATE_KEY="$(cat "$t/$k.key")" node scripts/prepare-release.cjs --installer "$setup" --version "$ver" \
+              --notes "release-notes/$ver.txt" --url http://127.0.0.1:8799 --pubkey "$(cat "$t/$k.key.pub")" --out "../update-test/$k"
+          done
+          mv ../update-test/other/latest.json ../update-test/www/latest-other-key.json
+          rm -r ../update-test/other
+          PUB="$(cat "$t/www.key.pub")" node -p 'JSON.stringify({ version: "0.5.2",
+            bundle: { windows: { nsis: { compression: "zlib" } } },
+            plugins: { updater: { pubkey: process.env.PUB, endpoints: ["http://127.0.0.1:8799/latest.json"], dangerousInsecureTransportProtocol: true } } })' > "$t/old.json"
+          npx tauri build --bundles nsis --config "$t/old.json"
+          mv src-tauri/target/release/bundle/nsis/*_0.5.2_x64-setup.exe ../update-test/old-test-setup.exe
+          rm "$t"/*.key
+
+      - uses: actions/upload-artifact@v4
         with:
-          draft: true
-          files: |
-            desktop/src-tauri/target/release/bundle/nsis/*.exe
-            desktop/src-tauri/target/release/bundle/nsis/*.sha256
+          name: update-test-only-do-not-install
+          path: update-test
+          retention-days: 1
+          if-no-files-found: error
+
+  windows-update-test:
+    needs: windows-installer
+    runs-on: windows-latest          # a new, clean machine
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: update-test-only-do-not-install
+          path: update-test
+
+      - name: The installed app updates itself (wrong files refused, click, backup, installation, restart)
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
+          $ver = (Get-Content desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          pwsh -File desktop/scripts/windows-update-test.ps1 -OldInstaller update-test/old-test-setup.exe -OldVersion 0.5.2 `
+            -NewVersion $ver -Www update-test/www -NodeModules "$env:RUNNER_TEMP\qa\node_modules" -OutDir update-evidence -DisposableMachine
+          if ($LASTEXITCODE -ne 0) { throw "update test failed (see update-evidence/windows-update-test.json)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AdmiralBet-Analyst-Windows-update-evidence
+          path: update-evidence
+          if-no-files-found: warn
 
   windows-user-test:
     needs: windows-installer
@@ -197,3 +300,78 @@ jobs:
           name: AdmiralBet-Analyst-Windows-user-test-evidence
           path: user-test-evidence
           if-no-files-found: warn
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/claude/release-')
+    needs: [release-check, windows-installer, windows-update-test, windows-user-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: AdmiralBet-Analyst-Windows-installer
+          path: setup
+
+      - name: Checksum of the tested installer
+        run: |
+          set -euo pipefail
+          cd setup
+          sed 's/\r$//' ./*.sha256 | sha256sum -c -
+
+      - name: Install the signing tool
+        working-directory: desktop
+        run: npm ci
+
+      - name: Sign the installer and check the signature against the key in the app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          VER: ${{ needs.release-check.outputs.ver }}
+        run: |
+          node desktop/scripts/prepare-release.cjs --installer "$(ls setup/*_"$VER"_x64-setup.exe)" --version "$VER" \
+            --notes "desktop/release-notes/$VER.txt" --url "https://github.com/$GH_REPO/releases/download/v$VER" \
+            --pubkey "$(jq -r .plugins.updater.pubkey desktop/src-tauri/tauri.conf.json)" --out release
+
+      - name: Publish the release
+        env:
+          VER: ${{ needs.release-check.outputs.ver }}
+        run: |
+          set -euo pipefail
+          {
+            cat "desktop/release-notes/$VER.txt"
+            echo
+            echo "**Instalacija:** preuzmite \`AdmiralBet-Analyst_${VER}_x64-setup.exe\` i pokrenite ga. Windows će upozoriti na nepoznatog izdavača, jer instaler nema plaćeni sertifikat. Verzije od 0.5.3 dalje se same ažuriraju."
+            echo
+            echo "SHA-256: \`$(cut -d' ' -f1 "release/AdmiralBet-Analyst_${VER}_x64-setup.exe.sha256")\`"
+            echo
+            echo "Nezavisan projekat za istraživanje, nije povezan sa kladionicom AdmiralBet. Ne postavlja opklade i ne garantuje dobitak. 18+."
+          } > notes.md
+          gh release create "v$VER" --target "$GITHUB_SHA" --title "AdmiralBet Analyst $VER" --notes-file notes.md --latest release/*
+
+      - name: Installed apps can read and download it
+        env:
+          VER: ${{ needs.release-check.outputs.ver }}
+        run: |
+          set -euo pipefail
+          ok=""
+          for i in $(seq 1 12); do
+            if curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.json" -o public.json && cmp -s public.json release/latest.json; then ok=1; break; fi
+            sleep 10
+          done
+          if [ -n "$ok" ] && curl -fsSL "$(jq -r '.platforms["windows-x86_64"].url' public.json)" -o public.exe && cmp public.exe "release/AdmiralBet-Analyst_${VER}_x64-setup.exe"; then
+            echo "public release checked"
+          else
+            gh release edit "v$VER" --draft
+            echo "::error::The public files differ from the tested ones or cannot be read; the release was turned back into a draft"
+            exit 1
+          fi
