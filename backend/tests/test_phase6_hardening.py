@@ -240,6 +240,19 @@ def test_the_shared_connection_is_used_only_under_its_lock():
     assert found == ["main.py: b = auto_backup_if_due(db._conn)"]       # start-up, before any request or job
 
 
+def test_a_backup_is_on_the_disk_before_its_manifest_says_it_is_good(bdb, monkeypatch):
+    """The copy is written without waiting for the disk, so the one wait at the end must come before the manifest."""
+    seen, real = [], os.fsync
+
+    def fsync(fd):
+        seen.append([p.suffix for p in backup.backup_dir_for(bdb._conn).iterdir()])
+        real(fd)
+    monkeypatch.setattr(backup.os, "fsync", fsync)
+    name = backup.create_backup(bdb._conn)["name"]
+    assert seen == [[".sqlite3"]]                   # one file, complete, no -wal or journal next to it, no manifest yet
+    assert backup.check_backup(backup.backup_dir_for(bdb._conn) / name)["status"] == "ok"
+
+
 def test_an_old_backup_that_cannot_be_deleted_does_not_fail_the_new_one(bdb, monkeypatch):
     """Windows refuses to delete a file that is open somewhere else."""
     old = backup.create_backup(bdb._conn)["name"]

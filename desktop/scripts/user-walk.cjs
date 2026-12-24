@@ -140,11 +140,13 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
   let backup;
   await step("Create backup now", async () => {
     await go("/settings");
-    const n = res.dialogs.length;
+    // The disk of these machines becomes very slow now and then (12 of 12 slowed down at the same moment, with old and new
+    // code). The time is reported; a backup that fails or does not end still fails the step.
+    const n = res.dialogs.length, t0 = Date.now();
     await page.getByRole("button", { name: "Create backup now" }).click();
-    const d = await dialogAfter(n, /Backup .* created and verified/);
+    const d = await dialogAfter(n, /Backup .* created and verified/, 180000);
     backup = d.match(/Backup (\S+) created/)[1];
-    return backup;
+    return `${backup} in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   });
   const bkRow = () => page.locator("tr", { hasText: backup || "no-backup" }).first();
   await step("Verify that backup", async () => {

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -156,6 +157,9 @@ def _copy(src_file: str, dst_path: Path) -> None:
     src = sqlite3.connect(src_file, timeout=30)
     dst = sqlite3.connect(str(dst_path), timeout=30)
     try:
+        # SQLite would wait for the disk ten times per copy; on a slow or busy disk a small backup stood still for many
+        # seconds. An unfinished copy is worthless anyway, so the disk is waited for once, when the file is complete.
+        dst.execute("PRAGMA synchronous=OFF")
         src.backup(dst, progress=guard)
         # the copy inherits WAL mode from the live database; a backup must be ONE self-contained file
         # (no -wal/-shm companions that can go missing when it is copied elsewhere)
@@ -163,6 +167,8 @@ def _copy(src_file: str, dst_path: Path) -> None:
     finally:
         dst.close()
         src.close()
+    with open(dst_path, "r+b") as f:
+        os.fsync(f.fileno())
 
 
 def _remove(path: Path) -> bool:
