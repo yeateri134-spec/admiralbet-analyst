@@ -4,22 +4,24 @@ on:
     branches: ["claude/diag-*"]
 permissions:
   contents: read
-  actions: read
 jobs:
   diag:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         n: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -q -r backend/requirements.txt
       - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 51569566228 --repo "${{ github.repository }}" -n AdmiralBet-Analyst-Windows-installer -D setup
-          npm install --prefix "$env:RUNNER_TEMP\qa" playwright-core@1 --no-audit --no-fund
-          $s = Get-ChildItem setup/*.exe | Select-Object -First 1
-          ./diag/app.ps1 -Installer $s.FullName -NodeModules "$env:RUNNER_TEMP\qa\node_modules"
+          $p = 1..4 | ForEach-Object { Start-Process python -ArgumentList "diag\early.py","83$_$_","200" -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\o$_.txt" -RedirectStandardError "$env:RUNNER_TEMP\e$_.txt" }
+          $p | Wait-Process -Timeout 300 -ErrorAction SilentlyContinue
+          1..4 | ForEach-Object { Get-Content "$env:RUNNER_TEMP\o$_.txt","$env:RUNNER_TEMP\e$_.txt" | ForEach-Object { "DIAG $_" } }

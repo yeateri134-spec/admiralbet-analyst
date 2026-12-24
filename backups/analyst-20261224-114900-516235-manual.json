@@ -1,0 +1,14 @@
+{
+  "manifest_version": 1,
+  "name": "analyst-20261224-114900-516235-manual.sqlite3",
+  "created": "2026-12-24T11:49:00+00:00",
+  "reason": "manual",
+  "bytes": 421888,
+  "sha256": "2b1e90a214ea6d01e6bdee9c4e8130630a265664298a6e443a8a3f4fb3205827",
+  "integrity": "ok",
+  "schema_version": 15,
+  "paper_chain_head": null,
+  "paper_bets": 0,
+  "settlement_chain_head": null,
+  "paper_settlements": 0
+}
