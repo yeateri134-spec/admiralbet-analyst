@@ -11,6 +11,12 @@ listed under "Not tested".
 | Check | Result |
 |---|---|
 | Backend tests on Linux (parallel parts, every test file) | **656 passed, 0 failed** (17 new in `backend/tests/test_reference_timing.py`, 1 in `test_phase6_hardening.py`) |
+| Backend tests on Windows | **656 passed, 0 failed** (run [51625785676](https://github.com/yeateri134-spec/admiralbet-analyst/actions/runs/51625785676), commit `032a5b3`) |
+| Installer QA on Windows | every check passed, 0 not run, with the upgrade 0.5.3 → 0.5.4; the test row written before the upgrade is still there |
+| Real update on Windows | **31 of 31 passed** |
+| Click-through on a clean Windows machine | **39 passed, 0 failed, 1 not run** (notification drawn on the screen: that machine draws none). First Autopilot run 3.9 min, 22 matches, all with at least 3 other bookmakers |
+| Installer | `AdmiralBet-Analyst_0.5.4_x64-setup.exe`, SHA-256 `52611358b8041181c6d26489c23c37587451927117cbf1be2d21652879e01b93`. Signed with the key of the updater, not with a Windows certificate |
+| Public release | [v0.5.4](https://github.com/yeateri134-spec/admiralbet-analyst/releases/tag/v0.5.4); the installer downloaded from the public address has that checksum |
 | `tsc`, frontend build, `pyflakes` | clean |
 | Changed page in a browser, **SIMULATED** OddsPapi answers | bookmakers chosen from the list of the key, saved, read; one outside the plan is named and costs no request |
 
