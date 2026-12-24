@@ -3,7 +3,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.research import residual_data as rd
 from app.research import residual_lab as rl
 from app.research.quant import experiments as X
 from app.research.quant import lineup_features as L

@@ -105,9 +105,10 @@ def test_an_older_backup_gives_no_second_try_of_the_future_test(db):
     assert ev.due(db, p, day)["id"] == 1
     ev._store(db, p, 1, "EVALUATED", {"checkpoint": 1, "note": "SIMULATED result"})
     assert ev.due(db, p, day) is None
+    name = old
     for kept in (1, 0):                                                      # twice: the second time the safety copy has it already
-        r = backup.restore_backup(db._conn, old if kept else safety)
-        safety = r["safety_backup"]
+        r = backup.restore_backup(db._conn, name)
+        name = r["safety_backup"]
         assert r["holdout_results_kept"] == kept and r["integrity_after"] == "ok"
         assert [x["result"]["note"] for x in ev.runs(db)] == ["SIMULATED result"] and ev.due(db, p, day) is None
 

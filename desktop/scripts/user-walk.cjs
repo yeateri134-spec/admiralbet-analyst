@@ -68,7 +68,10 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
   const base = new URL(page.url()).origin;
   const step = async (name, fn) => {
     try { const d = await fn(); check(name, true, d || ""); }
-    catch (e) { check(name, false, String(e.message || e).split("\n").slice(0, 2).join(" ").slice(0, 400)); }
+    catch (e) {
+      const said = await page.locator(".banner.bad").allInnerTexts().catch(() => []);       // what the user would see
+      check(name, false, String(e.message || e).split("\n").slice(0, 2).join(" ").slice(0, 400) + `; the page says: ${said.join(" | ") || "nothing"}`);
+    }
   };
   const need = (cond, msg) => { if (!cond) throw new Error(msg); };
   const go = async (r) => { await page.goto(base + r, { waitUntil: "load" }); await page.locator("h1").first().waitFor(); };

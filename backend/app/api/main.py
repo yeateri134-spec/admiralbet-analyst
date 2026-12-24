@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -124,10 +125,15 @@ def health():
 
 
 # ---------------------------------------------------------------- system (desktop)
+def _schema_version(db) -> int:
+    with db._lock:
+        return current_version(db._conn)
+
+
 @app.get("/api/system/info")
 def system_info():
     db = get_db()
-    return {"version": APP_VERSION, "schema_version": current_version(db._conn), "data_dir": str(CONFIG.data_dir),
+    return {"version": APP_VERSION, "schema_version": _schema_version(db), "data_dir": str(CONFIG.data_dir),
             "db_bytes": CONFIG.db_path.stat().st_size if CONFIG.db_path.exists() else 0,
             "desktop_mode": api_token() is not None, "secure_store": secrets_mod.store_available(),
             "read_only": True}
@@ -221,8 +227,8 @@ def system_selftest():
 
     def db_rw():
         db = get_db()
-        db.execute("SELECT COUNT(*) FROM predictions").fetchone()
-        return f"schema v{current_version(db._conn)}"
+        db.query("SELECT COUNT(*) FROM predictions")
+        return f"schema v{_schema_version(db)}"
 
     def ai_client():
         # The optional AI-summary client is bundled and its guard works; no request is sent.
@@ -267,6 +273,16 @@ def system_selftest():
     return {"ok": all(c["ok"] for c in checks), "checks": checks}
 
 
+def _backup_now(reason: str) -> dict:
+    """A backup asked for by the user. Any failure is logged and its reason reaches the page."""
+    try:
+        with get_db().own_connection() as conn:
+            return backup_mod.create_backup(conn, reason)
+    except (RuntimeError, OSError, sqlite3.Error) as e:
+        get_logger("backup").exception("backup (%s) failed", reason)
+        raise HTTPException(500, f"The backup was not made: {type(e).__name__}: {e}")
+
+
 @app.post("/api/system/update/prepare")
 def update_prepare():
     """Called by the desktop shell right before it starts the installer of a new version (after the user's click): refuses
@@ -275,35 +291,31 @@ def update_prepare():
     busy = db.query("SELECT kind FROM jobs WHERE status='running'")
     if busy:
         raise HTTPException(409, "Waiting for a running job to finish: " + ", ".join(sorted({b["kind"] for b in busy})))
-    try:
-        return {"ok": True, "backup": backup_mod.create_backup(db._conn, "pre-update")["name"]}
-    except (RuntimeError, OSError) as e:
-        raise HTTPException(500, str(e))
+    return {"ok": True, "backup": _backup_now("pre-update")["name"]}
 
 
 @app.get("/api/system/backups")
 def backups_list():
-    return backup_mod.list_backups(get_db()._conn)
+    with get_db().own_connection() as conn:
+        return backup_mod.list_backups(conn)
 
 
 @app.post("/api/system/backups")
 def backups_create():
-    try:
-        return backup_mod.create_backup(get_db()._conn, "manual")
-    except RuntimeError as e:
-        raise HTTPException(500, str(e))
+    return _backup_now("manual")
 
 
 @app.post("/api/system/backups/verify")
 def backups_verify_all():
-    conn = get_db()._conn
-    return [backup_mod.verify_backup(conn, b["name"]) for b in backup_mod.list_backups(conn, check=False)]
+    with get_db().own_connection() as conn:
+        return [backup_mod.verify_backup(conn, b["name"]) for b in backup_mod.list_backups(conn, check=False)]
 
 
 @app.post("/api/system/backups/{name}/verify")
 def backups_verify(name: str):
     try:
-        return backup_mod.verify_backup(get_db()._conn, name)
+        with get_db().own_connection() as conn:
+            return backup_mod.verify_backup(conn, name)
     except ValueError as e:
         raise HTTPException(400, str(e))
     except FileNotFoundError:

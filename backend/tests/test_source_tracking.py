@@ -9,7 +9,6 @@ import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
-import pandas as pd
 import pytest
 
 from app.data_collection.sports_data.football_data_uk import parse_csv
@@ -185,7 +184,8 @@ def test_a_picture_of_a_ticket_is_not_accepted(db, url):
 def test_followers_are_not_stored_and_sources_are_not_ranked(db):
     cols = {r["name"] for t in ("intel_sources", "intel_tips", "intel_source_counts") for r in db.query(f"PRAGMA table_info({t})")}
     assert not [c for c in cols if any(w in c for w in ("follow", "subscriber", "member", "like", "popular"))]
-    z, a = sources.add_source(db, "Zeta", "forum"), sources.add_source(db, "Alpha", "forum")
+    z = sources.add_source(db, "Zeta", "forum")
+    sources.add_source(db, "Alpha", "forum")
     _history(db, z, 40, 0.9)
     assert [s["name"] for s in sources.list_sources(db)] == ["Alpha", "Zeta"]
 

@@ -7,6 +7,7 @@ import json
 import os
 import sqlite3
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -160,6 +161,103 @@ def test_paper_chain_head_recorded_in_the_manifest(bdb):
     assert b["paper_chain_head"] == head
     row = backup.list_backups(bdb._conn)[0]
     assert row["paper_chain_head"] == head and row["paper_bets"] == 2
+
+
+def test_a_backup_does_not_wait_for_a_job_that_is_writing(bdb):
+    """Seen in the Windows user test of 0.5.3: "Create backup now" gave no answer. The app has one database connection, and
+    SQLite does not copy from a connection inside a write transaction, so a writing job kept the backup waiting."""
+    import threading
+    bdb.set_settings({"risk.max_budget": 111.0})
+    inside, leave = threading.Event(), threading.Event()
+
+    def job():
+        with bdb.tx() as c:
+            c.execute("UPDATE settings SET value_json='999.0' WHERE key='risk.max_budget'")
+            inside.set()
+            leave.wait(30)
+    t = threading.Thread(target=job)
+    t.start()
+    assert inside.wait(10)
+    done = {}
+    b = threading.Thread(target=lambda: done.update(backup.create_backup(bdb._conn)))
+    b.start()
+    b.join(10)
+    waited = b.is_alive()
+    leave.set()
+    t.join(10)
+    b.join(10)
+    assert not waited and done, "the backup waited for the job"
+    # the copy has the last finished state, never half of the job's work
+    c = sqlite3.connect(backup.backup_dir_for(bdb._conn) / done["name"])
+    assert c.execute("SELECT value_json FROM settings WHERE key='risk.max_budget'").fetchone()[0] == "111.0"
+    c.close()
+
+
+def test_a_backup_that_cannot_be_made_says_why_and_leaves_no_file(client, monkeypatch):
+    from app.db import get_db
+
+    def locked(src, dst):
+        dst.write_bytes(b"half a copy")
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(backup, "_copy", locked)
+    r = client.post("/api/system/backups")
+    assert r.status_code == 500 and "database is locked" in r.json()["detail"]
+    assert [p for p in backup.backup_dir_for(get_db()._conn).iterdir() if "manual" in p.name] == []
+
+
+def test_requests_at_the_same_time_do_not_mix_up_their_answers(client):
+    """Settings asks for the version, the backup list and a new backup at once. They used the shared connection without its
+    lock, so two of them could share one prepared statement: rows of the other query, or none, and error 500."""
+    import threading
+
+    from app.api import main
+    errors, end = [], time.time() + 4
+
+    def ask(fn, check):
+        while time.time() < end and not errors:
+            try:
+                assert check(fn())
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{fn.__name__}: {type(e).__name__}: {getattr(e, 'detail', e)}")
+    v = main.system_info()["schema_version"]
+    jobs = [(main.backups_list, lambda r: isinstance(r, list))] * 4 + [(main.system_info, lambda r: r["schema_version"] == v)] * 3
+    ts = [threading.Thread(target=ask, args=j) for j in [*jobs, (main.backups_create, lambda r: len(r["sha256"]) == 64)]]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(30)
+    assert errors == []
+
+
+def test_the_shared_connection_is_used_only_under_its_lock():
+    app = Path(backup.__file__).parents[1]
+    found = []
+    for f in sorted(app.rglob("*.py")):
+        lines = f.read_text(encoding="utf-8").splitlines()
+        for i, x in enumerate(lines):
+            if f.name != "db.py" and "._conn" in x and "with db._lock:" not in "".join(lines[max(0, i - 6):i]):
+                found.append(f"{f.name}: {x.strip()}")
+    assert found == ["main.py: b = auto_backup_if_due(db._conn)"]       # start-up, before any request or job
+
+
+def test_an_old_backup_that_cannot_be_deleted_does_not_fail_the_new_one(bdb, monkeypatch):
+    """Windows refuses to delete a file that is open somewhere else."""
+    old = backup.create_backup(bdb._conn)["name"]
+    monkeypatch.setattr(backup, "KEEP", 1)
+    monkeypatch.setattr(backup.prune, "__defaults__", (1,))
+    real = Path.unlink
+
+    def in_use(self, missing_ok=False):
+        if self.name == old:
+            raise PermissionError(13, "the file is used by another process")
+        return real(self, missing_ok=missing_ok)
+    monkeypatch.setattr(Path, "unlink", in_use)
+    new = backup.create_backup(bdb._conn)["name"]
+    rows = {r["name"]: r for r in backup.list_backups(bdb._conn)}
+    assert set(rows) == {old, new} and rows[old]["sha256"]          # it stays whole, with its manifest
+    monkeypatch.setattr(Path, "unlink", real)
+    last = backup.create_backup(bdb._conn)["name"]
+    assert [r["name"] for r in backup.list_backups(bdb._conn)] == [last]
 
 
 def test_prune_removes_manifests_too(bdb):

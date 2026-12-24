@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -139,22 +140,55 @@ def _check_backup(path: Path) -> dict:
     return res
 
 
-def create_backup(conn: sqlite3.Connection, reason: str = "manual") -> dict:
-    d = backup_dir_for(conn)
-    name = f"analyst-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}-{reason}.sqlite3"
-    dst_path = d / name
-    dst = sqlite3.connect(str(dst_path))
+COPY_LIMIT_S = 60.0
+
+
+def _copy(src_file: str, dst_path: Path) -> None:
+    """Copies the database through a connection of its own. SQLite refuses to copy from a connection that is inside a write
+    transaction, and the app's connection is shared with the jobs: a busy job kept a backup waiting without an end. A
+    second connection reads the last committed state and neither waits for the writers nor stops them (WAL)."""
+    deadline = time.monotonic() + COPY_LIMIT_S
+
+    def guard(status: int, remaining: int, total: int) -> None:
+        if status != sqlite3.SQLITE_DONE and time.monotonic() > deadline:
+            raise TimeoutError(f"the database could not be copied within {COPY_LIMIT_S:.0f} seconds")
+
+    src = sqlite3.connect(src_file, timeout=30)
+    dst = sqlite3.connect(str(dst_path), timeout=30)
     try:
-        conn.backup(dst)
+        src.backup(dst, progress=guard)
         # the copy inherits WAL mode from the live database; a backup must be ONE self-contained file
         # (no -wal/-shm companions that can go missing when it is copied elsewhere)
         dst.execute("PRAGMA journal_mode=DELETE")
     finally:
         dst.close()
-    info = _inspect(dst_path)
-    if info["integrity"] != "ok":
-        dst_path.unlink(missing_ok=True)
-        raise RuntimeError(f"backup copy failed its integrity check ({info['integrity']}); nothing was kept")
+        src.close()
+
+
+def _remove(path: Path) -> bool:
+    """Best effort: Windows does not delete a file that another request or a virus scanner has open. A new backup that was
+    made and checked must not be reported as failed because an old one could not be removed."""
+    ok = True
+    for p in (path, Path(f"{path}-wal"), Path(f"{path}-shm"), Path(f"{path}-journal")):
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            ok = False
+    return ok
+
+
+def create_backup(conn: sqlite3.Connection, reason: str = "manual") -> dict:
+    d = backup_dir_for(conn)
+    name = f"analyst-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}-{reason}.sqlite3"
+    dst_path = d / name
+    try:
+        _copy(conn.execute("PRAGMA database_list").fetchone()[2], dst_path)
+        info = _inspect(dst_path)
+        if info["integrity"] != "ok":
+            raise RuntimeError(f"backup copy failed its integrity check ({info['integrity']}); nothing was kept")
+    except BaseException:
+        _remove(dst_path)
+        raise
     manifest = {
         "manifest_version": MANIFEST_VERSION,
         "name": name,
@@ -174,15 +208,19 @@ def list_backups(conn: sqlite3.Connection, check: bool = True) -> list[dict]:
     out = []
     for p in sorted(backup_dir_for(conn).glob("analyst-*.sqlite3"), reverse=True):
         man = _read_manifest(p) or {}
-        row = {"name": p.name, "bytes": p.stat().st_size,
+        try:
+            st = p.stat()
+        except FileNotFoundError:       # an old copy that another request just removed
+            continue
+        row = {"name": p.name, "bytes": st.st_size,
                "created": man.get("created") or
-               datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat(timespec="seconds"),
+               datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(timespec="seconds"),
                "reason": man.get("reason"), "sha256": man.get("sha256"),
                "schema_version": man.get("schema_version"),
                "paper_chain_head": man.get("paper_chain_head"), "paper_bets": man.get("paper_bets")}
         if check:
             cached = _CHECKED.get(str(p))
-            if cached and cached[0] == _file_key(p):
+            if cached and cached[0] == (st.st_size, st.st_mtime_ns):
                 c = cached[1]
                 row.update(status=c["status"], detail=c["detail"], checked_at=c.get("checked_at"))
                 if row["schema_version"] is None:
@@ -208,10 +246,8 @@ def prune(d: Path, keep: int = KEEP) -> None:
     pre = [p for p in files if "-pre-migrate-" in p.name]
     regular = [p for p in files if "-pre-migrate-" not in p.name]
     for p in regular[keep:] + pre[KEEP_PRE_MIGRATE:]:
-        p.unlink(missing_ok=True)
-        _manifest_path(p).unlink(missing_ok=True)
-        for extra in ("-wal", "-shm"):
-            Path(str(p) + extra).unlink(missing_ok=True)
+        if _remove(p):                  # a file in use stays, with its manifest, and is removed after a later backup
+            _remove(_manifest_path(p))
 
 
 def _resolve(conn: sqlite3.Connection, name: str) -> Path:

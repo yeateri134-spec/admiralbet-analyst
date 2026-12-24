@@ -320,6 +320,13 @@ catch {
 }
 finally {
   Remove-Item (Join-Path $OutDir "downloaded-setup.exe") -Force -ErrorAction SilentlyContinue
+  if (@($Results | Where-Object { $_.status -eq "FAIL" }).Count -gt 0) {       # the reason must be in the job log, not only in the evidence
+    Show-Diagnostics "after the failed step" 0
+    Get-ChildItem (Join-Path $DataDir "logs") -Filter "backend.jsonl" -ErrorAction SilentlyContinue | ForEach-Object {
+      Write-Host "backend.jsonl (warnings and errors, last 20):"
+      Get-Content $_.FullName | Select-String '"(WARNING|ERROR|CRITICAL)"' | Select-Object -Last 20 | ForEach-Object { Write-Host "  $($_.Line)" }
+    }
+  }
   $Results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir "windows-user-test.json") -Encoding utf8
 }
 $count = { param($s) @($Results | Where-Object { $_.status -eq $s }).Count }

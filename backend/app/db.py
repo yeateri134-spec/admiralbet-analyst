@@ -238,6 +238,17 @@ class Database:
                 self._conn.execute("ROLLBACK")
                 raise
 
+    @contextmanager
+    def own_connection(self) -> Iterator[sqlite3.Connection]:
+        """A connection of its own for work that must not hold the lock (backups can take long). `_conn` is shared by every
+        thread and may be used only under `_lock`: two threads running the same SQL on it at once share one prepared
+        statement and read each other's rows."""
+        c = sqlite3.connect(str(self.path), timeout=30, isolation_level=None)
+        try:
+            yield c
+        finally:
+            c.close()
+
     def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
         with self._lock:
             return self._conn.execute(sql, params)

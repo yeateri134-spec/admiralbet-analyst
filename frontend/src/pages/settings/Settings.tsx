@@ -120,7 +120,7 @@ function SystemPanel() {
       {logs && <pre className="joblog mono" style={{ marginTop: 10 }}>{logs.map((l: any) => `${l.ts || l.time || ""} ${l.level || ""} ${l.logger || ""} ${l.msg || l.message || JSON.stringify(l)}`).join("\n") || "(empty)"}</pre>}
       <h3 style={{ marginTop: 16 }}>Backups</h3>
       <div className="row" style={{ marginBottom: 8 }}>
-        <button className="btn small" disabled={busy === "bk"} onClick={() => run("bk", async () => { const b = await post("/system/backups"); setMsg(null); reloadBackups(); setSelf(null); alertOk(`Backup ${b.name} created and verified (SHA-256 ${b.sha256.slice(0, 16)}…).`); })}>Create backup now</button>
+        <button className="btn small" disabled={busy === "bk"} onClick={() => run("bk", async () => { const b = await post("/system/backups"); setMsg(null); reloadBackups(); setSelf(null); alertOk(`Backup ${b.name} created and verified (SHA-256 ${b.sha256.slice(0, 16)}…).`); })}>{busy === "bk" ? "Creating…" : "Create backup now"}</button>
         <button className="btn small" disabled={busy === "vall" || !backups?.length} onClick={() => run("vall", async () => {
           const r: any[] = await post("/system/backups/verify"); reloadBackups();
           const bad = r.filter((x) => x.status !== "ok" && x.status !== "legacy");

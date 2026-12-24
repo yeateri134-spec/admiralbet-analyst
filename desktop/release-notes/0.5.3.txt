@@ -1,4 +1,5 @@
 - Aplikacija sama proverava da li postoji nova verzija. Vi samo kliknete „Update now“.
 - Pre svakog ažuriranja pravi se rezervna kopija baze. Vaši podaci i podešavanja ostaju.
+- Ispravljeno: rezervna kopija je ponekad javljala grešku ili dugo čekala dok aplikacija radi neki posao.
 - Prihvata se samo fajl potpisan ključem ovog projekta.
 - Aplikacija i dalje ne postavlja opklade. Nijedan model još nije dokazano bolji od tržišta.

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from app.research import residual_data as rd
 from app.research.quant import h10_forensics as X
