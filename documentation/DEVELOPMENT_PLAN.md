@@ -62,7 +62,7 @@ Urađeno:
    plus svež izvor rezultata posle juna 2026.
 5. Uvođenje serve/return statistika u tenis model (postoje u Sackmann arhivi).
 6. Košarka: izvor istorijskih rezultata i kvota, pa backtest; do tada ostaje eksperimentalna.
-7. Produkcija: potpisivanje instalera (code signing) i potpisana automatska ažuriranja, perzistentni poslovi
+7. Produkcija: potpisivanje instalera (code signing), perzistentni poslovi
    preuzimanja i treninga, šifrovanje baze (opciono). Autentifikacija API-ja, backup i CI su urađeni u v0.2.
 
 ## Pravila koja ostaju i u fazi 2

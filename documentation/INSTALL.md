@@ -15,22 +15,21 @@
 
 Instaler pravi GitHub Actions na Windows mašini, posle testova. Nijedan instaler nije pravljen ručno.
 
-1. Otvorite repozitorijum → **Actions** → workflow **Desktop installer (Windows)** → poslednji zeleni run na grani
-   `claude/quant-052-1798024611` (verzija 0.5.2; prethodna 0.5.1 je na `claude/football-quant-1797941961`).
-2. Na dnu strane, u delu **Artifacts**, preuzmite **AdmiralBet-Analyst-Windows-installer** (potrebna je prijava na
-   GitHub). U zip-u su `AdmiralBet Analyst_0.5.2_x64-setup.exe` i `.sha256` fajl.
+1. Otvorite stranu izdanja: <https://github.com/yeateri134-spec/admiralbet-analyst/releases/latest> (od verzije 0.5.3; prijava na
+   GitHub nije potrebna).
+2. U delu **Assets** preuzmite `AdmiralBet-Analyst_<verzija>_x64-setup.exe`.
 3. (Preporučeno) Proverite kontrolnu sumu u PowerShell-u:
    ```powershell
-   (Get-FileHash ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -Algorithm SHA256).Hash.ToLower()
    ```
-   Rezultat mora biti isti kao prvi deo reda u `.sha256` fajlu.
+   Rezultat mora biti isti kao SHA-256 na strani izdanja i u `.sha256` fajlu.
 
-Kada se na repozitorijumu napravi tag `v*`, isti workflow pravi i **draft release** sa instalerom. Njega objavljujete
-ručno.
+Ručno se instalira samo prvi put. Od verzije 0.5.3 aplikacija se sama ažurira (tačka 7). Probni build svake razvojne grane
+ostaje u **Actions** → **Desktop installer (Windows)** → **Artifacts**; on nije izdanje.
 
 ## 3. Instalacija
 
-1. Pokrenite `AdmiralBet Analyst_0.5.2_x64-setup.exe`.
+1. Pokrenite `AdmiralBet-Analyst_0.5.3_x64-setup.exe`.
 2. **Windows SmartScreen** će verovatno prikazati „Windows protected your PC“. Razlog: instaler **nije digitalno
    potpisan** (sertifikat za potpisivanje koda nije nabavljen). Ako ste proverili SHA-256 sumu, kliknite
    **More info → Run anyway**.
@@ -78,19 +77,31 @@ Vidi [USER_GUIDE.md](USER_GUIDE.md). Ukratko:
 
 ## 7. Ažuriranja
 
-* **Settings → System → Check for updates** proverava najnovije izdanje na GitHub-u (repozitorijum podešen u
-  `update.repo`). Proverava samo kada kliknete, nikad automatski.
-* Nudi se samo link na stranu izdanja tog repozitorijuma (`https://github.com/<repo>/releases/...`), sa imenima i
-  veličinama fajlova izdanja. Drugi linkovi se ne prikazuju.
-* Ažuriranje se instalira **ručno**:
-  1. preuzmite novi instaler i njegov `.sha256` fajl;
-  2. proverite sumu kao u tački 2 (`Get-FileHash ... -Algorithm SHA256`); ako se ne slaže, ne instalirajte;
-  3. zatvorite aplikaciju i pokrenite novi instaler preko postojeće instalacije.
+* Od verzije 0.5.3 aplikacija sama proverava da li postoji nova: pri pokretanju i na svakih 6 sati. Čita samo javni fajl
+  `latest.json` sa strane izdanja ovog projekta i ne šalje nikakve podatke o vama. Provera se isključuje u
+  **Settings → Data sources → Look for a new version of the app**; dugme **Check for updates** radi i tada.
+* Kada postoji nova verzija, na vrhu ekrana piše *Version … is available*. Ništa se ne instalira bez vašeg klika na
+  **Update now**. Posle klika:
+  1. fajl se preuzima (može da se prekine sa **Cancel**) i proverava se njegov potpis;
+  2. ako neki posao radi, aplikacija čeka da se završi;
+  3. pravi se rezervna kopija baze sa razlogom `pre-update`; ako ne uspe, ništa se ne instalira;
+  4. aplikacija se zatvara, instalira se nova verzija i aplikacija se sama ponovo otvara. Podaci u `%APPDATA%` ostaju.
+* Prihvata se samo fajl potpisan ključem ovog projekta, i to za baš tu verziju. Izmenjen fajl, fajl sa drugim ključem i stariji
+  fajl predstavljen kao noviji se odbijaju, a postojeća verzija ostaje.
+* Verzije **pre 0.5.3** nemaju ovu mogućnost: 0.5.3 se instalira ručno, preko postojeće instalacije (tačke 2 i 3).
+* Pri prvom pokretanju nove verzije, ako se šema baze menja, aplikacija pravi i backup
+  `analyst-…-pre-migrate-v<N>.sqlite3`, pa tek onda primeni migracije.
+* Na Linux-u i u pregledaču dugme samo pokazuje link na stranu izdanja.
 
-  Podaci u `%APPDATA%` ostaju. Pri prvom pokretanju nove verzije, ako se šema baze menja, aplikacija prvo napravi
-  backup `analyst-…-pre-migrate-v<N>.sqlite3`, pa tek onda primeni migracije.
-* Automatsko (tiho) ažuriranje **nije** uključeno: traži potpisane pakete i ključ za potpisivanje ažuriranja, koji
-  još ne postoje.
+### 7a. Kako se objavljuje nova verzija (za vlasnika projekta)
+
+1. Broj verzije se menja u fajlovima iz `documentation/RELEASE_CHECKLIST.md` (sekcija 5), a beleške se pišu u
+   `desktop/release-notes/<verzija>.txt`.
+2. Ista izmena se šalje na granu `claude/release-<verzija>` (ili tag `v<verzija>`). Workflow prvo proveri ključ, zatim pravi
+   instaler i pušta sve Windows testove. Samo ako svi prođu, potpisuje taj isti instaler i objavljuje izdanje.
+3. Ključ za potpis je samo u GitHub tajni `TAURI_SIGNING_PRIVATE_KEY`. Nikad nije u kodu ni u logovima. **Sačuvajte njegovu
+   kopiju na sigurnom mestu:** bez njega instalirane aplikacije ne mogu da prihvate nijednu novu verziju, pa bi sledeća morala
+   ponovo da se instalira ručno.
 
 ## 8. Backup i vraćanje
 
@@ -123,8 +134,8 @@ Actions posle svakog build-a.
 ```powershell
 # PowerShell 7; za WebView2 smoke test još Node.js i: npm install --prefix C:\aba-qa playwright-core@1
 pwsh -File desktop\scripts\windows-qa.ps1 `
-  -Installer ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" -ExpectedVersion 0.5.2 `
-  -PreviousInstaller ".\AdmiralBet Analyst_0.5.1_x64-setup.exe" `
+  -Installer ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -ExpectedVersion 0.5.3 `
+  -PreviousInstaller ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" `
   -SmokeScript desktop\scripts\webview-smoke.cjs -NodeModules C:\aba-qa\node_modules -OutDir qa-evidence
 ```
 
@@ -136,12 +147,15 @@ ponovnu instalaciju. Odbija da radi ako aplikacija ili njeni podaci već postoje
 
 ```powershell
 pwsh -File desktop\scripts\windows-user-test.ps1 `
-  -Installer ".\AdmiralBet Analyst_0.5.2_x64-setup.exe" -ExpectedVersion 0.5.2 `
+  -Installer ".\AdmiralBet-Analyst_0.5.3_x64-setup.exe" -ExpectedVersion 0.5.3 `
   -NodeModules C:\aba-qa\node_modules -OutDir user-test-evidence
 ```
 
 > Prekidač `-DisposableMachine` uklanja WebView2, menja SmartScreen i podešavanje obaveštenja i ponovo pokreće
 > Explorer. Koristite ga **samo na virtuelnoj mašini koja se posle briše**, nikad na svom računaru.
+
+Treća skripta, `desktop/scripts/windows-update-test.ps1`, proverava pravo ažuriranje. Traži poseban probni build koji pravi samo
+CI, zato se na svom računaru ne pokreće.
 
 Rezultat je u `user-test-evidence\windows-user-test.json`. Na svom računaru uz to pogledajte da li se pri otvaranju
 preuzetog instalera pojavljuje SmartScreen upozorenje i da li se na kraju analize vidi Windows obaveštenje.

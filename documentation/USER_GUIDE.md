@@ -225,12 +225,12 @@ Od verzije 0.5.0 aplikacija radi samo sa fudbalom. Stare adrese (npr. `/odds`, `
   papirne opklade, poruka kaže koliko ih fali, i isto piše na *Paper Trading*. Dok fale, evidencija ne može da prođe proveru. Vraća ih
   sigurnosna kopija napravljena pre vraćanja.
 
-#### Ažuriranje (od 0.3.0)
+#### Ažuriranje (od 0.5.3)
 
-Automatskog ažuriranja nema. **Check for updates** proverava izdanja ovog GitHub repozitorijuma i nudi samo link na
-njihovu stranu, sa imenima i veličinama fajlova. Koraci: preuzmite instaler i `.sha256` fajl, proverite sumu
-(`Get-FileHash .\<instaler>.exe -Algorithm SHA256`), pa instalirajte preko postojeće verzije. Podaci ostaju, a pre
-migracije šeme pravi se backup. Detaljno: [INSTALL.md](INSTALL.md).
+Aplikacija sama proverava da li postoji nova verzija. Kada je ima, na vrhu ekrana piše *Version … is available*. Kliknite
+**Update now**: aplikacija preuzme fajl, proveri potpis, napravi rezervnu kopiju, zatvori se, instalira novu verziju i ponovo
+se otvori. Podaci ostaju. **Later** sakriva poruku do sledećeg pokretanja. Bez klika se ništa ne instalira. Ako ažuriranje ne
+uspe, poruka kaže zašto, a stara verzija nastavlja da radi. Detaljno: [INSTALL.md](INSTALL.md), tačka 7.
 
 ## Kill switch i limiti
 
