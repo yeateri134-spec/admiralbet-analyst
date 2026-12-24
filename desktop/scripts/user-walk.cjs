@@ -205,7 +205,8 @@ const credentialListed = () => /AdmiralBetAnalyst/i.test(execFileSync("cmdkey.ex
     const jobs = await page.evaluate(async () => (await fetch("/api/jobs?limit=40", { headers: { "X-ABA-Token": window.__ABA_TOKEN__ } })).json());
     const tries = jobs.filter((j) => j.kind === "training-football").map((j) => `${j.status} after ${j.attempt} attempt(s) ` +
       [].concat(j.log || []).join("\n").split("\n").filter((l) => /attempt \d+ failed|ERROR/.test(l)).join(" / ")).join("; ").slice(0, 500);
-    need(a.job.status === "done", `job ${a.job.status}: ${a.job.error}; training ${tries}`);
+    const active = jobs.filter((j) => ["running", "retry_wait"].includes(j.status)).map((j) => `${j.kind} ${j.status} since ${j.started_at}`).join(", ");
+    need(a.job.status === "done", `job ${a.job.status}: ${a.job.error}; training ${tries}; active: ${active}; its log: ${[].concat(a.job.log || []).slice(-4).join(" / ")}`);
     need(st.model === "ok" && st.background === "ok" && st.schedule === "ok", JSON.stringify(a.steps));
     need(st.prices === "you", "AdmiralBet prices must still ask for the user's key");
     const min = ((Date.parse(a.job.finished_at) - Date.parse(a.job.started_at)) / 60000).toFixed(1);

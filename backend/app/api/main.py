@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from ..config import (APP_VERSION, CONFIG, DEFAULT_SETTINGS, SETTING_BOUNDS, SETTING_CHOICES, SettingsError,
                       validate_settings)
+from ..agents.orchestrator import mark_interrupted
 from ..core.audit import audit
 from ..data_collection.admiralbet.providers import AdmiralBetWebProvider, ManualImportProvider
 from ..data_collection.sports_data.football_data_uk import FootballDataUK, seasons_for
@@ -74,7 +75,6 @@ async def lifespan(app: FastAPI):
             log_.info(f"automatic backup {b['name']}")
     except Exception as e:  # noqa: BLE001
         log_.warning(f"automatic backup failed: {e}")
-    from ..agents.orchestrator import mark_interrupted
     n = mark_interrupted(db)
     if n:
         log_.warning(f"{n} analysis run(s) were interrupted when the app last closed; marked as interrupted")
@@ -332,6 +332,10 @@ def backups_restore(name: str):
                 raise HTTPException(409, "a background job is running (" + ", ".join(sorted({b["kind"] for b in busy}))
                                     + "); wait for it to finish or cancel it, then restore")
             r = backup_mod.restore_backup(db._conn, name)
+            # a backup can be made while a job works. Its copy then says "running" for a job nobody is doing, and that would
+            # block every new job of the same kind until the next start of the app
+            mark_interrupted(db)
+            left_over = RUNNER.interrupt_left_over("this backup was made while the job was running")
     except ValueError as e:
         raise HTTPException(400, str(e))
     except FileNotFoundError:
@@ -339,6 +343,7 @@ def backups_restore(name: str):
     context.invalidate()
     if automation_mod.CURRENT is not None:
         automation_mod.CURRENT.reconfigure()    # the restored database carries its own automation settings
+    RUNNER.recover(left_over)
     audit(db, "backup.restore", {k: r[k] for k in ("restored", "safety_backup", "backup_status", "migrations_applied",
                                                 "holdout_results_kept", "paper_bets_missing", "paper_bets_missing_settled")})
     return r

@@ -13,7 +13,7 @@ model nema dokazanu prednost nad tržištem.
 
 | Stavka | Status | Dokaz |
 |---|---|---|
-| Backend testovi (Linux), **0.5.4** | ✅ 655 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0l) |
+| Backend testovi (Linux), **0.5.4** | ✅ 656 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0l) |
 | Backend testovi (Linux), **0.5.3** | ✅ 638 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0k) |
 | Backend testovi (Linux), **0.5.2** | ✅ 625 passed | `backend/tests`, svi fajlovi, u paralelnim delovima (TESTING_REPORT 0j) |
 | Backend testovi (Linux), **0.5.1** | ✅ 478 passed | `backend/tests`, u petnaest delova paralelno (TESTING_REPORT 0i) |

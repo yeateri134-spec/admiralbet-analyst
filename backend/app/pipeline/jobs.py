@@ -371,14 +371,22 @@ class JobRunner:
         return len(rows)
 
     # ------------------------------------------------------------------ restart
-    def recover(self) -> dict:
+    @staticmethod
+    def interrupt_left_over(why: str) -> list[dict]:
+        """Closes the jobs the database calls `running` although nobody works on them. Only for a moment when no job of
+        this process can be running: at startup, and inside the lock of a restore. Returns them as they were."""
+        db = get_db()
+        rows = db.query("SELECT * FROM jobs WHERE status='running'")
+        db.execute("UPDATE jobs SET status='interrupted', finished_at=?, error=? WHERE status='running'", (utcnow(), why))
+        return rows
+
+    def recover(self, left_over: list[dict] | None = None) -> dict:
         """At startup: jobs left `running` by a process that ended are `interrupted`; resumable kinds with
-        attempts left run again (same row, next attempt). Jobs waiting for a retry are re-armed."""
+        attempts left run again (same row, next attempt). Jobs waiting for a retry are re-armed.
+        After a restore: the same, for the jobs that were running when that backup was made (`left_over`, already closed)."""
         db = get_db()
         now = utcnow()
-        rows = db.query("SELECT * FROM jobs WHERE status='running'")
-        db.execute("UPDATE jobs SET status='interrupted', finished_at=?, error=? WHERE status='running'",
-                   (now, "the app was closed while the job was running"))
+        rows = self.interrupt_left_over("the app was closed while the job was running") if left_over is None else left_over
         resumed = []
         for r in rows:
             pol = policy_for(r["kind"])

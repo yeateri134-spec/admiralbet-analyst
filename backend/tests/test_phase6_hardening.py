@@ -330,6 +330,36 @@ def test_restore_api_refuses_while_a_job_runs_and_audits(client):
     assert client.post("/api/system/backups/analyst-nope.sqlite3/verify").status_code == 404
 
 
+def test_a_job_that_ran_during_the_backup_does_not_block_its_kind_after_the_restore(client):
+    """Release run 51615727473: the copy was made while "Match discovery" was working. After the restore the database still
+    said that it was running, so Autopilot waited for a job nobody was doing, and every new one of that kind was refused."""
+    import time
+
+    from app.db import get_db
+    from app.pipeline.jobs import RUNNER
+    db = get_db()
+    row = ("INSERT INTO jobs(id, kind, trigger, status, attempt, max_attempts, created_at, started_at, next_retry_at) "
+           "VALUES (?,?,'scheduled',?,1,3,'2026-12-24T16:03:46+00:00','2026-12-24T16:03:46+00:00',?)")
+    db.execute(row, ("ghost1", "fixtures", "running", None))
+    db.execute(row, ("ghost2", "provider_health", "retry_wait", "2026-12-24T16:05:00+00:00"))
+    db.execute("INSERT INTO agent_runs(started_at, status, trigger) VALUES ('2026-12-24T16:03:46+00:00','running','manual')")
+    name = client.post("/api/system/backups").json()["name"]
+    db.execute("UPDATE jobs SET status='done'")
+    db.execute("UPDATE agent_runs SET status='done'")
+    assert client.post(f"/api/system/backups/{name}/restore").status_code == 200
+    g = db.one("SELECT status, error, finished_at FROM jobs WHERE id='ghost1'")
+    assert g["status"] == "interrupted" and "backup" in g["error"] and g["finished_at"]
+    assert not db.one("SELECT 1 FROM agent_runs WHERE status='running'")
+    j = RUNNER.start("fixtures", lambda log: {"ok": True})
+    assert not j.get("deduplicated")
+    # the one that waited for its next attempt gets it, instead of waiting for ever
+    end = time.monotonic() + 15
+    while time.monotonic() < end and db.one("SELECT status FROM jobs WHERE id='ghost2'")["status"] == "retry_wait":
+        time.sleep(0.2)
+    assert db.one("SELECT status FROM jobs WHERE id='ghost2'")["status"] != "retry_wait"
+    assert client.post(f"/api/system/backups/{name}/restore").status_code in (200, 409)      # and it can be done again
+
+
 # ----------------------------------------------------------------------------------------------- model artifacts
 def test_model_artifact_checksum_is_recorded_and_enforced(tmp_path, monkeypatch):
     from app.config import CONFIG

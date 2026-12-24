@@ -10,7 +10,7 @@ listed under "Not tested".
 
 | Check | Result |
 |---|---|
-| Backend tests on Linux (parallel parts, every test file) | **655 passed, 0 failed** (17 new, `backend/tests/test_reference_timing.py`) |
+| Backend tests on Linux (parallel parts, every test file) | **656 passed, 0 failed** (17 new in `backend/tests/test_reference_timing.py`, 1 in `test_phase6_hardening.py`) |
 | `tsc`, frontend build, `pyflakes` | clean |
 | Changed page in a browser, **SIMULATED** OddsPapi answers | bookmakers chosen from the list of the key, saved, read; one outside the plan is named and costs no request |
 
@@ -24,6 +24,14 @@ four fresh ones; the file alone still refuses all 20.
 
 **The quota.** Simulated 31-day month, 250 requests, 30 kept: a refresh of 11 requests is possible from the 1st, at least 19 times, at most 48 hours apart, and never uses the
 reserve. Before, the first one was possible on the 12th.
+
+**The fault the first release run showed (run 51615727473).** 38 steps of the click-through passed, one failed: the first Autopilot run had not ended after
+20 minutes, and the release was not published. In that run the backup was made while "Match discovery" was working, and the same backup was then restored. The
+restored database still said that the job was running, so Autopilot waited for it, and every new job of that kind was refused until the next start of the app. The evidence
+files of the run could not be read, so this is concluded from its log (1 match stored instead of about 20, no training job, 2 jobs closed at the next start) and from a test
+that repeats the sequence and failed before the fix. The same sequence with the real download on Linux gave the same backup (1 match, job "running");
+with the fix Autopilot then ended in 147 s. The fault is older than 0.5.4; earlier runs did not show it because the public file then held no upcoming match and the
+job ended at once. A restore now closes such jobs, and one that waited for its next attempt gets it.
 
 **Not tested:** reading other bookmakers with a real key, and several days of real operation.
 
